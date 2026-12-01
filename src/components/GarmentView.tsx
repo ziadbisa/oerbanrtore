@@ -1,0 +1,421 @@
+import { useState } from 'react';
+import {
+  ArrowLeft,
+  Bell,
+  BellRing,
+  Check,
+  Heart,
+  Minus,
+  Plus,
+  Ruler,
+  Search,
+  ShieldCheck,
+  ShoppingBag,
+  Star,
+  Truck,
+  X,
+} from 'lucide-react';
+import { CATALOG_PRODUCTS, formatIDR } from '../data/catalog';
+import { GarmentSize, Product } from '../types';
+import { ResilientImage } from './ResilientImage';
+
+interface GarmentViewProps {
+  product: Product;
+  selectedSize: GarmentSize;
+  onSelectProduct: (product: Product) => void;
+  onSelectSize: (size: GarmentSize) => void;
+  wishlistIds: string[];
+  onToggleWishlist: (productId: string) => void;
+  restockAlertIds: string[];
+  onToggleRestockAlert: (productId: string) => void;
+  onAddToCart: (product: Product, size: GarmentSize, quantity: number) => void;
+  onBuyNow: (product: Product, size: GarmentSize, quantity: number) => void;
+  onBackToLookbook: () => void;
+}
+
+const SIZES: GarmentSize[] = ['S', 'M', 'L', 'XL'];
+
+export function GarmentView({
+  product,
+  selectedSize,
+  onSelectProduct,
+  onSelectSize,
+  wishlistIds,
+  onToggleWishlist,
+  restockAlertIds,
+  onToggleRestockAlert,
+  onAddToCart,
+  onBuyNow,
+  onBackToLookbook,
+}: GarmentViewProps) {
+  const [quantity, setQuantity] = useState(1);
+  const [justAdded, setJustAdded] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredProducts = CATALOG_PRODUCTS.filter((item) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      item.name.toLowerCase().includes(q) ||
+      item.category.toLowerCase().includes(q) ||
+      item.colorway.toLowerCase().includes(q) ||
+      item.fitSilhouette.toLowerCase().includes(q)
+    );
+  });
+
+  const isFav = wishlistIds.includes(product.id);
+  const hasRestockAlert = restockAlertIds.includes(product.id);
+  const activeSpecs = product.measurements[selectedSize];
+
+  const handleAdd = () => {
+    onAddToCart(product, selectedSize, quantity);
+    setJustAdded(true);
+    window.setTimeout(() => setJustAdded(false), 1400);
+  };
+
+  return (
+    <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-12 bg-surface">
+      <div className="max-w-6xl mx-auto flex flex-col gap-6">
+        {/* Top Breadcrumb + Inline Search + Garment Switcher */}
+        <div className="flex flex-col gap-3 border-b border-border-subtle pb-4">
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={onBackToLookbook}
+              aria-label="Kembali"
+              className="w-10 h-10 rounded-xl bg-surface-white border border-border-subtle/80 flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors shrink-0 active:scale-95"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+
+            {/* Search bar inside Koleksi */}
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari item di koleksi..."
+                aria-label="Cari item di koleksi"
+                className="w-full h-10 pl-9 pr-8 rounded-xl bg-surface-white border border-border-subtle/80 text-xs text-on-surface placeholder:text-text-muted focus:outline-2 focus:outline-primary"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Hapus pencarian"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-text-muted hover:text-on-surface"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+            {filteredProducts.length === 0 ? (
+              <span className="text-xs text-text-muted py-1.5">
+                Tidak ada item yang cocok dengan &ldquo;{searchQuery}&rdquo;.
+              </span>
+            ) : (
+              filteredProducts.map((item) => {
+                const active = item.id === product.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectProduct(item);
+                      setQuantity(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                      active
+                        ? 'bg-primary text-on-primary'
+                        : 'bg-surface-white text-on-surface-variant hover:text-primary border border-border-subtle/70'
+                    }`}
+                  >
+                    {item.name.split(' - ')[0]}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Main 2-Column Contiguous PDP Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left: Sticky Garment Gallery */}
+          <div className="lg:col-span-6 lg:sticky lg:top-24">
+            <div className="relative w-full aspect-[3/4] rounded-2xl overflow-hidden bg-surface-container shadow-sm border border-border-subtle/50">
+              <ResilientImage
+                src={product.image}
+                alt={product.imageAlt}
+                className={`w-full h-full object-cover object-center ${
+                  product.soldOut ? 'grayscale opacity-70' : ''
+                }`}
+                fallbackLabel={product.name}
+              />
+              {product.shortTag && (
+                <span
+                  className={`absolute top-4 left-4 px-2.5 py-1 rounded font-display text-xs font-bold uppercase tracking-wider ${
+                    product.tagVariant === 'volt'
+                      ? 'bg-volt-accent text-primary'
+                      : product.tagVariant === 'secondary'
+                        ? 'bg-secondary text-on-primary'
+                        : product.tagVariant === 'danger'
+                          ? 'bg-crimson-danger text-surface-white'
+                          : 'bg-primary text-on-primary'
+                  }`}
+                >
+                  {product.shortTag}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => onToggleWishlist(product.id)}
+                aria-label={isFav ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+                className="absolute top-4 right-4 w-11 h-11 rounded-full bg-surface-white/90 backdrop-blur-sm flex items-center justify-center shadow-sm hover:bg-surface-white transition-colors"
+              >
+                <Heart
+                  className={`w-5 h-5 ${isFav ? 'fill-crimson-danger text-crimson-danger' : 'text-on-surface'}`}
+                />
+              </button>
+            </div>
+          </div>
+
+          {/* Right: Contiguous Purchase Module + 1:1 Size Precision Table */}
+          <div className="lg:col-span-6 flex flex-col gap-6 bg-surface-white p-5 sm:p-7 rounded-2xl shadow-sm border border-border-subtle/50">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2 font-mono text-xs text-text-muted">
+                <span className="uppercase">{product.category}</span>
+                <span aria-hidden="true">·</span>
+                <span>{product.fitSilhouette}</span>
+                <span aria-hidden="true">·</span>
+                {product.rating !== null ? (
+                  <span className="inline-flex items-center gap-1 text-on-surface tabular-nums">
+                    <Star className="w-3.5 h-3.5 fill-volt-accent text-primary" />
+                    {product.rating.toFixed(1)} ({product.soldCount} terjual)
+                  </span>
+                ) : (
+                  <span className="text-crimson-danger font-semibold">Stok Habis</span>
+                )}
+              </div>
+
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-on-surface tracking-tight text-balance">
+                {product.name}
+              </h1>
+
+              <div className="flex items-baseline gap-3 mt-1">
+                <span
+                  className={`font-mono text-2xl font-bold tabular-nums ${
+                    product.soldOut ? 'text-text-muted line-through' : 'text-primary'
+                  }`}
+                >
+                  {formatIDR(product.price)}
+                </span>
+                <span className="font-mono text-xs text-on-surface-variant">
+                  {product.colorway}
+                </span>
+              </div>
+            </div>
+
+            <p className="text-sm text-on-surface-variant leading-relaxed">
+              {product.description}
+            </p>
+
+            {/* Fabric & Silhouette Meta Strip */}
+            <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-surface-container-low text-xs">
+              <div>
+                <span className="block font-mono text-[10px] uppercase text-text-muted">
+                  Material
+                </span>
+                <span className="font-semibold text-on-surface mt-0.5 block">
+                  {product.fabricSpec}
+                </span>
+              </div>
+              <div>
+                <span className="block font-mono text-[10px] uppercase text-text-muted">
+                  Potongan
+                </span>
+                <span className="font-semibold text-on-surface mt-0.5 block">
+                  {product.fitSilhouette}
+                </span>
+              </div>
+            </div>
+
+            {/* Interactive Size Selector */}
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-xs font-semibold uppercase tracking-wider text-on-surface">
+                  Pilih Ukuran
+                </span>
+                <span className="font-mono text-xs text-secondary font-semibold flex items-center gap-1">
+                  <Ruler className="w-3.5 h-3.5" />
+                  Toleransi ±1 cm
+                </span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2.5">
+                {SIZES.map((size) => {
+                  const active = selectedSize === size;
+                  return (
+                    <button
+                      key={size}
+                      type="button"
+                      onClick={() => onSelectSize(size)}
+                      aria-pressed={active}
+                      className={`h-12 rounded-xl font-display text-sm font-bold transition-all ${
+                        active
+                          ? 'bg-primary text-on-primary shadow-md'
+                          : 'bg-surface-container text-on-surface hover:bg-surface-container-high'
+                      }`}
+                    >
+                      {size}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Live 1:1 Size Dimensions for Selected Size */}
+              <div className="grid grid-cols-4 gap-2 p-3 rounded-xl bg-surface-container text-center">
+                <div>
+                  <span className="block font-mono text-[10px] text-text-muted uppercase">
+                    {product.id.includes('cargo') ? 'Pinggang' : 'Lebar'}
+                  </span>
+                  <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
+                    {activeSpecs.chest} cm
+                  </span>
+                </div>
+                <div>
+                  <span className="block font-mono text-[10px] text-text-muted uppercase">
+                    Panjang
+                  </span>
+                  <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
+                    {activeSpecs.length} cm
+                  </span>
+                </div>
+                <div>
+                  <span className="block font-mono text-[10px] text-text-muted uppercase">
+                    {product.id.includes('cargo') ? 'Paha' : 'Bahu'}
+                  </span>
+                  <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
+                    {activeSpecs.shoulder} cm
+                  </span>
+                </div>
+                <div>
+                  <span className="block font-mono text-[10px] text-text-muted uppercase">
+                    {product.id.includes('cargo') ? 'Open Leg' : 'Lengan'}
+                  </span>
+                  <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
+                    {activeSpecs.sleeve} cm
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Quantity & Purchase Controls */}
+            {!product.soldOut ? (
+              <div className="flex flex-col gap-3 pt-2 border-t border-border-subtle">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs uppercase text-text-muted">Jumlah</span>
+                  <div className="flex items-center gap-1 bg-surface-container rounded-lg p-1">
+                    <button
+                      type="button"
+                      onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                      aria-label="Kurangi jumlah"
+                      className="w-9 h-9 rounded-md bg-surface-white flex items-center justify-center text-on-surface hover:bg-surface-container-low active:scale-95"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <span className="w-10 text-center font-mono text-sm font-bold tabular-nums">
+                      {quantity}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQuantity((q) => Math.min(10, q + 1))}
+                      aria-label="Tambah jumlah"
+                      className="w-9 h-9 rounded-md bg-surface-white flex items-center justify-center text-on-surface hover:bg-surface-container-low active:scale-95"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleAdd}
+                    className={`h-12 px-5 rounded-xl font-display text-sm font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
+                      justAdded
+                        ? 'bg-secondary text-on-primary'
+                        : 'bg-primary text-on-primary hover:bg-primary-container'
+                    }`}
+                  >
+                    {justAdded ? (
+                      <>
+                        <Check className="w-4 h-4" />
+                        <span>Masuk Keranjang</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShoppingBag className="w-4 h-4" />
+                        <span>+ Keranjang</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onBuyNow(product, selectedSize, quantity)}
+                    className="h-12 px-5 rounded-xl bg-volt-accent text-primary font-display text-sm font-bold flex items-center justify-center gap-2 hover:brightness-95 transition-all active:scale-[0.98]"
+                  >
+                    <span>Beli Langsung</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="pt-2 border-t border-border-subtle flex flex-col gap-3">
+                <p className="text-xs text-crimson-danger font-medium">
+                  Stok sedang habis. Aktifkan pengingat agar langsung dapat info saat tersedia lagi.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onToggleRestockAlert(product.id)}
+                  className={`h-12 px-5 rounded-xl font-display text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                    hasRestockAlert
+                      ? 'bg-volt-accent text-primary'
+                      : 'bg-primary text-on-primary hover:bg-primary-container'
+                  }`}
+                >
+                  {hasRestockAlert ? (
+                    <>
+                      <BellRing className="w-4 h-4" />
+                      <span>Pengingat Restock Aktif</span>
+                    </>
+                  ) : (
+                    <>
+                      <Bell className="w-4 h-4" />
+                      <span>Ingatkan Saya Saat Restock</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {/* Trust Guarantees */}
+            <div className="flex flex-col gap-2 pt-2 text-xs text-on-surface-variant">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-secondary shrink-0" />
+                <span>Gratis tukar ukuran dalam 7 hari.</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Truck className="w-4 h-4 text-on-surface shrink-0" />
+                <span>Kirim hari yang sama untuk order sebelum 15:00 WIB.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

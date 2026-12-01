@@ -1,0 +1,6 @@
+{
+  "name": "UrbanStore — Editorial Streetwear",
+  "description": "Kurasi streetwear minimalis premium dengan transparansi ukuran 1:1, kalkulator fit interaktif, dan standar gramasi heavyweight.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

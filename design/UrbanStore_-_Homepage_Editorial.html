@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+
+<html class="h-full" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "surface-container-low": "#f7f3f2", "on-primary-container": "#858383", "inverse-on-surface": "#f4f0ef", "outline": "#747878", "on-surface": "#1c1b1b", "inverse-surface": "#313030", "border-subtle": "#E5E5E5", "on-tertiary": "#ffffff", "background": "#fdf8f8", "on-tertiary-fixed-variant": "#484645", "surface-alabaster": "#FAFAFA", "on-background": "#1c1b1b", "error-container": "#ffdad6", "surface-white": "#FFFFFF", "tertiary": "#000000", "on-tertiary-container": "#868381", "error": "#ba1a1a", "on-primary-fixed": "#1c1b1b", "secondary-container": "#7cf994", "surface-tint": "#5f5e5e", "surface-bright": "#fdf8f8", "surface-container": "#f1edec", "secondary-fixed-dim": "#62df7d", "inverse-primary": "#c8c6c5", "surface-dim": "#ddd9d8", "on-primary-fixed-variant": "#474646", "outline-variant": "#c4c7c7", "secondary-fixed": "#7ffc97", "on-primary": "#ffffff", "primary-container": "#1c1b1b", "secondary": "#006e2d", "on-secondary-container": "#007230", "surface-variant": "#e5e2e1", "tertiary-fixed": "#e6e1df", "surface-container-highest": "#e5e2e1", "volt-accent": "#D9F99D", "surface-container-lowest": "#ffffff", "border-muted": "F4F4F5", "primary-fixed": "#e5e2e1", "on-tertiary-fixed": "#1d1b1a", "on-secondary": "#ffffff", "on-surface-variant": "#444748", "surface": "#fdf8f8", "on-error": "#ffffff", "text-muted": "#71717A", "on-error-container": "#93000a", "on-secondary-fixed": "#002109", "primary-fixed-dim": "#c8c6c5", "primary": "#000000", "surface-container-high": "#ebe7e6", "crimson-danger": "#DC2626", "on-secondary-fixed-variant": "#005320", "tertiary-container": "#1d1b1a", "tertiary-fixed-dim": "#cac6c3" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "gutter": "0.75rem", "space-md": "1rem", "gutter-desktop": "1.5rem", "margin-desktop": "2.5rem", "space-xl": "2.5rem", "margin": "1rem", "space-lg": "1.5rem", "space-sm": "0.5rem", "space-xs": "0.25rem" }, "fontFamily": { "headline-md": ["Space Grotesk"], "headline-lg-mobile": ["Space Grotesk"], "display-mobile": ["Space Grotesk"], "body-sm": ["Inter"], "headline-lg": ["Space Grotesk"], "body-md": ["Inter"], "label-section": ["JetBrains Mono"], "body-lg": ["Inter"], "label-numeric": ["JetBrains Mono"], "label-caps": ["Space Grotesk"], "display": ["Space Grotesk"], "headline-sm": ["Space Grotesk"] }, "fontSize": { "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.02em", "fontWeight": "600" }], "headline-lg-mobile": ["24px", { "lineHeight": "28px", "letterSpacing": "-0.02em", "fontWeight": "600" }], "display-mobile": ["32px", { "lineHeight": "36px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }], "headline-lg": ["36px", { "lineHeight": "40px", "letterSpacing": "-0.03em", "fontWeight": "600" }], "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }], "label-section": ["11px", { "lineHeight": "14px", "letterSpacing": "0.12em", "fontWeight": "600" }], "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }], "label-numeric": ["14px", { "lineHeight": "18px", "letterSpacing": "-0.01em", "fontWeight": "500" }], "label-caps": ["11px", { "lineHeight": "14px", "letterSpacing": "0.08em", "fontWeight": "700" }], "display": ["48px", { "lineHeight": "52px", "letterSpacing": "-0.04em", "fontWeight": "700" }], "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "-0.01em", "fontWeight": "600" }] } } } };</script><style>@layer base{html,body{width:100%;margin:0;padding:0;min-height:100%;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface text-on-surface antialiased flex flex-col min-h-full selection:bg-volt-accent selection:text-primary"><header class="fixed top-0 w-full z-50 pt-safe bg-surface-white/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin flex items-center justify-between"><div class="flex items-center gap-space-sm"><img alt="UrbanStore Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrD8oQdslMLfivL8UKF4ay4x9yJ3NbOWiDZxtSMV9zZ2OCjdez8_1j68425dxePFikTXx49g1VXfns86M6Y4lBA4ZLu4VWISU3oKCgZ2sJVJM3go8Bq36h9J_OQ1_9xibMiWwhsPrMHQdjovHODWoenjZ1_VbuwCBf-zXQCEB6zkZy2rdB2umKk5Pe0GnC80iof4VbuvosKFOIrVzD3YkLOE1QjgA6i-KtJ9FL8AhM28_g"/><div class="flex flex-col"><span class="font-label-section text-label-section text-on-surface uppercase tracking-widest leading-none">URBANSTORE</span><span class="font-label-section text-[9px] text-text-muted tracking-wider leading-none mt-1">EDITION N° 00</span></div></div><div class="flex items-center gap-space-xs"><button aria-label="Search Catalog" class="w-11 h-11 flex items-center justify-center text-on-surface transition-transform active:scale-95" type="button"><span class="material-symbols-outlined text-[22px]">search</span></button><a aria-label="Shopping Bag" class="relative w-11 h-11 flex items-center justify-center text-on-surface transition-transform active:scale-95" data-path="cart-slideover" href="#"><span class="material-symbols-outlined text-[22px]">shopping_bag</span><span class="absolute top-2 right-2 min-w-[16px] h-4 px-1 rounded-full bg-primary text-on-primary font-label-numeric text-[10px] flex items-center justify-center font-bold">2</span></a><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center ml-1"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full pt-16 pb-24 bg-surface"><div class="flex flex-col w-full">
+<!-- HERO LOOKBOOK SECTION -->
+<section class="relative w-full overflow-hidden bg-primary text-on-primary">
+<div class="relative w-full aspect-[4/5] max-h-[540px] flex flex-col justify-end p-margin">
+<!-- Background Lookbook Image -->
+<div class="absolute inset-0 bg-cover bg-center w-full h-full" data-alt="High contrast editorial streetwear model wearing oversized vintage wash black tee and cargo pants in urban concrete architectural setting with dramatic warm sunlight and deep crisp shadows" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuD7U-6j7EE9ZcReQ_7TV5Cqr1ePbLYPYWSyK-757KEz3O1x-ydOE57UB8uxubfC2V0swhDCtvlIZpR-qdLnJpGurTBXKRcUZuRZUIkI2kT4EujmPJF9Ilx1NKESNCadiNTB-fOcWSxe4c0KlvsTxUJlp5hcU-lpXciHiPMII9qqVmTSOgUC0WRahkJkQptFnl3OngdvMpJYNqiF4_uz4hILa0shs3Q7k18BZoldiLBx')"></div>
+<!-- Gradient Scrim for Editorial Typography Readability -->
+<div class="absolute inset-0 bg-gradient-to-t from-primary via-primary/60 to-transparent"></div>
+<!-- Hero Content -->
+<div class="relative z-10 flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-section text-label-section uppercase tracking-widest text-volt-accent">N° 00 — ISSUE 01 / JKT</span>
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-white/10 backdrop-blur-md font-label-section text-[10px] text-surface-white">
+<span class="w-1.5 h-1.5 rounded-full bg-volt-accent animate-pulse"></span>
+            NEW DROP
+          </span>
+</div>
+<h1 class="font-display-mobile text-display-mobile uppercase tracking-tight text-surface-white leading-none mt-1">
+          REBUT GAYA LO.
+        </h1>
+<p class="font-body-md text-body-md text-surface-container-highest/90 line-clamp-2">
+          Kurasi streetwear minimalis premium untuk Gen Z dengan transparansi ukuran 1:1 dan cutting presisi tanpa kompromi.
+        </p>
+<!-- CTA Buttons -->
+<div class="flex items-center gap-space-sm pt-2">
+<a class="flex-1 h-12 bg-surface-white text-primary rounded-xl font-headline-sm text-headline-sm flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-transform" href="#katalog-section">
+<span>Jelajahi Katalog</span>
+<span class="material-symbols-outlined text-[18px]">arrow_downward</span>
+</a>
+<a class="h-12 px-4 bg-surface-white/10 backdrop-blur-md text-surface-white rounded-xl font-headline-sm text-headline-sm flex items-center justify-center gap-1.5 active:scale-95 transition-transform" href="#size-spotlight">
+<span class="material-symbols-outlined text-volt-accent text-[20px]">straighten</span>
+<span>Size Fit</span>
+</a>
+</div>
+</div>
+</div>
+</section>
+<!-- N° 01 — STATISTIK & KEPERCAYAAN -->
+<section class="w-full px-margin py-space-xl flex flex-col gap-space-lg bg-surface">
+<div class="flex items-center justify-between pb-2">
+<span class="font-label-section text-label-section text-on-surface uppercase tracking-widest">N° 01 — KEPERCAYAAN</span>
+<span class="font-label-section text-label-section text-text-muted uppercase">BUKTI NYATA</span>
+</div>
+<div>
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">
+        Dipercaya oleh <span class="italic font-normal">ribuan urban youth.</span>
+</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+        Kualitas kurasi terverifikasi, transparansi ukuran presisi dan jaminan kepuasan berbelanja.
+      </p>
+</div>
+<!-- 4-Stat Micro Grid -->
+<div class="grid grid-cols-2 gap-space-sm">
+<div class="p-space-md rounded-xl bg-surface-white shadow-sm flex flex-col justify-between">
+<span class="font-display-mobile text-[28px] leading-tight font-bold text-on-surface">15K+</span>
+<div class="mt-2">
+<span class="block font-label-caps text-label-caps uppercase text-text-muted">Pelanggan Aktif</span>
+<span class="block font-body-sm text-[11px] text-on-surface-variant">Tersebar di 34 Provinsi</span>
+</div>
+</div>
+<div class="p-space-md rounded-xl bg-surface-white shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-display-mobile text-[28px] leading-tight font-bold text-on-surface">99.2%</span>
+<span class="material-symbols-outlined text-secondary text-[20px]">verified</span>
+</div>
+<div class="mt-2">
+<span class="block font-label-caps text-label-caps uppercase text-text-muted">Akurasi Ukuran</span>
+<span class="block font-body-sm text-[11px] text-on-surface-variant">Fit Chart 1:1 Terkalibrasi</span>
+</div>
+</div>
+<div class="p-space-md rounded-xl bg-surface-white shadow-sm flex flex-col justify-between">
+<div class="flex items-center gap-1 text-on-surface">
+<span class="font-display-mobile text-[28px] leading-tight font-bold">4.9</span>
+<span class="material-symbols-outlined text-[18px] text-volt-accent" style="font-variation-settings: 'FILL' 1;">star</span>
+</div>
+<div class="mt-2">
+<span class="block font-label-caps text-label-caps uppercase text-text-muted">Rating Ulasan</span>
+<span class="block font-body-sm text-[11px] text-on-surface-variant">Berdasarkan 8.4k reviews</span>
+</div>
+</div>
+<div class="p-space-md rounded-xl bg-surface-white shadow-sm flex flex-col justify-between">
+<span class="font-display-mobile text-[28px] leading-tight font-bold text-secondary">100%</span>
+<div class="mt-2">
+<span class="block font-label-caps text-label-caps uppercase text-text-muted">Garansi Size</span>
+<span class="block font-body-sm text-[11px] text-on-surface-variant">Tukar bebas repot 7 hari</span>
+</div>
+</div>
+</div>
+</section>
+<!-- N° 02 — KATALOG KURASI & FILTER INSTAN -->
+<section class="w-full px-margin py-space-xl flex flex-col gap-space-lg bg-surface-container-low" id="katalog-section">
+<div class="flex items-center justify-between">
+<span class="font-label-section text-label-section text-on-surface uppercase tracking-widest">N° 02 — RILISAN TERBARU</span>
+<span class="font-label-section text-label-section text-text-muted uppercase">DROP EDISI TERBATAS</span>
+</div>
+<div class="flex items-baseline justify-between">
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">
+        Koleksi <span class="italic font-normal">terpilih.</span>
+</h2>
+<a class="font-label-caps text-label-caps uppercase tracking-wider text-primary inline-flex items-center gap-0.5 active:translate-x-1 transition-transform" href="#">
+<span>Semua</span>
+<span class="material-symbols-outlined text-[14px]">east</span>
+</a>
+</div>
+<!-- Quick Pill Filter -->
+<div class="flex items-center gap-space-xs overflow-x-auto pb-1 -mx-margin px-margin">
+<button class="filter-btn active-filter px-4 h-9 rounded-full bg-primary text-on-primary font-label-caps text-label-caps uppercase shrink-0 transition-colors" type="button">Semua</button>
+<button class="filter-btn px-4 h-9 rounded-full bg-surface-white text-on-surface font-label-caps text-label-caps uppercase shrink-0 shadow-sm transition-colors" type="button">Pria</button>
+<button class="filter-btn px-4 h-9 rounded-full bg-surface-white text-on-surface font-label-caps text-label-caps uppercase shrink-0 shadow-sm transition-colors" type="button">Wanita</button>
+<button class="filter-btn px-4 h-9 rounded-full bg-surface-white text-on-surface font-label-caps text-label-caps uppercase shrink-0 shadow-sm transition-colors" type="button">Outerwear</button>
+<button class="filter-btn px-4 h-9 rounded-full bg-surface-white text-on-surface font-label-caps text-label-caps uppercase shrink-0 shadow-sm transition-colors" type="button">Tees</button>
+</div>
+<!-- Product Grid 2-Column Mobile -->
+<div class="grid grid-cols-2 gap-gutter">
+<!-- Product 1 -->
+<article class="flex flex-col bg-surface-white rounded-xl overflow-hidden shadow-sm">
+<div class="relative w-full aspect-[3/4] bg-surface-container">
+<div class="w-full h-full bg-cover bg-center" data-alt="Minimalist streetwear flatlay of charcoal black boxy heavyweight cotton t-shirt with subtle tactical graphic print on clean textured background" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuCmKM48CnpI9HVB6gBveMcaoLFxmZmBsca9uLNBoU8Kd3tj9plE_ja58r0zLCjLZ52GP2r1dMuJtcRbxknvSBB8981etVgBYp9PXyJ9rSLAkLrGBRaZaxUJO7pJExxZ8_eo2HJLh-3zOjxTLcPVcJ3Eijx9xgMgSM6SK_-HhH8gEDbHM0viFV5Z_SFQE5uwSQzYbz7rXioaXK1wbHfCy9z5EosyszCioQLjcB6Ff6YC')"></div>
+<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-volt-accent text-primary font-label-caps text-[9px] uppercase font-bold">24s Heavy</span>
+<button aria-label="Favorite" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-surface-white/80 backdrop-blur-sm flex items-center justify-center text-on-surface active:scale-90 transition-transform" type="button">
+<span class="material-symbols-outlined text-[16px]">favorite</span>
+</button>
+</div>
+<div class="p-space-sm flex flex-col flex-1 justify-between gap-1.5">
+<div>
+<div class="flex items-center justify-between">
+<span class="font-label-section text-[10px] text-text-muted uppercase">PRIA</span>
+<span class="flex items-center gap-0.5 font-label-numeric text-[11px] text-on-surface">
+<span class="material-symbols-outlined text-[13px] text-volt-accent" style="font-variation-settings: 'FILL' 1;">star</span>
+                4.9
+              </span>
+</div>
+<h3 class="font-headline-sm text-[13px] leading-tight text-on-surface line-clamp-2 mt-0.5">Heavyweight Boxy Tee - Charcoal</h3>
+</div>
+<div class="pt-1 flex items-baseline justify-between">
+<span class="font-label-numeric text-label-numeric font-bold text-on-surface">Rp 189.000</span>
+<span class="font-label-section text-[10px] text-text-muted">78 terjual</span>
+</div>
+</div>
+</article>
+<!-- Product 2 -->
+<article class="flex flex-col bg-surface-white rounded-xl overflow-hidden shadow-sm">
+<div class="relative w-full aspect-[3/4] bg-surface-container">
+<div class="w-full h-full bg-cover bg-center" data-alt="Stylish cropped utility technical jacket in stone grey aesthetic hanging in studio setting with tactical pockets and matte black hardware" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuDVl_yuaXdGDUdx-Bv9JqOZ-0e29by714VCY6f77eiBhC8yjDzDRrEebK6IzIurBZrrOsMW_vOoqOwfNeiXqSTXod-isH8uVFJaf3NE7edysBFWHIzRksHq6G32gtf2YmoyjW-Vs-XpczTLJKsLNK7x5ZhBsfJiDJyfE-uvk5o_spsY6WfA-n-xBT3-2Y_JudRMRZDXTb6pT3H98aFONlC89lvBXxiFRrFlbslxw4sF')"></div>
+<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-primary text-on-primary font-label-caps text-[9px] uppercase font-bold">Best Seller</span>
+<button aria-label="Favorite" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-surface-white/80 backdrop-blur-sm flex items-center justify-center text-on-surface active:scale-90 transition-transform" type="button">
+<span class="material-symbols-outlined text-[16px]">favorite</span>
+</button>
+</div>
+<div class="p-space-sm flex flex-col flex-1 justify-between gap-1.5">
+<div>
+<div class="flex items-center justify-between">
+<span class="font-label-section text-[10px] text-text-muted uppercase">WANITA</span>
+<span class="flex items-center gap-0.5 font-label-numeric text-[11px] text-on-surface">
+<span class="material-symbols-outlined text-[13px] text-volt-accent" style="font-variation-settings: 'FILL' 1;">star</span>
+                5.0
+              </span>
+</div>
+<h3 class="font-headline-sm text-[13px] leading-tight text-on-surface line-clamp-2 mt-0.5">Cropped Utility Jacket - Stone Grey</h3>
+</div>
+<div class="pt-1 flex items-baseline justify-between">
+<span class="font-label-numeric text-label-numeric font-bold text-on-surface">Rp 349.000</span>
+<span class="font-label-section text-[10px] text-text-muted">142 terjual</span>
+</div>
+</div>
+</article>
+<!-- Product 3 -->
+<article class="flex flex-col bg-surface-white rounded-xl overflow-hidden shadow-sm">
+<div class="relative w-full aspect-[3/4] bg-surface-container">
+<div class="w-full h-full bg-cover bg-center" data-alt="Olive drab relaxed cargo pants laid flat showing tactical knee pleats and reinforced waist straps against pure white background" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAiPP6rZseFT_8BdSEJ9X9dwAt80_3Lx-RzoYeUU3KkkHC6zGv9FnXOv8UlgNjXht0jRO4V4ztMudF-nQGQtJaQdx6mzQnoyk2HutAoX3RPqw64mm-XydVI2RoO7CRDuLlgiunDXoAHXOb9eXtvuh3Id6_8hMQsZZo1AcFk7s6L18orVrUygi7rXclFWJoe5Qtz9-6Dq9CVa7fGRkJE8_1yvme7bg8aK-QWqyZm3Tuh')"></div>
+<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-secondary text-on-secondary font-label-caps text-[9px] uppercase font-bold">Limited</span>
+<button aria-label="Favorite" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-surface-white/80 backdrop-blur-sm flex items-center justify-center text-on-surface active:scale-90 transition-transform" type="button">
+<span class="material-symbols-outlined text-[16px]">favorite</span>
+</button>
+</div>
+<div class="p-space-sm flex flex-col flex-1 justify-between gap-1.5">
+<div>
+<div class="flex items-center justify-between">
+<span class="font-label-section text-[10px] text-text-muted uppercase">PRIA</span>
+<span class="flex items-center gap-0.5 font-label-numeric text-[11px] text-on-surface">
+<span class="material-symbols-outlined text-[13px] text-volt-accent" style="font-variation-settings: 'FILL' 1;">star</span>
+                4.8
+              </span>
+</div>
+<h3 class="font-headline-sm text-[13px] leading-tight text-on-surface line-clamp-2 mt-0.5">Relaxed Cargo Pants - Olive Drab</h3>
+</div>
+<div class="pt-1 flex items-baseline justify-between">
+<span class="font-label-numeric text-label-numeric font-bold text-on-surface">Rp 279.000</span>
+<span class="font-label-section text-[10px] text-text-muted">64 terjual</span>
+</div>
+</div>
+</article>
+<!-- Product 4: Habis State -->
+<article class="flex flex-col bg-surface-white rounded-xl overflow-hidden shadow-sm opacity-90">
+<div class="relative w-full aspect-[3/4] bg-surface-container overflow-hidden">
+<div class="w-full h-full bg-cover bg-center grayscale opacity-60" data-alt="Oversized acid wash vintage sand hoodie draped on minimalist mannequin with raw hem details in soft daylight" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBwc_tXEh-qJYvND2qCOZtxCrPL5bi1X7NZjrkIfK7RiG3ujebaIRcuqtgqHb_caG8pvqp57W8M28Kc2BlVlTic3bus8SQZXJDMIe_wu99aU4e0WOsCBfY_NWZtCNyV7M-fv3uqAktsJ__ls9VY_UNUxhdIeAtXHFr1EGGEpwdAlqOBkvkf_zzkjijIh5rmTvGFagsQPXaTsvY6LWvgv_8STJ_MVRefdvrglQY3c4G7')"></div>
+<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-crimson-danger text-surface-white font-label-caps text-[9px] uppercase font-bold tracking-wider">HABIS</span>
+<div class="absolute inset-0 bg-primary/20 backdrop-blur-[1px] flex items-center justify-center">
+<span class="px-2.5 py-1 rounded bg-primary/80 text-surface-white font-label-caps text-[10px] uppercase tracking-widest">Restock Segera</span>
+</div>
+</div>
+<div class="p-space-sm flex flex-col flex-1 justify-between gap-1.5">
+<div>
+<div class="flex items-center justify-between">
+<span class="font-label-section text-[10px] text-text-muted uppercase">UNISEX</span>
+<span class="font-label-numeric text-[11px] text-text-muted">Batch 03</span>
+</div>
+<h3 class="font-headline-sm text-[13px] leading-tight text-text-muted line-clamp-2 mt-0.5">Acid-Wash Hoodie - Vintage Sand</h3>
+</div>
+<div class="pt-1 flex items-baseline justify-between">
+<span class="font-label-numeric text-label-numeric font-bold text-text-muted line-through">Rp 319.000</span>
+<span class="font-label-section text-[10px] text-crimson-danger font-bold">Sold Out</span>
+</div>
+</div>
+</article>
+</div>
+</section>
+<!-- N° 03 — VISUAL SIZE GUIDE SPOTLIGHT (INTERACTIVE HOMEPAGE HIGHLIGHT) -->
+<section class="w-full px-margin py-space-xl flex flex-col gap-space-lg bg-surface" id="size-spotlight">
+<div class="flex items-center justify-between">
+<span class="font-label-section text-label-section text-on-surface uppercase tracking-widest">N° 03 — SIZE SPOTLIGHT</span>
+<span class="font-label-section text-label-section text-secondary uppercase font-bold">FIT CHECK 5 DETIK</span>
+</div>
+<div>
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">
+        Anti salah ukuran, <span class="italic font-normal">visualisasi 1:1.</span>
+</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+        Pilih ukuran untuk melihat dimensi pakaian secara langsung pada skema proporsional.
+      </p>
+</div>
+<!-- Interactive Schematic Card -->
+<div class="w-full bg-surface-white rounded-xl p-space-md shadow-sm flex flex-col gap-space-md">
+<!-- Size Pills Selector -->
+<div class="flex items-center justify-between gap-space-xs">
+<span class="font-label-section text-label-section uppercase text-text-muted">PILIH UKURAN:</span>
+<div class="flex items-center gap-1.5" id="size-pills-group">
+<button class="size-pill w-11 h-11 rounded-lg bg-surface-container text-on-surface font-headline-sm text-sm font-bold flex items-center justify-center transition-all" data-chest="52" data-length="68" data-size="S" data-sleeve="22" type="button">S</button>
+<button class="size-pill w-11 h-11 rounded-lg bg-surface-container text-on-surface font-headline-sm text-sm font-bold flex items-center justify-center transition-all" data-chest="55" data-length="71" data-size="M" data-sleeve="23" type="button">M</button>
+<button class="size-pill active-size w-11 h-11 rounded-lg bg-primary text-on-primary font-headline-sm text-sm font-bold flex items-center justify-center transition-all shadow-md" data-chest="58" data-length="74" data-size="L" data-sleeve="24" type="button">L</button>
+<button class="size-pill w-11 h-11 rounded-lg bg-surface-container text-on-surface font-headline-sm text-sm font-bold flex items-center justify-center transition-all" data-chest="62" data-length="77" data-size="XL" data-sleeve="25" type="button">XL</button>
+</div>
+</div>
+<!-- Live Garment Technical Diagram Schematic -->
+<div class="relative w-full aspect-[4/3] bg-surface-container-low rounded-xl flex items-center justify-center p-4 overflow-hidden">
+<!-- SVG T-Shirt Wireframe -->
+<svg class="w-48 h-48 text-on-surface" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 200 200">
+<!-- Garment Body Silhouette -->
+<path d="M60 40 L80 48 C85 52 115 52 120 48 L140 40 L175 75 L150 95 L140 82 L140 170 L60 170 L60 82 L50 95 L25 75 Z" fill="#FFFFFF" fill-opacity="0.6"></path>
+<!-- Inner Collar curve -->
+<path d="M80 48 C85 62 115 62 120 48" stroke-width="1.5"></path>
+<!-- Dimension Guidelines: Chest (Horizontal) -->
+<line stroke="#71717A" stroke-dasharray="3 3" stroke-width="1.2" x1="58" x2="142" y1="105" y2="105"></line>
+<!-- Dimension Guidelines: Length (Vertical) -->
+<line stroke="#71717A" stroke-dasharray="3 3" stroke-width="1.2" x1="148" x2="148" y1="48" y2="170"></line>
+</svg>
+<!-- Live Measurement Highlight Badge: Lebar Dada -->
+<div class="absolute top-[48%] left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-full bg-volt-accent text-primary font-label-numeric text-[12px] font-bold shadow-sm flex items-center gap-1">
+<span class="text-[10px] text-on-surface-variant font-medium">LEBAR</span>
+<span id="display-chest">58 cm</span>
+</div>
+<!-- Live Measurement Highlight Badge: Panjang Baju -->
+<div class="absolute right-4 top-[50%] -translate-y-1/2 px-2.5 py-1 rounded-full bg-volt-accent text-primary font-label-numeric text-[12px] font-bold shadow-sm flex items-center gap-1">
+<span class="text-[10px] text-on-surface-variant font-medium">PANJANG</span>
+<span id="display-length">74 cm</span>
+</div>
+</div>
+<!-- Smart Fit Recommendation Calculator -->
+<div class="p-space-sm bg-surface-container rounded-xl flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-secondary text-[18px]">verified_user</span>
+<span class="font-headline-sm text-xs text-on-surface font-bold">Rekomendasi Akurat AI</span>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-section text-[10px] font-bold" id="rec-match">98% AKURAT</span>
+</div>
+<div class="grid grid-cols-2 gap-2 mt-1">
+<div class="flex flex-col">
+<label class="font-label-section text-[10px] text-text-muted uppercase">Tinggi Badan</label>
+<div class="flex items-center gap-1 font-label-numeric text-sm font-semibold text-on-surface">
+<span id="val-height">174</span> <span>cm</span>
+</div>
+</div>
+<div class="flex flex-col">
+<label class="font-label-section text-[10px] text-text-muted uppercase">Berat Badan</label>
+<div class="flex items-center gap-1 font-label-numeric text-sm font-semibold text-on-surface">
+<span id="val-weight">68</span> <span>kg</span>
+</div>
+</div>
+</div>
+<p class="font-body-sm text-[12px] text-on-surface-variant mt-1 leading-snug">
+          Berdasarkan postur kamu, <span class="font-bold text-on-surface" id="rec-label">Size L</span> menghasilkan siluet <span class="font-semibold text-on-surface">Boxy Oversized</span> yang pas di bahu.
+        </p>
+</div>
+</div>
+</section>
+<!-- N° 04 — STANDAR KURASI URBANSTORE -->
+<section class="w-full px-margin py-space-xl flex flex-col gap-space-lg bg-surface-container-high">
+<div class="flex items-center justify-between">
+<span class="font-label-section text-label-section text-on-surface uppercase tracking-widest">N° 04 — STANDAR KURASI</span>
+<span class="font-label-section text-label-section text-text-muted uppercase">KOMITMEN KUALITAS</span>
+</div>
+<div>
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">
+        Standar tinggi <span class="italic font-normal">di setiap jahitan.</span>
+</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+        Bukan fast fashion tipis. Kami menakar densitas gramasi, benang jahit tahan tarik, serta proporsi potong.
+      </p>
+</div>
+<!-- Editorial Feature Cards -->
+<div class="flex flex-col gap-space-sm">
+<!-- Pillar 1 -->
+<div class="p-space-md rounded-xl bg-surface-white shadow-sm flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<span class="font-label-section text-label-section text-secondary font-bold">01 / FABRIC GRADE</span>
+<span class="material-symbols-outlined text-on-surface text-[22px]">dry_cleaning</span>
+</div>
+<h3 class="font-headline-md text-headline-md text-on-surface">Katun Heavy Combed 20s/24s</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+          Gramasi tebal 210–235 gsm yang jatuh tegas di badan tanpa rasa kaku. Serat katun alami menyerap keringat dengan sirkulasi udara optimal untuk iklim tropis.
+        </p>
+</div>
+<!-- Pillar 2 -->
+<div class="p-space-md rounded-xl bg-surface-white shadow-sm flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<span class="font-label-section text-label-section text-secondary font-bold">02 / SIZE PRECISION</span>
+<span class="material-symbols-outlined text-on-surface text-[22px]">straighten</span>
+</div>
+<h3 class="font-headline-md text-headline-md text-on-surface">Transparansi Ukuran 1:1</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+          Tiap sampel batch diukur dengan toleransi maksimum hanya 1 cm. Tidak ada lagi tebak-tebakan ukuran atau baju kekecilan saat paket tiba.
+        </p>
+</div>
+<!-- Pillar 3 -->
+<div class="p-space-md rounded-xl bg-surface-white shadow-sm flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<span class="font-label-section text-label-section text-secondary font-bold">03 / FULFILLMENT</span>
+<span class="material-symbols-outlined text-on-surface text-[22px]">local_shipping</span>
+</div>
+<h3 class="font-headline-md text-headline-md text-on-surface">Instant Delivery &amp; Tukar Size</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+          Pesanan sebelum 15:00 dikirim hari yang sama. Masih kurang pas? Nikmati proteksi 7 hari ganti size gratis tanpa alibi berbelit.
+        </p>
+</div>
+</div>
+</section>
+<!-- N° 05 — EDITORIAL STATEMENT / MANIFESTO BANNER -->
+<section class="w-full px-margin py-space-xl bg-primary text-on-primary flex flex-col gap-space-md relative overflow-hidden">
+<div class="flex items-center justify-between z-10">
+<span class="font-label-section text-label-section text-volt-accent uppercase tracking-widest">N° 05 — MANIFESTO</span>
+<span class="font-label-section text-label-section text-text-muted uppercase">URBANSTORE JAKARTA</span>
+</div>
+<div class="relative z-10 flex flex-col gap-2">
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-surface-white">
+        Baju lo adalah kanvas identitas. Jangan kompromi sama yang nanggung.
+      </h2>
+<p class="font-body-sm text-body-sm text-surface-container-highest/80">
+        Didesain di Jakarta Selatan, diselaraskan dengan ritme perkotaan yang cepat. Dari tongkrongan santai hingga creative meeting.
+      </p>
+</div>
+<div class="relative z-10 pt-2">
+<a class="w-full h-12 rounded-xl bg-volt-accent text-primary font-headline-sm text-headline-sm flex items-center justify-center gap-2 active:scale-95 transition-transform font-bold" href="#katalog-section">
+<span>Beli Drop Terbaru Sekarang</span>
+<span class="material-symbols-outlined text-[18px]">shopping_bag</span>
+</a>
+</div>
+</section>
+<!-- N° 06 — TRUST BADGES & FOOTER META -->
+<footer class="w-full px-margin pt-space-xl pb-space-lg flex flex-col gap-space-lg bg-surface-alabaster">
+<div class="flex items-center justify-between">
+<span class="font-label-section text-label-section text-on-surface uppercase tracking-widest">N° 06 — FOOTER &amp; TRUST</span>
+<span class="font-label-section text-label-section text-text-muted uppercase">METODE BAYAR</span>
+</div>
+<!-- Supported Payment Methods Micro Badges -->
+<div class="flex flex-col gap-space-xs">
+<span class="font-label-caps text-label-caps uppercase text-text-muted">Metode Pembayaran Resmi</span>
+<div class="flex items-center gap-2 flex-wrap">
+<span class="px-3 py-1.5 rounded-lg bg-surface-white shadow-sm font-label-numeric text-[11px] font-bold text-on-surface">QRIS INSTANT</span>
+<span class="px-3 py-1.5 rounded-lg bg-surface-white shadow-sm font-label-numeric text-[11px] font-bold text-on-surface">BCA VA</span>
+<span class="px-3 py-1.5 rounded-lg bg-surface-white shadow-sm font-label-numeric text-[11px] font-bold text-on-surface">MANDIRI</span>
+<span class="px-3 py-1.5 rounded-lg bg-surface-white shadow-sm font-label-numeric text-[11px] font-bold text-on-surface">GOPAY</span>
+<span class="px-3 py-1.5 rounded-lg bg-surface-white shadow-sm font-label-numeric text-[11px] font-bold text-on-surface">SHOPEEPAY</span>
+</div>
+</div>
+<!-- Quick Navigation Links Editorial List -->
+<div class="grid grid-cols-2 gap-space-sm pt-2">
+<div class="flex flex-col gap-1.5">
+<span class="font-label-caps text-label-caps uppercase text-primary font-bold">Bantuan</span>
+<a class="font-body-sm text-body-sm text-on-surface-variant hover:text-primary" href="#">Panduan Ukuran</a>
+<a class="font-body-sm text-body-sm text-on-surface-variant hover:text-primary" href="#">Syarat Retur &amp; Size</a>
+<a class="font-body-sm text-body-sm text-on-surface-variant hover:text-primary" href="#">Lacak Resi Pengiriman</a>
+</div>
+<div class="flex flex-col gap-1.5">
+<span class="font-label-caps text-label-caps uppercase text-primary font-bold">Komunitas</span>
+<a class="font-body-sm text-body-sm text-on-surface-variant hover:text-primary" href="#">Instagram @urbanstore</a>
+<a class="font-body-sm text-body-sm text-on-surface-variant hover:text-primary" href="#">TikTok Lookbook</a>
+<a class="font-body-sm text-body-sm text-on-surface-variant hover:text-primary" href="#">WhatsApp Concierge</a>
+</div>
+</div>
+<!-- Editorial Signature Monospace Tag -->
+<div class="pt-4 flex flex-col gap-1 items-center text-center">
+<span class="font-label-section text-[10px] text-text-muted uppercase tracking-widest">
+        URBANSTORE INDONESIA © 2026 — ALL RIGHTS RESERVED
+      </span>
+<span class="font-label-section text-[9px] text-text-muted/70 tracking-wider">
+        SETIAP HELAI MEMILIKI STANDAR. KURASI STREETWEAR PRESISI.
+      </span>
+</div>
+</footer>
+</div>
+<script>
+  // Micro-interaction for Size Spotlight
+  const sizePills = document.querySelectorAll('.size-pill');
+  const displayChest = document.getElementById('display-chest');
+  const displayLength = document.getElementById('display-length');
+  const recLabel = document.getElementById('rec-label');
+
+  if (sizePills && displayChest && displayLength) {
+    sizePills.forEach(pill => {
+      pill.addEventListener('click', () => {
+        // Reset classes
+        sizePills.forEach(p => {
+          p.classList.remove('bg-primary', 'text-on-primary', 'shadow-md');
+          p.classList.add('bg-surface-container', 'text-on-surface');
+        });
+
+        // Set active
+        pill.classList.remove('bg-surface-container', 'text-on-surface');
+        pill.classList.add('bg-primary', 'text-on-primary', 'shadow-md');
+
+        // Update values
+        const chest = pill.getAttribute('data-chest');
+        const length = pill.getAttribute('data-length');
+        const size = pill.getAttribute('data-size');
+
+        displayChest.textContent = chest + ' cm';
+        displayLength.textContent = length + ' cm';
+        if (recLabel) recLabel.textContent = 'Size ' + size;
+      });
+    });
+  }
+
+  // Micro-interaction for Catalog Filters
+  const filterBtns = document.querySelectorAll('.filter-btn');
+  if (filterBtns) {
+    filterBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        filterBtns.forEach(b => {
+          b.classList.remove('bg-primary', 'text-on-primary');
+          b.classList.add('bg-surface-white', 'text-on-surface');
+        });
+        btn.classList.remove('bg-surface-white', 'text-on-surface');
+        btn.classList.add('bg-primary', 'text-on-primary');
+      });
+    });
+  }
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface-white/90 backdrop-blur-xl shadow-[0_-4px_16px_rgba(0,0,0,0.04)]" data-active-classes="text-primary font-bold"><div class="flex justify-around items-center h-16 px-space-sm"><a aria-current="page" class="flex flex-col items-center justify-center w-12 h-12 transition-colors text-primary font-bold" data-path="homepage" href="#"><span class="material-symbols-outlined text-[20px]">grid_view</span><span class="font-label-caps text-[10px] uppercase mt-0.5">Lookbook</span></a><a class="flex flex-col items-center justify-center w-12 h-12 text-on-surface-variant transition-colors" data-path="product-detail-page" href="#"><span class="material-symbols-outlined text-[20px]">straighten</span><span class="font-label-caps text-[10px] uppercase mt-0.5">Garment</span></a><a class="flex flex-col items-center justify-center w-12 h-12 text-on-surface-variant transition-colors" data-path="cart-slideover" href="#"><span class="material-symbols-outlined text-[20px]">local_mall</span><span class="font-label-caps text-[10px] uppercase mt-0.5">Cart</span></a><a class="flex flex-col items-center justify-center w-12 h-12 text-on-surface-variant transition-colors" data-path="checkout" href="#"><span class="material-symbols-outlined text-[20px]">check_circle</span><span class="font-label-caps text-[10px] uppercase mt-0.5">Pay</span></a></div></nav></body></html>
