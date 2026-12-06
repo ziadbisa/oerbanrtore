@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Shirt } from 'lucide-react';
 
 interface ResilientImageProps {
@@ -6,10 +6,23 @@ interface ResilientImageProps {
   alt: string;
   className?: string;
   fallbackLabel?: string;
+  loading?: 'eager' | 'lazy';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }
 
-export function ResilientImage({ src, alt, className = '', fallbackLabel }: ResilientImageProps) {
+export function ResilientImage({
+  src,
+  alt,
+  className = '',
+  fallbackLabel,
+  loading = 'eager',
+  fetchPriority,
+}: ResilientImageProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (failed) {
     return (
@@ -30,7 +43,9 @@ export function ResilientImage({ src, alt, className = '', fallbackLabel }: Resi
     <img
       src={src}
       alt={alt}
-      referrerPolicy="no-referrer"
+      loading={loading}
+      decoding="async"
+      fetchPriority={fetchPriority}
       onError={() => setFailed(true)}
       className={className}
     />

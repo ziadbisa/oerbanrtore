@@ -1,8 +1,17 @@
-export type ActiveTab = 'lookbook' | 'garment' | 'cart' | 'pay';
+export type ActiveTab = 'lookbook' | 'garment' | 'cart' | 'pay' | 'auth' | 'admin';
+
+export type UserRole = 'customer' | 'admin';
 
 export type GarmentSize = 'S' | 'M' | 'L' | 'XL';
 
 export type CatalogCategory = 'Semua' | 'Pria' | 'Wanita' | 'Outerwear' | 'Tees' | 'Bottoms';
+
+export type OrderStatus =
+  | 'pending_payment'
+  | 'packed'
+  | 'shipped'
+  | 'completed'
+  | 'cancelled';
 
 export interface SizeMeasurement {
   size: GarmentSize;
@@ -25,6 +34,8 @@ export interface Product {
   soldCount: number;
   batchLabel?: string;
   soldOut?: boolean;
+  isActive?: boolean;
+  stockBySize?: Record<GarmentSize, number>;
   image: string;
   imageAlt: string;
   fabricSpec: string;
@@ -51,6 +62,18 @@ export interface BuyerProfile {
   notes?: string;
 }
 
+export interface UserProfile {
+  id: string;
+  email: string;
+  role: UserRole;
+  customerName?: string;
+  phone?: string;
+  address?: string;
+  city?: string;
+  postalCode?: string;
+  notes?: string;
+}
+
 export type CheckoutMode = 'cart' | 'direct';
 
 export type PaymentMethodId = 'qris' | 'bca_va' | 'mandiri_va' | 'gopay' | 'shopeepay';
@@ -58,6 +81,8 @@ export type PaymentMethodId = 'qris' | 'bca_va' | 'mandiri_va' | 'gopay' | 'shop
 export type ShippingMethodId = 'instant' | 'reguler';
 
 export interface OrderReceipt {
+  id?: string;
+  userId?: string;
   orderNumber: string;
   createdAt: string;
   customerName: string;
@@ -79,7 +104,15 @@ export interface OrderReceipt {
     unitPrice: number;
     image: string;
   }>;
-  statusStep: number; // 0: Menunggu Pembayaran, 1: Dikemas di Gudang JKT, 2: Dalam Pengiriman
+  status?: OrderStatus;
+  statusStep: number; // 0: Menunggu Pembayaran, 1: Dikemas, 2: Dalam Pengiriman, 3: Selesai
+}
+
+export interface PromoCodeRecord {
+  code: string;
+  discountPercent: number;
+  minSubtotal: number;
+  isActive: boolean;
 }
 
 export type UtilityModalType =

@@ -1,4 +1,4 @@
-import { Ruler, Search, ShoppingBag, User } from 'lucide-react';
+import { LogIn, MapPin, Ruler, Search, Shield, ShoppingBag, UserCheck } from 'lucide-react';
 import { ActiveTab } from '../types';
 import { BuildingCrestLogo } from './BuildingCrestLogo';
 
@@ -10,6 +10,10 @@ interface HeaderProps {
   onOpenSearch: () => void;
   onOpenProfile: () => void;
   onOpenSizeCheck: () => void;
+  isAuthenticated: boolean;
+  isAdmin: boolean;
+  onOpenAuth: () => void;
+  onOpenAdmin: () => void;
 }
 
 export function Header({
@@ -20,6 +24,10 @@ export function Header({
   onOpenSearch,
   onOpenProfile,
   onOpenSizeCheck,
+  isAuthenticated,
+  isAdmin,
+  onOpenAuth,
+  onOpenAdmin,
 }: HeaderProps) {
   const renderNavButton = (id: ActiveTab, label: string) => {
     const isActive = activeTab === id;
@@ -75,20 +83,20 @@ export function Header({
           </div>
 
           {renderNavButton('garment', 'Koleksi')}
+
+          {isAdmin && renderNavButton('admin', 'Admin')}
         </nav>
 
-        {/* Zone 3: Search (only inside Koleksi), Bag, Profile, and Ruler */}
+        {/* Zone 3: Search, Bag, Address, Size Check, Auth/Admin */}
         <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
-          {activeTab === 'garment' && (
-            <button
-              type="button"
-              onClick={onOpenSearch}
-              aria-label="Cari Item Koleksi"
-              className="w-10 h-11 sm:w-11 flex items-center justify-center rounded-lg text-on-surface hover:bg-surface-container transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              <Search className="w-5 h-5" strokeWidth={1.8} />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            aria-label="Cari Item Koleksi"
+            className="w-10 h-11 sm:w-11 flex items-center justify-center rounded-lg text-on-surface hover:bg-surface-container transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <Search className="w-5 h-5" strokeWidth={1.8} />
+          </button>
 
           <button
             type="button"
@@ -118,10 +126,11 @@ export function Header({
           <button
             type="button"
             onClick={onOpenProfile}
-            aria-label="Profil & Alamat Pembeli"
-            className="w-10 h-11 sm:w-11 flex items-center justify-center rounded-lg text-on-surface hover:bg-surface-container transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary"
+            aria-label="Alamat Pengiriman"
+            title="Alamat Pengiriman"
+            className="hidden sm:flex w-10 h-11 sm:w-11 items-center justify-center rounded-lg text-on-surface hover:bg-surface-container transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary"
           >
-            <User className="w-5 h-5" strokeWidth={1.8} />
+            <MapPin className="w-5 h-5" strokeWidth={1.8} />
           </button>
 
           <button
@@ -132,6 +141,48 @@ export function Header({
             className="w-10 h-11 sm:w-11 flex items-center justify-center rounded-lg text-on-surface hover:bg-surface-container transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary"
           >
             <Ruler className="w-5 h-5" strokeWidth={1.8} />
+          </button>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              aria-label="Dashboard Admin"
+              title="Dashboard Admin"
+              className={`md:hidden w-10 h-11 flex items-center justify-center rounded-lg transition-colors active:scale-95 ${
+                activeTab === 'admin'
+                  ? 'bg-volt-accent text-primary'
+                  : 'text-on-surface hover:bg-surface-container'
+              }`}
+            >
+              <Shield className="w-5 h-5" strokeWidth={1.8} />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            aria-label={isAuthenticated ? 'Akun Saya' : 'Masuk / Daftar'}
+            title={isAuthenticated ? 'Akun Saya' : 'Masuk / Daftar'}
+            className={`relative h-10 px-2.5 sm:px-3 rounded-lg font-display text-xs font-bold inline-flex items-center gap-1.5 transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
+              activeTab === 'auth'
+                ? 'bg-primary text-on-primary'
+                : isAuthenticated
+                  ? 'bg-surface-container text-on-surface hover:bg-surface-container-high'
+                  : 'bg-primary text-on-primary hover:bg-primary-container'
+            }`}
+          >
+            {isAuthenticated ? (
+              <>
+                <UserCheck className="w-4 h-4 text-secondary" strokeWidth={2} />
+                <span className="hidden sm:inline">{isAdmin ? 'Admin' : 'Akun'}</span>
+              </>
+            ) : (
+              <>
+                <LogIn className="w-4 h-4" strokeWidth={2} />
+                <span className="hidden sm:inline">Masuk</span>
+              </>
+            )}
           </button>
         </div>
       </div>

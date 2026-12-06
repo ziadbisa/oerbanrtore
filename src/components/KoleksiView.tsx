@@ -1,10 +1,10 @@
-import { useState } from 'react';
-import { ArrowLeft, Bell, BellRing, Heart, Plus, Search, Star, X } from 'lucide-react';
-import { BEST_SELLER_SORTED_PRODUCTS, formatIDR } from '../data/catalog';
+import { useMemo, useState } from 'react';
+import { ArrowLeft, Search, X } from 'lucide-react';
 import { CatalogCategory, GarmentSize, Product } from '../types';
-import { ResilientImage } from './ResilientImage';
+import { ProductCard } from './ProductCard';
 
 interface KoleksiViewProps {
+  products: Product[];
   selectedSize: GarmentSize;
   wishlistIds: string[];
   onToggleWishlist: (productId: string) => void;
@@ -18,6 +18,7 @@ interface KoleksiViewProps {
 const FILTER_OPTIONS: CatalogCategory[] = ['Semua', 'Pria', 'Wanita', 'Outerwear', 'Tees', 'Bottoms'];
 
 export function KoleksiView({
+  products,
   selectedSize,
   wishlistIds,
   onToggleWishlist,
@@ -30,7 +31,21 @@ export function KoleksiView({
   const [activeFilter, setActiveFilter] = useState<CatalogCategory>('Semua');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const filteredProducts = BEST_SELLER_SORTED_PRODUCTS.filter((product) => {
+  const sortedProducts = useMemo(
+    () =>
+      [...products].sort((a, b) => {
+        const aBest = a.shortTag === 'Best Seller' ? 1 : 0;
+        const bBest = b.shortTag === 'Best Seller' ? 1 : 0;
+        if (aBest !== bBest) return bBest - aBest;
+        const aSold = a.soldOut ? 1 : 0;
+        const bSold = b.soldOut ? 1 : 0;
+        if (aSold !== bSold) return aSold - bSold;
+        return b.soldCount - a.soldCount;
+      }),
+    [products]
+  );
+
+  const filteredProducts = sortedProducts.filter((product) => {
     const matchesCategory = product.filterTags.includes(activeFilter);
     if (!matchesCategory) return false;
     const q = searchQuery.trim().toLowerCase();
@@ -139,156 +154,19 @@ export function KoleksiView({
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-            {filteredProducts.map((product) => {
-              const isFav = wishlistIds.includes(product.id);
-              const hasRestockAlert = restockAlertIds.includes(product.id);
-
-              return (
-                <article
-                  key={product.id}
-                  className={`group flex flex-col bg-surface-white rounded-xl overflow-hidden shadow-sm border border-border-subtle/50 transition-transform duration-150 hover:-translate-y-0.5 ${
-                    product.soldOut ? 'opacity-95' : ''
-                  }`}
-                >
-                  <div className="relative w-full aspect-[3/4] bg-surface-container overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => onInspectProduct(product, selectedSize)}
-                      className="w-full h-full block text-left focus-visible:outline-2 focus-visible:outline-primary"
-                      aria-label={`Lihat detail ${product.name}`}
-                    >
-                      <ResilientImage
-                        src={product.image}
-                        alt={product.imageAlt}
-                        className={`w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03] ${
-                          product.soldOut ? 'grayscale opacity-65' : ''
-                        }`}
-                        fallbackLabel={product.name}
-                      />
-                    </button>
-
-                    {product.shortTag && (
-                      <span
-                        className={`absolute top-2.5 left-2.5 px-2 py-0.5 rounded font-display text-[10px] uppercase font-bold tracking-wider pointer-events-none ${
-                          product.tagVariant === 'volt'
-                            ? 'bg-volt-accent text-primary'
-                            : product.tagVariant === 'secondary'
-                              ? 'bg-secondary text-on-primary'
-                              : product.tagVariant === 'danger'
-                                ? 'bg-crimson-danger text-surface-white'
-                                : 'bg-primary text-on-primary'
-                        }`}
-                      >
-                        {product.shortTag}
-                      </span>
-                    )}
-
-                    {!product.soldOut ? (
-                      <button
-                        type="button"
-                        onClick={() => onToggleWishlist(product.id)}
-                        aria-label={isFav ? `Hapus ${product.name} dari favorit` : `Simpan ${product.name} ke favorit`}
-                        aria-pressed={isFav}
-                        className="absolute top-2 right-2 w-9 h-9 rounded-full bg-surface-white/90 backdrop-blur-sm flex items-center justify-center text-on-surface shadow-sm hover:bg-surface-white active:scale-90 transition-all"
-                      >
-                        <Heart
-                          className={`w-4 h-4 ${isFav ? 'fill-crimson-danger text-crimson-danger' : 'text-on-surface'}`}
-                        />
-                      </button>
-                    ) : (
-                      <div className="absolute inset-0 bg-primary/25 flex items-center justify-center p-3 pointer-events-none">
-                        <span className="px-3 py-1 rounded bg-primary/85 text-surface-white font-display text-[10px] font-bold uppercase tracking-widest">
-                          Restock Segera
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="p-3 sm:p-4 flex flex-col flex-1 justify-between gap-2">
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono text-text-muted">
-                        <span className="uppercase">{product.category}</span>
-                        {product.rating !== null ? (
-                          <span className="flex items-center gap-1 text-on-surface tabular-nums">
-                            <Star className="w-3 h-3 fill-volt-accent text-primary" />
-                            {product.rating.toFixed(1)}
-                          </span>
-                        ) : (
-                          <span>Stok Habis</span>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => onInspectProduct(product, selectedSize)}
-                        className="text-left w-full mt-1"
-                      >
-                        <h2
-                          className={`font-display text-sm leading-snug font-semibold line-clamp-2 hover:underline ${
-                            product.soldOut ? 'text-text-muted' : 'text-on-surface'
-                          }`}
-                        >
-                          {product.name}
-                        </h2>
-                      </button>
-                    </div>
-
-                    <div className="pt-2 border-t border-border-subtle/50 flex items-center justify-between gap-2">
-                      <div className="flex flex-col">
-                        <span
-                          className={`font-mono text-sm font-bold tabular-nums ${
-                            product.soldOut ? 'text-text-muted line-through' : 'text-on-surface'
-                          }`}
-                        >
-                          {formatIDR(product.price)}
-                        </span>
-                        <span
-                          className={`font-mono text-[10px] ${
-                            product.soldOut ? 'text-crimson-danger font-semibold' : 'text-text-muted'
-                          }`}
-                        >
-                          {product.soldOut ? 'Sold Out' : `${product.soldCount} terjual`}
-                        </span>
-                      </div>
-
-                      {!product.soldOut ? (
-                        <button
-                          type="button"
-                          onClick={() => onQuickAdd(product, selectedSize)}
-                          aria-label={`Tambah ${product.name} size ${selectedSize} ke keranjang`}
-                          className="h-9 px-2.5 rounded-lg bg-surface-container hover:bg-primary hover:text-on-primary text-on-surface font-display text-[11px] font-bold flex items-center gap-1 transition-colors active:scale-95 shrink-0 whitespace-nowrap"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>{selectedSize}</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onToggleRestockAlert(product.id)}
-                          className={`h-9 px-2.5 rounded-lg font-display text-[11px] font-bold flex items-center gap-1 transition-colors shrink-0 whitespace-nowrap ${
-                            hasRestockAlert
-                              ? 'bg-volt-accent text-primary'
-                              : 'bg-surface-container text-on-surface hover:bg-surface-container-high'
-                          }`}
-                        >
-                          {hasRestockAlert ? (
-                            <>
-                              <BellRing className="w-3.5 h-3.5" />
-                              <span>Terdaftar</span>
-                            </>
-                          ) : (
-                            <>
-                              <Bell className="w-3.5 h-3.5" />
-                              <span>Ingatkan</span>
-                            </>
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+            {filteredProducts.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                selectedSize={selectedSize}
+                isFavorite={wishlistIds.includes(product.id)}
+                hasRestockAlert={restockAlertIds.includes(product.id)}
+                onInspect={onInspectProduct}
+                onToggleWishlist={onToggleWishlist}
+                onQuickAdd={onQuickAdd}
+                onToggleRestockAlert={onToggleRestockAlert}
+              />
+            ))}
           </div>
         )}
       </div>

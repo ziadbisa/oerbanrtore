@@ -1,0 +1,79 @@
+import { BuyerProfile } from '../types';
+
+export const FREE_SHIPPING_THRESHOLD = 300000;
+export const REGULER_SHIPPING_COST = 18000;
+export const INSTANT_SHIPPING_COST = 25000;
+
+const VALID_PROMO_CODES = new Set(['OERBAN10', 'URBAN10']);
+
+export function isValidPromoCode(code: string): boolean {
+  return VALID_PROMO_CODES.has(code.trim().toUpperCase());
+}
+
+export function calculatePromoDiscount(subtotal: number, promoCode: string): number {
+  if (subtotal <= 0 || !isValidPromoCode(promoCode)) {
+    return 0;
+  }
+  return Math.round(subtotal * 0.1);
+}
+
+export function calculateRegulerShippingCost(subtotal: number): number {
+  return subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : REGULER_SHIPPING_COST;
+}
+
+export function validateBuyerProfileInput(input: {
+  customerName: string;
+  phone: string;
+  email?: string;
+  address: string;
+  city: string;
+  postalCode: string;
+}): { valid: true; profile: Omit<BuyerProfile, 'notes'> } | { valid: false; error: string } {
+  const customerName = input.customerName.trim();
+  const phone = input.phone.trim();
+  const email = input.email?.trim() || '';
+  const address = input.address.trim();
+  const city = input.city.trim();
+  const postalCode = input.postalCode.trim();
+
+  if (!customerName || !phone || !address || !city || !postalCode) {
+    return {
+      valid: false,
+      error: 'Lengkapi nama, nomor WhatsApp, alamat, kota, dan kode pos.',
+    };
+  }
+
+  const normalizedPhone = phone.replace(/[\s-]/g, '');
+  if (!/^(\+62|62|0)8[0-9]{7,12}$/.test(normalizedPhone)) {
+    return {
+      valid: false,
+      error: 'Nomor WhatsApp tidak valid (contoh: 081234567890).',
+    };
+  }
+
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return {
+      valid: false,
+      error: 'Format email tidak valid.',
+    };
+  }
+
+  if (!/^\d{5}$/.test(postalCode)) {
+    return {
+      valid: false,
+      error: 'Kode pos harus terdiri dari 5 digit angka.',
+    };
+  }
+
+  return {
+    valid: true,
+    profile: {
+      customerName,
+      phone,
+      email: email || undefined,
+      address,
+      city,
+      postalCode,
+    },
+  };
+}

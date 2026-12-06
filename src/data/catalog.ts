@@ -1,6 +1,12 @@
 import { Product } from '../types';
+import heroLookbookImg from '../assets/images/hero_lookbook_streetwear_1795796291745.webp';
+import boxyTeeImg from '../assets/images/product_boxy_tee_charcoal_1795796292462.webp';
+import utilityJacketImg from '../assets/images/product_utility_jacket_stone_1795796292982.webp';
+import cargoPantsImg from '../assets/images/product_cargo_pants_olive_1795796294006.webp';
+import acidHoodieImg from '../assets/images/product_acid_hoodie_sand_1795796293523.webp';
+import workshirtObsidianImg from '../assets/images/product_workshirt_obsidian_1795796294376.webp';
 
-export const HERO_LOOKBOOK_IMAGE = '/src/assets/images/hero_lookbook_streetwear_1795796291745.jpg';
+export const HERO_LOOKBOOK_IMAGE = heroLookbookImg;
 
 export const CATALOG_PRODUCTS: Product[] = [
   {
@@ -14,7 +20,7 @@ export const CATALOG_PRODUCTS: Product[] = [
     price: 189000,
     rating: 4.9,
     soldCount: 78,
-    image: '/src/assets/images/product_boxy_tee_charcoal_1795796292462.jpg',
+    image: boxyTeeImg,
     imageAlt: 'Flatlay studio kaos boxy heavyweight warna charcoal dengan kerah tebal dan potongan presisi',
     fabricSpec: '100% Heavy Combed Cotton 24s',
     fitSilhouette: 'Boxy Oversized',
@@ -39,7 +45,7 @@ export const CATALOG_PRODUCTS: Product[] = [
     price: 349000,
     rating: 5.0,
     soldCount: 142,
-    image: '/src/assets/images/product_utility_jacket_stone_1795796292982.jpg',
+    image: utilityJacketImg,
     imageAlt: 'Jaket utilitas potongan crop warna abu batu dengan resleting hitam matte dan saku kargo simetris',
     fabricSpec: 'Water-Repellent Cotton Twill',
     fitSilhouette: 'Cropped Boxy',
@@ -64,7 +70,7 @@ export const CATALOG_PRODUCTS: Product[] = [
     price: 279000,
     rating: 4.8,
     soldCount: 64,
-    image: '/src/assets/images/product_cargo_pants_olive_1795796294006.jpg',
+    image: cargoPantsImg,
     imageAlt: 'Celana kargo relaxed fit warna olive drab dengan lipatan lutut ergonomis dan belt webbing',
     fabricSpec: 'Heavy Ripstop Cotton',
     fitSilhouette: 'Relaxed Wide Straight',
@@ -91,7 +97,7 @@ export const CATALOG_PRODUCTS: Product[] = [
     soldCount: 210,
     batchLabel: 'Batch 03',
     soldOut: true,
-    image: '/src/assets/images/product_acid_hoodie_sand_1795796293523.jpg',
+    image: acidHoodieImg,
     imageAlt: 'Hoodie oversized acid wash warna pasir antik dengan detail raw hem',
     fabricSpec: 'Heavyweight Fleece Terry',
     fitSilhouette: 'Drop-Shoulder Oversized',
@@ -116,7 +122,7 @@ export const CATALOG_PRODUCTS: Product[] = [
     price: 249000,
     rating: 4.9,
     soldCount: 41,
-    image: '/src/assets/images/product_workshirt_obsidian_1795796294376.jpg',
+    image: workshirtObsidianImg,
     imageAlt: 'Kemeja kerja boxy lengan pendek bahan ripstop hitam obsidian dengan saku dada utilitas',
     fabricSpec: 'Micro-Grid Cotton Ripstop',
     fitSilhouette: 'Boxy Camp Collar',

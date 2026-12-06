@@ -1,29 +1,46 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, BookmarkCheck, Package, Ruler, Search, ShieldCheck, User, X } from 'lucide-react';
-import { CATALOG_PRODUCTS, SIZE_SPOTLIGHT_CHART, formatIDR } from '../data/catalog';
+import { SIZE_SPOTLIGHT_CHART, formatIDR } from '../data/catalog';
 import { BuyerProfile, GarmentSize, OrderReceipt, Product, UtilityModalType } from '../types';
+import { validateBuyerProfileInput } from '../utils/checkout';
 import { ResilientImage } from './ResilientImage';
 
 interface UtilityModalsProps {
+  products: Product[];
   activeModal: UtilityModalType;
   onClose: () => void;
   onSelectProduct: (product: Product) => void;
   latestOrder: OrderReceipt | null;
+  userOrders?: OrderReceipt[];
+  onLookupOrder?: (orderNumber: string) => Promise<OrderReceipt | null>;
   buyerProfile: BuyerProfile | null;
   onSaveBuyerProfile: (profile: BuyerProfile) => void;
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  pending_payment: 'MENUNGGU PEMBAYARAN',
+  packed: 'DIKEMAS DI GUDANG JKT',
+  shipped: 'DALAM PENGIRIMAN',
+  completed: 'SELESAI',
+  cancelled: 'DIBATALKAN',
+};
+
 export function UtilityModals({
+  products,
   activeModal,
   onClose,
   onSelectProduct,
   latestOrder,
+  userOrders = [],
+  onLookupOrder,
   buyerProfile,
   onSaveBuyerProfile,
 }: UtilityModalsProps) {
   const [query, setQuery] = useState('');
-  const [resiInput, setResiInput] = useState(latestOrder?.orderNumber || 'OER-2026-8412');
+  const [resiInput, setResiInput] = useState(latestOrder?.orderNumber || '');
   const [resiLookedUp, setResiLookedUp] = useState(false);
+  const [lookedUpOrder, setLookedUpOrder] = useState<OrderReceipt | null>(null);
+  const [lookingUp, setLookingUp] = useState(false);
 
   const [customerName, setCustomerName] = useState(buyerProfile?.customerName || '');
   const [phone, setPhone] = useState(buyerProfile?.phone || '');
@@ -45,11 +62,16 @@ export function UtilityModals({
       setNotes(buyerProfile?.notes || '');
       setProfileError(null);
     }
-  }, [activeModal, buyerProfile]);
+    if (activeModal === 'track-order') {
+      setResiInput(latestOrder?.orderNumber || userOrders[0]?.orderNumber || '');
+      setLookedUpOrder(latestOrder || userOrders[0] || null);
+      setResiLookedUp(Boolean(latestOrder || userOrders[0]));
+    }
+  }, [activeModal, buyerProfile, latestOrder, userOrders]);
 
   if (!activeModal) return null;
 
-  const searchResults = CATALOG_PRODUCTS.filter((p) => {
+  const searchResults = products.filter((p) => {
     const q = query.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -62,18 +84,21 @@ export function UtilityModals({
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerName.trim() || !phone.trim() || !address.trim() || !city.trim() || !postalCode.trim()) {
-      setProfileError('Lengkapi nama, nomor WhatsApp, alamat, kota, dan kode pos.');
+    const result = validateBuyerProfileInput({
+      customerName,
+      phone,
+      email,
+      address,
+      city,
+      postalCode,
+    });
+    if (result.valid === false) {
+      setProfileError(result.error);
       return;
     }
     setProfileError(null);
     onSaveBuyerProfile({
-      customerName: customerName.trim(),
-      phone: phone.trim(),
-      email: email.trim() || undefined,
-      address: address.trim(),
-      city: city.trim(),
-      postalCode: postalCode.trim(),
+      ...result.profile,
       notes: notes.trim() || undefined,
     });
     onClose();
@@ -346,7 +371,39 @@ export function UtilityModals({
 
           {activeModal === 'track-order' && (
             <div className="flex flex-col gap-4">
-              <div className="flex gap-2">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const normalized = resiInput.trim().toUpperCase();
+                  if (!normalized) {
+                    setLookedUpOrder(null);
+                    setResiLookedUp(true);
+                    return;
+                  }
+                  setLookingUp(true);
+                  try {
+                    let found: OrderReceipt | null = null;
+                    if (onLookupOrder) {
+                      found = await onLookupOrder(normalized);
+                    }
+                    if (!found) {
+                      found =
+                        userOrders.find(
+                          (o) => o.orderNumber.toUpperCase() === normalized
+                        ) ||
+                        (latestOrder &&
+                        latestOrder.orderNumber.toUpperCase() === normalized
+                          ? latestOrder
+                          : null);
+                    }
+                    setLookedUpOrder(found);
+                    setResiLookedUp(true);
+                  } finally {
+                    setLookingUp(false);
+                  }
+                }}
+                className="flex gap-2"
+              >
                 <input
                   type="text"
                   value={resiInput}
@@ -358,29 +415,84 @@ export function UtilityModals({
                   className="flex-1 h-11 px-3.5 rounded-xl bg-surface-container font-mono text-xs text-on-surface uppercase focus:outline-2 focus:outline-primary"
                 />
                 <button
-                  type="button"
-                  onClick={() => setResiLookedUp(true)}
-                  className="h-11 px-4 rounded-xl bg-primary text-on-primary font-display text-xs font-bold uppercase tracking-wider shrink-0"
+                  type="submit"
+                  disabled={lookingUp}
+                  className="h-11 px-4 rounded-xl bg-primary text-on-primary font-display text-xs font-bold uppercase tracking-wider shrink-0 disabled:opacity-50"
                 >
-                  Lacak
+                  {lookingUp ? '...' : 'Lacak'}
                 </button>
-              </div>
+              </form>
 
-              {(resiLookedUp || latestOrder) && (
-                <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-primary">
-                      {resiInput.trim().toUpperCase() || latestOrder?.orderNumber}
-                    </span>
-                    <span className="font-mono text-[11px] font-bold text-secondary">
-                      QC SELESAI · SIAP KIRIM
-                    </span>
-                  </div>
-                  <p className="text-xs text-on-surface-variant">
-                    Paket sedang diproses di hub pengiriman Jakarta Selatan dan akan diserahkan ke kurir hari ini.
-                  </p>
+              {userOrders.length > 0 && (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-mono text-[10px] uppercase text-text-muted">
+                    Order Anda:
+                  </span>
+                  {userOrders.slice(0, 4).map((ord) => (
+                    <button
+                      key={ord.orderNumber}
+                      type="button"
+                      onClick={() => {
+                        setResiInput(ord.orderNumber);
+                        setLookedUpOrder(ord);
+                        setResiLookedUp(true);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-volt-accent font-mono text-[11px] font-bold text-on-surface transition-colors"
+                    >
+                      {ord.orderNumber}
+                    </button>
+                  ))}
                 </div>
               )}
+
+              {resiLookedUp && (() => {
+                const normalizedInput = resiInput.trim().toUpperCase();
+                if (!normalizedInput) {
+                  return (
+                    <p className="text-xs text-text-muted">
+                      Masukkan nomor order Anda untuk melihat status pesanan.
+                    </p>
+                  );
+                }
+
+                if (lookedUpOrder) {
+                  const statusLabel =
+                    (lookedUpOrder.status && STATUS_LABELS[lookedUpOrder.status]) ||
+                    'TERCATAT';
+                  return (
+                    <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-bold text-primary">
+                          {lookedUpOrder.orderNumber}
+                        </span>
+                        <span className="font-mono text-[11px] font-bold text-secondary">
+                          {statusLabel}
+                        </span>
+                      </div>
+                      <p className="text-xs text-on-surface-variant">
+                        Penerima: <strong className="text-on-surface">{lookedUpOrder.customerName}</strong> ({lookedUpOrder.city}) · Total{' '}
+                        <span className="font-mono font-semibold text-on-surface">
+                          {formatIDR(lookedUpOrder.totalAmount)}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-text-muted">
+                        Dibuat pada {lookedUpOrder.createdAt} · Kode bayar: {lookedUpOrder.paymentCode}
+                      </p>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-1.5">
+                    <span className="font-mono text-xs font-bold text-on-surface">
+                      Nomor order {normalizedInput} tidak ditemukan
+                    </span>
+                    <p className="text-xs text-on-surface-variant">
+                      Pastikan nomor order sesuai struk checkout dan Anda masuk dengan akun pemesan.
+                    </p>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>

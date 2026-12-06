@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
@@ -15,11 +15,12 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import { CATALOG_PRODUCTS, formatIDR } from '../data/catalog';
+import { formatIDR } from '../data/catalog';
 import { GarmentSize, Product } from '../types';
 import { ResilientImage } from './ResilientImage';
 
 interface GarmentViewProps {
+  products: Product[];
   product: Product;
   selectedSize: GarmentSize;
   onSelectProduct: (product: Product) => void;
@@ -36,6 +37,7 @@ interface GarmentViewProps {
 const SIZES: GarmentSize[] = ['S', 'M', 'L', 'XL'];
 
 export function GarmentView({
+  products,
   product,
   selectedSize,
   onSelectProduct,
@@ -52,7 +54,7 @@ export function GarmentView({
   const [justAdded, setJustAdded] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const filteredProducts = CATALOG_PRODUCTS.filter((item) => {
+  const filteredProducts = products.filter((item) => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -66,6 +68,22 @@ export function GarmentView({
   const isFav = wishlistIds.includes(product.id);
   const hasRestockAlert = restockAlertIds.includes(product.id);
   const activeSpecs = product.measurements[selectedSize];
+  const isBottoms = product.filterTags.includes('Bottoms');
+  const selectedSizeStock = product.stockBySize
+    ? product.stockBySize[selectedSize]
+    : product.soldOut
+      ? 0
+      : 10;
+  const maxQty = Math.max(1, Math.min(10, selectedSizeStock));
+
+  useEffect(() => {
+    setQuantity(1);
+    setJustAdded(false);
+  }, [product.id]);
+
+  useEffect(() => {
+    setQuantity((q) => Math.min(q, maxQty));
+  }, [maxQty]);
 
   const handleAdd = () => {
     onAddToCart(product, selectedSize, quantity);
@@ -258,19 +276,32 @@ export function GarmentView({
               <div className="grid grid-cols-4 gap-2.5">
                 {SIZES.map((size) => {
                   const active = selectedSize === size;
+                  const szStock = product.stockBySize ? product.stockBySize[size] : undefined;
+                  const szOut = szStock === 0;
                   return (
                     <button
                       key={size}
                       type="button"
                       onClick={() => onSelectSize(size)}
                       aria-pressed={active}
-                      className={`h-12 rounded-xl font-display text-sm font-bold transition-all ${
+                      className={`h-12 rounded-xl font-display text-sm font-bold flex flex-col items-center justify-center transition-all ${
                         active
                           ? 'bg-primary text-on-primary shadow-md'
-                          : 'bg-surface-container text-on-surface hover:bg-surface-container-high'
+                          : szOut
+                            ? 'bg-surface-container/60 text-text-muted line-through'
+                            : 'bg-surface-container text-on-surface hover:bg-surface-container-high'
                       }`}
                     >
-                      {size}
+                      <span>{size}</span>
+                      {szStock !== undefined && (
+                        <span
+                          className={`font-mono text-[9px] font-normal leading-none mt-0.5 ${
+                            active ? 'text-volt-accent' : 'text-text-muted'
+                          }`}
+                        >
+                          {szStock === 0 ? 'Habis' : `${szStock} pcs`}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -280,7 +311,7 @@ export function GarmentView({
               <div className="grid grid-cols-4 gap-2 p-3 rounded-xl bg-surface-container text-center">
                 <div>
                   <span className="block font-mono text-[10px] text-text-muted uppercase">
-                    {product.id.includes('cargo') ? 'Pinggang' : 'Lebar'}
+                    {isBottoms ? 'Pinggang' : 'Lebar'}
                   </span>
                   <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
                     {activeSpecs.chest} cm
@@ -296,7 +327,7 @@ export function GarmentView({
                 </div>
                 <div>
                   <span className="block font-mono text-[10px] text-text-muted uppercase">
-                    {product.id.includes('cargo') ? 'Paha' : 'Bahu'}
+                    {isBottoms ? 'Paha' : 'Bahu'}
                   </span>
                   <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
                     {activeSpecs.shoulder} cm
@@ -304,7 +335,7 @@ export function GarmentView({
                 </div>
                 <div>
                   <span className="block font-mono text-[10px] text-text-muted uppercase">
-                    {product.id.includes('cargo') ? 'Open Leg' : 'Lengan'}
+                    {isBottoms ? 'Open Leg' : 'Lengan'}
                   </span>
                   <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
                     {activeSpecs.sleeve} cm
@@ -314,10 +345,12 @@ export function GarmentView({
             </div>
 
             {/* Quantity & Purchase Controls */}
-            {!product.soldOut ? (
+            {!product.soldOut && selectedSizeStock > 0 ? (
               <div className="flex flex-col gap-3 pt-2 border-t border-border-subtle">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs uppercase text-text-muted">Jumlah</span>
+                  <span className="font-mono text-xs uppercase text-text-muted">
+                    Jumlah {product.stockBySize ? `(Stok ${selectedSize}: ${selectedSizeStock})` : ''}
+                  </span>
                   <div className="flex items-center gap-1 bg-surface-container rounded-lg p-1">
                     <button
                       type="button"
@@ -332,9 +365,10 @@ export function GarmentView({
                     </span>
                     <button
                       type="button"
-                      onClick={() => setQuantity((q) => Math.min(10, q + 1))}
+                      onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
+                      disabled={quantity >= maxQty}
                       aria-label="Tambah jumlah"
-                      className="w-9 h-9 rounded-md bg-surface-white flex items-center justify-center text-on-surface hover:bg-surface-container-low active:scale-95"
+                      className="w-9 h-9 rounded-md bg-surface-white flex items-center justify-center text-on-surface hover:bg-surface-container-low active:scale-95 disabled:opacity-40"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -373,7 +407,7 @@ export function GarmentView({
                   </button>
                 </div>
               </div>
-            ) : (
+            ) : product.soldOut ? (
               <div className="pt-2 border-t border-border-subtle flex flex-col gap-3">
                 <p className="text-xs text-crimson-danger font-medium">
                   Stok sedang habis. Aktifkan pengingat agar langsung dapat info saat tersedia lagi.
@@ -399,6 +433,12 @@ export function GarmentView({
                     </>
                   )}
                 </button>
+              </div>
+            ) : (
+              <div className="pt-2 border-t border-border-subtle flex flex-col gap-2">
+                <p className="text-xs text-crimson-danger font-medium">
+                  Stok untuk ukuran {selectedSize} sedang habis. Pilih ukuran lain yang masih tersedia.
+                </p>
               </div>
             )}
 

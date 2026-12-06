@@ -1,0 +1,553 @@
+import { CATALOG_PRODUCTS } from '../data/catalog';
+import { supabase } from '../lib/supabase';
+import {
+  BuyerProfile,
+  CartItem,
+  CatalogCategory,
+  GarmentSize,
+  OrderReceipt,
+  OrderStatus,
+  PaymentMethodId,
+  Product,
+  PromoCodeRecord,
+  ShippingMethodId,
+  SizeMeasurement,
+  UserProfile,
+} from '../types';
+
+const SIZES: GarmentSize[] = ['S', 'M', 'L', 'XL'];
+
+const LOCAL_IMAGE_MAP: Record<string, string> = Object.fromEntries(
+  CATALOG_PRODUCTS.map((p) => [p.id, p.image])
+);
+
+export function resolveProductImage(imageUrl: string, productId?: string): string {
+  if (!imageUrl) {
+    return (productId && LOCAL_IMAGE_MAP[productId]) || CATALOG_PRODUCTS[0].image;
+  }
+  if (imageUrl.startsWith('local:')) {
+    const key = imageUrl.slice('local:'.length);
+    return LOCAL_IMAGE_MAP[key] || (productId && LOCAL_IMAGE_MAP[productId]) || CATALOG_PRODUCTS[0].image;
+  }
+  return imageUrl;
+}
+
+interface DbVariantRow {
+  product_id: string;
+  size: GarmentSize;
+  stock: number;
+  chest: number;
+  length: number;
+  shoulder: number;
+  sleeve: number;
+}
+
+interface DbProductRow {
+  id: string;
+  slug: string;
+  name: string;
+  short_tag: string | null;
+  tag_variant: 'volt' | 'primary' | 'secondary' | 'danger' | null;
+  category: 'PRIA' | 'WANITA' | 'UNISEX';
+  filter_tags: string[];
+  price: number;
+  rating: number | null;
+  sold_count: number;
+  batch_label: string | null;
+  image_url: string;
+  image_alt: string;
+  fabric_spec: string;
+  fit_silhouette: string;
+  description: string;
+  colorway: string;
+  is_active: boolean;
+  product_variants?: DbVariantRow[];
+}
+
+function mapDbProduct(row: DbProductRow): Product {
+  const variants = row.product_variants || [];
+  const defaultMeasurements = CATALOG_PRODUCTS[0].measurements;
+
+  const measurements = { ...defaultMeasurements } as Record<GarmentSize, SizeMeasurement>;
+  const stockBySize: Record<GarmentSize, number> = { S: 0, M: 0, L: 0, XL: 0 };
+
+  for (const sz of SIZES) {
+    const v = variants.find((item) => item.size === sz);
+    if (v) {
+      stockBySize[sz] = v.stock;
+      measurements[sz] = {
+        size: sz,
+        chest: v.chest,
+        length: v.length,
+        shoulder: v.shoulder,
+        sleeve: v.sleeve,
+      };
+    }
+  }
+
+  const totalStock = SIZES.reduce((sum, sz) => sum + stockBySize[sz], 0);
+  const soldOut = variants.length > 0 ? totalStock === 0 : false;
+
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    shortTag: soldOut ? 'HABIS' : row.short_tag || undefined,
+    tagVariant: soldOut ? 'danger' : row.tag_variant || 'primary',
+    category: row.category,
+    filterTags: (row.filter_tags || ['Semua']) as CatalogCategory[],
+    price: row.price,
+    rating: row.rating !== null ? Number(row.rating) : null,
+    soldCount: row.sold_count,
+    batchLabel: row.batch_label || undefined,
+    soldOut,
+    isActive: row.is_active,
+    stockBySize,
+    image: resolveProductImage(row.image_url, row.id),
+    imageAlt: row.image_alt,
+    fabricSpec: row.fabric_spec,
+    fitSilhouette: row.fit_silhouette,
+    description: row.description,
+    colorway: row.colorway,
+    measurements,
+  };
+}
+
+export async function fetchCatalogProducts(): Promise<{
+  products: Product[];
+  source: 'supabase' | 'fallback';
+}> {
+  if (!supabase) {
+    return { products: CATALOG_PRODUCTS, source: 'fallback' };
+  }
+
+  const { data, error } = await supabase
+    .from('products')
+    .select('*, product_variants(*)')
+    .eq('is_active', true)
+    .order('sold_count', { ascending: false });
+
+  if (error || !data || data.length === 0) {
+    return { products: CATALOG_PRODUCTS, source: 'fallback' };
+  }
+
+  return {
+    products: (data as DbProductRow[]).map(mapDbProduct),
+    source: 'supabase',
+  };
+}
+
+export async function fetchUserProfile(userId: string): Promise<UserProfile | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (error || !data) return null;
+
+  return {
+    id: data.id,
+    email: data.email,
+    role: data.role,
+    customerName: data.customer_name || undefined,
+    phone: data.phone || undefined,
+    address: data.address || undefined,
+    city: data.city || undefined,
+    postalCode: data.postal_code || undefined,
+    notes: data.notes || undefined,
+  };
+}
+
+export async function saveUserBuyerProfile(
+  userId: string,
+  profile: BuyerProfile
+): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase
+    .from('profiles')
+    .update({
+      customer_name: profile.customerName,
+      phone: profile.phone,
+      address: profile.address,
+      city: profile.city,
+      postal_code: profile.postalCode,
+      notes: profile.notes || null,
+    })
+    .eq('id', userId);
+
+  if (error) throw error;
+}
+
+export async function fetchUserCart(userId: string): Promise<CartItem[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('cart_items')
+    .select('product_id, size, quantity, selected')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: true });
+
+  if (error || !data) return [];
+
+  return data.map((row) => ({
+    productId: row.product_id,
+    size: row.size as GarmentSize,
+    quantity: row.quantity,
+    selected: row.selected,
+  }));
+}
+
+export async function upsertCartItemDb(userId: string, item: CartItem): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase.from('cart_items').upsert(
+    {
+      user_id: userId,
+      product_id: item.productId,
+      size: item.size,
+      quantity: item.quantity,
+      selected: item.selected,
+    },
+    { onConflict: 'user_id,product_id,size' }
+  );
+  if (error) throw error;
+}
+
+export async function removeCartItemDb(
+  userId: string,
+  productId: string,
+  size: GarmentSize
+): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase
+    .from('cart_items')
+    .delete()
+    .eq('user_id', userId)
+    .eq('product_id', productId)
+    .eq('size', size);
+  if (error) throw error;
+}
+
+export async function setAllCartSelectedDb(userId: string, selected: boolean): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase
+    .from('cart_items')
+    .update({ selected })
+    .eq('user_id', userId);
+  if (error) throw error;
+}
+
+export async function fetchUserWishlists(userId: string): Promise<string[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('wishlists')
+    .select('product_id')
+    .eq('user_id', userId);
+  if (error || !data) return [];
+  return data.map((r) => r.product_id);
+}
+
+export async function toggleWishlistDb(
+  userId: string,
+  productId: string,
+  add: boolean
+): Promise<void> {
+  if (!supabase) return;
+  if (add) {
+    await supabase
+      .from('wishlists')
+      .upsert({ user_id: userId, product_id: productId }, { onConflict: 'user_id,product_id' });
+  } else {
+    await supabase
+      .from('wishlists')
+      .delete()
+      .eq('user_id', userId)
+      .eq('product_id', productId);
+  }
+}
+
+export async function fetchUserRestockAlerts(userId: string): Promise<string[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('restock_alerts')
+    .select('product_id')
+    .eq('user_id', userId);
+  if (error || !data) return [];
+  return data.map((r) => r.product_id);
+}
+
+export async function toggleRestockAlertDb(
+  userId: string,
+  productId: string,
+  add: boolean
+): Promise<void> {
+  if (!supabase) return;
+  if (add) {
+    await supabase
+      .from('restock_alerts')
+      .upsert({ user_id: userId, product_id: productId }, { onConflict: 'user_id,product_id' });
+  } else {
+    await supabase
+      .from('restock_alerts')
+      .delete()
+      .eq('user_id', userId)
+      .eq('product_id', productId);
+  }
+}
+
+export async function validatePromoViaRpc(
+  code: string,
+  subtotal: number
+): Promise<{
+  valid: boolean;
+  code?: string;
+  discountAmount: number;
+  message: string;
+}> {
+  if (!supabase) {
+    return { valid: false, discountAmount: 0, message: 'Supabase belum terhubung.' };
+  }
+  const { data, error } = await supabase.rpc('validate_promo_code', {
+    p_code: code,
+    p_subtotal: subtotal,
+  });
+  if (error || !data) {
+    return { valid: false, discountAmount: 0, message: 'Gagal memeriksa kode promo.' };
+  }
+  return {
+    valid: Boolean(data.valid),
+    code: data.code,
+    discountAmount: Number(data.discount_amount || 0),
+    message: String(data.message || ''),
+  };
+}
+
+export async function createOrderViaRpc(params: {
+  profile: BuyerProfile;
+  paymentMethod: PaymentMethodId;
+  shippingMethod: ShippingMethodId;
+  promoCode: string;
+  items: Array<{ productId: string; size: GarmentSize; quantity: number }>;
+  clearCartKeys: string[];
+}): Promise<OrderReceipt> {
+  if (!supabase) {
+    throw new Error('Supabase belum terkonfigurasi.');
+  }
+
+  const { data, error } = await supabase.rpc('create_order', {
+    p_customer_name: params.profile.customerName,
+    p_phone: params.profile.phone,
+    p_email: params.profile.email || '',
+    p_address: params.profile.address,
+    p_city: params.profile.city,
+    p_postal_code: params.profile.postalCode,
+    p_notes: params.profile.notes || '',
+    p_payment_method: params.paymentMethod,
+    p_shipping_method: params.shippingMethod,
+    p_promo_code: params.promoCode || '',
+    p_items: params.items.map((i) => ({
+      product_id: i.productId,
+      size: i.size,
+      quantity: i.quantity,
+    })),
+    p_clear_cart_keys: params.clearCartKeys,
+  });
+
+  if (error) {
+    throw new Error(error.message || 'Gagal membuat pesanan.');
+  }
+
+  const receipt = data as OrderReceipt;
+  return {
+    ...receipt,
+    items: (receipt.items || []).map((i) => ({
+      ...i,
+      image: resolveProductImage(i.image, i.productId),
+    })),
+  };
+}
+
+interface DbOrderRow {
+  id: string;
+  user_id: string;
+  order_number: string;
+  created_at: string;
+  customer_name: string;
+  phone: string;
+  address: string;
+  city: string;
+  postal_code: string;
+  payment_method: PaymentMethodId;
+  payment_code: string;
+  shipping_method: ShippingMethodId;
+  shipping_cost: number;
+  discount_amount: number;
+  total_amount: number;
+  status: OrderStatus;
+  status_step: number;
+  order_items?: Array<{
+    product_id: string;
+    product_name: string;
+    size: GarmentSize;
+    quantity: number;
+    unit_price: number;
+    image_url: string;
+  }>;
+}
+
+function mapDbOrder(row: DbOrderRow): OrderReceipt {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    orderNumber: row.order_number,
+    createdAt: new Date(row.created_at).toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+    customerName: row.customer_name,
+    phone: row.phone,
+    address: row.address,
+    city: row.city,
+    postalCode: row.postal_code,
+    paymentMethod: row.payment_method,
+    paymentCode: row.payment_code,
+    shippingMethod: row.shipping_method,
+    shippingCost: row.shipping_cost,
+    discountAmount: row.discount_amount,
+    totalAmount: row.total_amount,
+    status: row.status,
+    statusStep: row.status_step,
+    items: (row.order_items || []).map((i) => ({
+      productId: i.product_id,
+      name: i.product_name,
+      size: i.size,
+      quantity: i.quantity,
+      unitPrice: i.unit_price,
+      image: resolveProductImage(i.image_url, i.product_id),
+    })),
+  };
+}
+
+export async function fetchUserOrders(userId: string): Promise<OrderReceipt[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*, order_items(*)')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error || !data) return [];
+  return (data as DbOrderRow[]).map(mapDbOrder);
+}
+
+export async function trackOrderByNumberDb(orderNumber: string): Promise<OrderReceipt | null> {
+  if (!supabase) return null;
+  const normalized = orderNumber.trim().toUpperCase();
+  if (!normalized) return null;
+
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*, order_items(*)')
+    .eq('order_number', normalized)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return mapDbOrder(data as DbOrderRow);
+}
+
+// ============================================================================
+// Admin API
+// ============================================================================
+
+export async function fetchAllProductsAdmin(): Promise<Product[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('products')
+    .select('*, product_variants(*)')
+    .order('created_at', { ascending: false });
+
+  if (error || !data) return [];
+  return (data as DbProductRow[]).map(mapDbProduct);
+}
+
+export async function updateVariantStockAdmin(
+  productId: string,
+  size: GarmentSize,
+  stock: number
+): Promise<void> {
+  if (!supabase) throw new Error('Supabase tidak aktif.');
+  const { error } = await supabase
+    .from('product_variants')
+    .update({ stock: Math.max(0, stock) })
+    .eq('product_id', productId)
+    .eq('size', size);
+
+  if (error) throw error;
+}
+
+export async function updateProductAdmin(
+  productId: string,
+  patch: { price?: number; is_active?: boolean; short_tag?: string | null }
+): Promise<void> {
+  if (!supabase) throw new Error('Supabase tidak aktif.');
+  const { error } = await supabase.from('products').update(patch).eq('id', productId);
+  if (error) throw error;
+}
+
+export async function fetchAllOrdersAdmin(): Promise<OrderReceipt[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*, order_items(*)')
+    .order('created_at', { ascending: false });
+
+  if (error || !data) return [];
+  return (data as DbOrderRow[]).map(mapDbOrder);
+}
+
+export async function updateOrderStatusAdmin(
+  orderId: string,
+  status: OrderStatus,
+  statusStep: number
+): Promise<void> {
+  if (!supabase) throw new Error('Supabase tidak aktif.');
+  const { error } = await supabase
+    .from('orders')
+    .update({ status, status_step: statusStep })
+    .eq('id', orderId);
+
+  if (error) throw error;
+}
+
+export async function fetchPromoCodesAdmin(): Promise<PromoCodeRecord[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('promo_codes')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error || !data) return [];
+  return data.map((row) => ({
+    code: row.code,
+    discountPercent: row.discount_percent,
+    minSubtotal: row.min_subtotal,
+    isActive: row.is_active,
+  }));
+}
+
+export async function upsertPromoCodeAdmin(promo: PromoCodeRecord): Promise<void> {
+  if (!supabase) throw new Error('Supabase tidak aktif.');
+  const { error } = await supabase.from('promo_codes').upsert(
+    {
+      code: promo.code.trim().toUpperCase(),
+      discount_percent: promo.discountPercent,
+      min_subtotal: promo.minSubtotal,
+      is_active: promo.isActive,
+    },
+    { onConflict: 'code' }
+  );
+  if (error) throw error;
+}

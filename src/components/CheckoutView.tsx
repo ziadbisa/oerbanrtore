@@ -12,7 +12,7 @@ import {
   ShoppingBag,
   Truck,
 } from 'lucide-react';
-import { CATALOG_PRODUCTS, formatIDR } from '../data/catalog';
+import { formatIDR } from '../data/catalog';
 import {
   BuyerProfile,
   CartItem,
@@ -20,13 +20,23 @@ import {
   GarmentSize,
   OrderReceipt,
   PaymentMethodId,
+  Product,
   ShippingMethodId,
 } from '../types';
+import {
+  INSTANT_SHIPPING_COST,
+  calculatePromoDiscount,
+  calculateRegulerShippingCost,
+  validateBuyerProfileInput,
+} from '../utils/checkout';
 import { ResilientImage } from './ResilientImage';
 
 const getItemKey = (productId: string, size: GarmentSize) => `${productId}::${size}`;
 
 interface CheckoutViewProps {
+  products: Product[];
+  isAuthenticated: boolean;
+  onRequireAuth: () => void;
   checkoutMode: CheckoutMode;
   directBuyItem: CartItem | null;
   cartItems: CartItem[];
@@ -35,6 +45,14 @@ interface CheckoutViewProps {
   buyerProfile: BuyerProfile | null;
   onSaveBuyerProfile: (profile: BuyerProfile) => void;
   onToggleCartItemSelect: (productId: string, size: GarmentSize) => void;
+  onSubmitOrderRemote?: (params: {
+    profile: BuyerProfile;
+    paymentMethod: PaymentMethodId;
+    shippingMethod: ShippingMethodId;
+    promoCode: string;
+    items: Array<{ productId: string; size: GarmentSize; quantity: number }>;
+    clearCartKeys: string[];
+  }) => Promise<OrderReceipt>;
   onCompleteOrder: (
     receipt: OrderReceipt,
     meta: { mode: CheckoutMode; paidCartKeys: string[] }
@@ -52,6 +70,9 @@ const PAYMENT_METHODS: Array<{ id: PaymentMethodId; label: string; note: string 
 ];
 
 export function CheckoutView({
+  products,
+  isAuthenticated,
+  onRequireAuth,
   checkoutMode,
   directBuyItem,
   cartItems,
@@ -60,6 +81,7 @@ export function CheckoutView({
   buyerProfile,
   onSaveBuyerProfile,
   onToggleCartItemSelect,
+  onSubmitOrderRemote,
   onCompleteOrder,
   onBackToCatalog,
   onBack,
@@ -76,6 +98,7 @@ export function CheckoutView({
   const [showCartPicker, setShowCartPicker] = useState(false);
   const [directAddedCartKeys, setDirectAddedCartKeys] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
+  const [submittingOrder, setSubmittingOrder] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
 
   // Reset checkout bag picker selections whenever a new direct buy or checkout mode starts
@@ -111,47 +134,63 @@ export function CheckoutView({
 
   const enrichedItems = activeRawItems
     .map((item) => {
-      const product = CATALOG_PRODUCTS.find((p) => p.id === item.productId);
+      const product = products.find((p) => p.id === item.productId);
       return product ? { ...item, product } : null;
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
   const enrichedCartItems = cartItems
     .map((item) => {
-      const product = CATALOG_PRODUCTS.find((p) => p.id === item.productId);
+      const product = products.find((p) => p.id === item.productId);
       return product ? { ...item, product } : null;
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
   const subtotal = enrichedItems.reduce((s, i) => s + i.product.price * i.quantity, 0);
-  const normalizedPromo = promoCode.trim().toUpperCase();
-  const hasPromo = normalizedPromo === 'OERBAN10' || normalizedPromo === 'URBAN10';
-  const discount = hasPromo && subtotal > 0 ? Math.round(subtotal * 0.1) : 0;
-  const regulerCost = subtotal >= 300000 ? 0 : 18000;
-  const shippingCost = shippingMethod === 'instant' ? 25000 : regulerCost;
+  const discount = calculatePromoDiscount(subtotal, promoCode);
+  const regulerCost = calculateRegulerShippingCost(subtotal);
+  const shippingCost = shippingMethod === 'instant' ? INSTANT_SHIPPING_COST : regulerCost;
   const totalAmount = Math.max(0, subtotal - discount) + shippingCost;
 
   const handleSaveAddress = () => {
-    if (!customerName.trim() || !phone.trim() || !address.trim() || !city.trim() || !postalCode.trim()) {
-      setFormError('Lengkapi seluruh kolom alamat terlebih dahulu.');
+    const result = validateBuyerProfileInput({
+      customerName,
+      phone,
+      email: buyerProfile?.email,
+      address,
+      city,
+      postalCode,
+    });
+    if (result.valid === false) {
+      setFormError(result.error);
       return;
     }
     onSaveBuyerProfile({
       ...buyerProfile,
-      customerName: customerName.trim(),
-      phone: phone.trim(),
-      address: address.trim(),
-      city: city.trim(),
-      postalCode: postalCode.trim(),
+      ...result.profile,
     });
     setIsEditingAddress(false);
     setFormError(null);
   };
 
-  const handleSubmitOrder = (e: React.FormEvent) => {
+  const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerName.trim() || !phone.trim() || !address.trim() || !city.trim() || !postalCode.trim()) {
-      setFormError('Lengkapi alamat penerima sebelum membayar.');
+    if (!isAuthenticated) {
+      setFormError('Silakan masuk dengan email & password terlebih dahulu untuk membuat pesanan.');
+      onRequireAuth();
+      return;
+    }
+
+    const result = validateBuyerProfileInput({
+      customerName,
+      phone,
+      email: buyerProfile?.email,
+      address,
+      city,
+      postalCode,
+    });
+    if (result.valid === false) {
+      setFormError(result.error);
       setIsEditingAddress(true);
       return;
     }
@@ -163,13 +202,41 @@ export function CheckoutView({
 
     const currentAddress: BuyerProfile = {
       ...buyerProfile,
-      customerName: customerName.trim(),
-      phone: phone.trim(),
-      address: address.trim(),
-      city: city.trim(),
-      postalCode: postalCode.trim(),
+      ...result.profile,
     };
     onSaveBuyerProfile(currentAddress);
+
+    const paidCartKeys =
+      checkoutMode === 'direct'
+        ? directAddedCartKeys
+        : checkedCartItems.map((c) => getItemKey(c.productId, c.size));
+
+    if (onSubmitOrderRemote) {
+      setSubmittingOrder(true);
+      try {
+        const receipt = await onSubmitOrderRemote({
+          profile: currentAddress,
+          paymentMethod,
+          shippingMethod,
+          promoCode,
+          items: enrichedItems.map((i) => ({
+            productId: i.product.id,
+            size: i.size,
+            quantity: i.quantity,
+          })),
+          clearCartKeys: paidCartKeys,
+        });
+        onCompleteOrder(receipt, {
+          mode: checkoutMode,
+          paidCartKeys,
+        });
+      } catch (err) {
+        setFormError(err instanceof Error ? err.message : 'Gagal memproses pesanan.');
+      } finally {
+        setSubmittingOrder(false);
+      }
+      return;
+    }
 
     const randomDigits = Math.floor(1000 + Math.random() * 9000);
     const paymentCode =
@@ -205,13 +272,8 @@ export function CheckoutView({
         unitPrice: i.product.price,
         image: i.product.image,
       })),
-      statusStep: 1,
+      statusStep: 0,
     };
-
-    const paidCartKeys =
-      checkoutMode === 'direct'
-        ? directAddedCartKeys
-        : checkedCartItems.map((c) => getItemKey(c.productId, c.size));
 
     onCompleteOrder(receipt, {
       mode: checkoutMode,
@@ -373,14 +435,14 @@ export function CheckoutView({
                 Order Masuk
               </span>
             </div>
-            <div className="flex flex-col items-center gap-1">
-              <Package className="w-5 h-5 text-primary" />
+            <div className={`flex flex-col items-center gap-1 ${latestOrder.statusStep >= 1 ? '' : 'opacity-45'}`}>
+              <Package className={`w-5 h-5 ${latestOrder.statusStep >= 1 ? 'text-primary' : 'text-on-surface-variant'}`} />
               <span className="font-mono text-[10px] font-bold uppercase text-on-surface">
                 Dikemas
               </span>
             </div>
-            <div className="flex flex-col items-center gap-1 opacity-50">
-              <Truck className="w-5 h-5 text-on-surface-variant" />
+            <div className={`flex flex-col items-center gap-1 ${latestOrder.statusStep >= 2 ? '' : 'opacity-45'}`}>
+              <Truck className={`w-5 h-5 ${latestOrder.statusStep >= 2 ? 'text-secondary' : 'text-on-surface-variant'}`} />
               <span className="font-mono text-[10px] font-bold uppercase text-on-surface-variant">
                 Dikirim
               </span>
@@ -709,7 +771,7 @@ export function CheckoutView({
                       Instant Same-Day
                     </span>
                     <span className="font-mono text-xs font-bold text-on-surface tabular-nums">
-                      {formatIDR(25000)}
+                      {formatIDR(INSTANT_SHIPPING_COST)}
                     </span>
                   </div>
                   <p className="text-xs text-on-surface-variant mt-1">
@@ -851,11 +913,27 @@ export function CheckoutView({
               </p>
             )}
 
+            {!isAuthenticated && (
+              <div className="p-3.5 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-2 text-xs">
+                <p className="text-on-surface font-semibold">
+                  Masuk akun diperlukan untuk menyimpan pesanan ke Supabase.
+                </p>
+                <button
+                  type="button"
+                  onClick={onRequireAuth}
+                  className="self-start px-3 py-1.5 rounded-lg bg-primary text-on-primary font-display text-[11px] font-bold uppercase tracking-wider"
+                >
+                  Masuk / Daftar Sekarang
+                </button>
+              </div>
+            )}
+
             <button
               type="submit"
-              className="w-full h-12 rounded-xl bg-volt-accent text-primary font-display text-sm font-bold flex items-center justify-center gap-2 hover:brightness-95 active:scale-[0.98] transition-all shadow-sm"
+              disabled={submittingOrder}
+              className="w-full h-12 rounded-xl bg-volt-accent text-primary font-display text-sm font-bold flex items-center justify-center gap-2 hover:brightness-95 active:scale-[0.98] disabled:opacity-50 transition-all shadow-sm"
             >
-              <span>Bayar Sekarang</span>
+              <span>{submittingOrder ? 'Memproses Pesanan...' : 'Bayar Sekarang'}</span>
             </button>
 
             <div className="flex items-center gap-2 text-xs text-on-surface-variant">
