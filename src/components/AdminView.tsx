@@ -3,23 +3,33 @@ import {
   ArrowLeft,
   Check,
   Package,
+  Pencil,
+  Plus,
   RefreshCw,
   Shield,
   ShoppingBag,
   Tag,
+  Trash2,
 } from 'lucide-react';
 import { formatIDR } from '../data/catalog';
 import { useAuth } from '../context/AuthContext';
 import {
+  ProductUpsertPayload,
+  createProductAdmin,
+  deleteOrderAdmin,
+  deleteProductAdmin,
+  deletePromoCodeAdmin,
   fetchAllOrdersAdmin,
   fetchAllProductsAdmin,
   fetchPromoCodesAdmin,
   updateOrderStatusAdmin,
   updateProductAdmin,
+  updateProductFullAdmin,
   updateVariantStockAdmin,
   upsertPromoCodeAdmin,
 } from '../services/supabaseApi';
 import { GarmentSize, OrderReceipt, OrderStatus, Product, PromoCodeRecord } from '../types';
+import { AdminProductModal } from './AdminProductModal';
 
 interface AdminViewProps {
   onBack: () => void;
@@ -58,6 +68,12 @@ export function AdminView({
   const [newPromoCode, setNewPromoCode] = useState('');
   const [newPromoPercent, setNewPromoPercent] = useState(10);
   const [newPromoMinSubtotal, setNewPromoMinSubtotal] = useState(0);
+
+  const [productModal, setProductModal] = useState<{
+    open: boolean;
+    mode: 'create' | 'edit';
+    product?: Product;
+  }>({ open: false, mode: 'create' });
 
   const loadAdminData = useCallback(async () => {
     setLoadingData(true);
@@ -225,6 +241,51 @@ export function AdminView({
     }
   };
 
+  const handleDeletePromo = async (code: string) => {
+    if (!window.confirm(`Hapus kode promo ${code}?`)) return;
+    try {
+      await deletePromoCodeAdmin(code);
+      await loadAdminData();
+      onNotify(`Promo ${code} dihapus.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal menghapus promo.');
+    }
+  };
+
+  const handleDeleteOrder = async (order: OrderReceipt) => {
+    if (!order.id) return;
+    if (!window.confirm(`Hapus pesanan #${order.orderNumber}?`)) return;
+    try {
+      await deleteOrderAdmin(order.id);
+      await loadAdminData();
+      onNotify(`Pesanan #${order.orderNumber} dihapus.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal menghapus pesanan.');
+    }
+  };
+
+  const handleSaveProductModal = async (payload: ProductUpsertPayload) => {
+    if (productModal.mode === 'create') {
+      await createProductAdmin(payload);
+      onNotify(`Produk "${payload.name}" berhasil ditambahkan.`);
+    } else {
+      await updateProductFullAdmin(payload);
+      onNotify(`Produk "${payload.name}" berhasil diperbarui.`);
+    }
+    await Promise.all([loadAdminData(), onCatalogUpdated()]);
+  };
+
+  const handleDeleteProduct = async (product: Product) => {
+    if (!window.confirm(`Hapus produk "${product.name}"?`)) return;
+    try {
+      await deleteProductAdmin(product.id);
+      await Promise.all([loadAdminData(), onCatalogUpdated()]);
+      onNotify(`Produk "${product.name}" dihapus.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal menghapus produk.');
+    }
+  };
+
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-10 bg-surface">
       <div className="max-w-6xl mx-auto flex flex-col gap-6">
@@ -362,6 +423,14 @@ export function AdminView({
                           </option>
                         ))}
                       </select>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteOrder(order)}
+                        aria-label={`Hapus pesanan ${order.orderNumber}`}
+                        className="w-9 h-9 rounded-lg bg-surface-container text-text-muted hover:text-crimson-danger flex items-center justify-center transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
 
@@ -392,6 +461,19 @@ export function AdminView({
         {/* Section 2: Products & Variant Stock */}
         {activeSection === 'products' && (
           <div className="flex flex-col gap-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs text-on-surface-variant">
+                Kelola katalog, upload foto (otomatis WebP maks 5 MB), harga, dan stok S/M/L/XL.
+              </p>
+              <button
+                type="button"
+                onClick={() => setProductModal({ open: true, mode: 'create' })}
+                className="h-10 px-4 rounded-xl bg-primary text-on-primary font-display text-xs font-bold inline-flex items-center gap-1.5 hover:bg-primary-container shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Produk</span>
+              </button>
+            </div>
             {products.map((product) => {
               const drafts = stockDrafts[product.id] || { S: 0, M: 0, L: 0, XL: 0 };
               const totalStock = SIZES.reduce((sum, sz) => sum + (drafts[sz] || 0), 0);
@@ -418,7 +500,7 @@ export function AdminView({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <button
                         type="button"
                         onClick={() => handleToggleProductActive(product)}
@@ -432,12 +514,28 @@ export function AdminView({
                       </button>
                       <button
                         type="button"
+                        onClick={() => setProductModal({ open: true, mode: 'edit', product })}
+                        className="h-9 px-3 rounded-lg bg-surface-container text-on-surface font-display text-xs font-bold inline-flex items-center gap-1.5 hover:bg-surface-container-high"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
                         disabled={savingProductId === product.id}
                         onClick={() => handleSaveProduct(product)}
                         className="h-9 px-4 rounded-lg bg-primary text-on-primary font-display text-xs font-bold inline-flex items-center gap-1.5 hover:bg-primary-container disabled:opacity-50"
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>{savingProductId === product.id ? 'Menyimpan...' : 'Simpan'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProduct(product)}
+                        aria-label={`Hapus ${product.name}`}
+                        className="w-9 h-9 rounded-lg bg-surface-container text-text-muted hover:text-crimson-danger flex items-center justify-center transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
@@ -559,23 +657,42 @@ export function AdminView({
                       Diskon {promo.discountPercent}% · Min {formatIDR(promo.minSubtotal)}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleTogglePromo(promo)}
-                    className={`h-9 px-3 rounded-lg font-mono text-[11px] font-bold uppercase ${
-                      promo.isActive
-                        ? 'bg-secondary/15 text-secondary'
-                        : 'bg-surface-container text-text-muted'
-                    }`}
-                  >
-                    {promo.isActive ? 'Aktif' : 'Nonaktif'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleTogglePromo(promo)}
+                      className={`h-9 px-3 rounded-lg font-mono text-[11px] font-bold uppercase ${
+                        promo.isActive
+                          ? 'bg-secondary/15 text-secondary'
+                          : 'bg-surface-container text-text-muted'
+                      }`}
+                    >
+                      {promo.isActive ? 'Aktif' : 'Nonaktif'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePromo(promo.code)}
+                      aria-label={`Hapus promo ${promo.code}`}
+                      className="w-9 h-9 rounded-lg bg-surface-container text-text-muted hover:text-crimson-danger flex items-center justify-center transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
           </div>
         )}
       </div>
+
+      {productModal.open && (
+        <AdminProductModal
+          mode={productModal.mode}
+          initialProduct={productModal.product}
+          onClose={() => setProductModal({ open: false, mode: 'create' })}
+          onSave={handleSaveProductModal}
+        />
+      )}
     </section>
   );
 }

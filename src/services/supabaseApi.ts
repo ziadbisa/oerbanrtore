@@ -551,3 +551,140 @@ export async function upsertPromoCodeAdmin(promo: PromoCodeRecord): Promise<void
   );
   if (error) throw error;
 }
+
+export async function deletePromoCodeAdmin(code: string): Promise<void> {
+  if (!supabase) throw new Error('Supabase tidak aktif.');
+  const { error } = await supabase.from('promo_codes').delete().eq('code', code);
+  if (error) throw error;
+}
+
+export async function deleteOrderAdmin(orderId: string): Promise<void> {
+  if (!supabase) throw new Error('Supabase tidak aktif.');
+  const { error } = await supabase.from('orders').delete().eq('id', orderId);
+  if (error) throw error;
+}
+
+export interface ProductUpsertPayload {
+  id: string;
+  slug: string;
+  name: string;
+  shortTag?: string;
+  tagVariant: 'volt' | 'primary' | 'secondary' | 'danger';
+  category: 'PRIA' | 'WANITA' | 'UNISEX';
+  filterTags: CatalogCategory[];
+  price: number;
+  batchLabel?: string;
+  image: string;
+  imageAlt: string;
+  fabricSpec: string;
+  fitSilhouette: string;
+  description: string;
+  colorway: string;
+  isActive: boolean;
+  stockBySize: Record<GarmentSize, number>;
+  measurements: Record<GarmentSize, SizeMeasurement>;
+}
+
+export async function createProductAdmin(payload: ProductUpsertPayload): Promise<void> {
+  if (!supabase) throw new Error('Supabase tidak aktif.');
+
+  const { error: prodErr } = await supabase.from('products').insert({
+    id: payload.id,
+    slug: payload.slug,
+    name: payload.name,
+    short_tag: payload.shortTag?.trim() || null,
+    tag_variant: payload.tagVariant,
+    category: payload.category,
+    filter_tags: payload.filterTags,
+    price: payload.price,
+    rating: 5.0,
+    sold_count: 0,
+    batch_label: payload.batchLabel?.trim() || null,
+    image_url: payload.image,
+    image_alt: payload.imageAlt || payload.name,
+    fabric_spec: payload.fabricSpec,
+    fit_silhouette: payload.fitSilhouette,
+    description: payload.description,
+    colorway: payload.colorway,
+    is_active: payload.isActive,
+  });
+
+  if (prodErr) {
+    throw new Error(prodErr.message);
+  }
+
+  const variants = SIZES.map((sz) => ({
+    product_id: payload.id,
+    size: sz,
+    stock: Math.max(0, payload.stockBySize[sz] ?? 0),
+    chest: payload.measurements[sz].chest,
+    length: payload.measurements[sz].length,
+    shoulder: payload.measurements[sz].shoulder,
+    sleeve: payload.measurements[sz].sleeve,
+  }));
+
+  const { error: varErr } = await supabase.from('product_variants').insert(variants);
+  if (varErr) {
+    throw new Error(varErr.message);
+  }
+}
+
+export async function updateProductFullAdmin(payload: ProductUpsertPayload): Promise<void> {
+  if (!supabase) throw new Error('Supabase tidak aktif.');
+
+  const { error: prodErr } = await supabase
+    .from('products')
+    .update({
+      slug: payload.slug,
+      name: payload.name,
+      short_tag: payload.shortTag?.trim() || null,
+      tag_variant: payload.tagVariant,
+      category: payload.category,
+      filter_tags: payload.filterTags,
+      price: payload.price,
+      batch_label: payload.batchLabel?.trim() || null,
+      image_url: payload.image,
+      image_alt: payload.imageAlt || payload.name,
+      fabric_spec: payload.fabricSpec,
+      fit_silhouette: payload.fitSilhouette,
+      description: payload.description,
+      colorway: payload.colorway,
+      is_active: payload.isActive,
+    })
+    .eq('id', payload.id);
+
+  if (prodErr) {
+    throw new Error(prodErr.message);
+  }
+
+  const variants = SIZES.map((sz) => ({
+    product_id: payload.id,
+    size: sz,
+    stock: Math.max(0, payload.stockBySize[sz] ?? 0),
+    chest: payload.measurements[sz].chest,
+    length: payload.measurements[sz].length,
+    shoulder: payload.measurements[sz].shoulder,
+    sleeve: payload.measurements[sz].sleeve,
+  }));
+
+  const { error: varErr } = await supabase
+    .from('product_variants')
+    .upsert(variants, { onConflict: 'product_id,size' });
+
+  if (varErr) {
+    throw new Error(varErr.message);
+  }
+}
+
+export async function deleteProductAdmin(productId: string): Promise<void> {
+  if (!supabase) throw new Error('Supabase tidak aktif.');
+  const { error } = await supabase.from('products').delete().eq('id', productId);
+  if (error) {
+    if (error.code === '23503' || error.message.toLowerCase().includes('foreign key')) {
+      throw new Error(
+        'Produk sudah memiliki riwayat pesanan sehingga tidak bisa dihapus. Ubah status menjadi Nonaktif saja.'
+      );
+    }
+    throw new Error(error.message);
+  }
+}
