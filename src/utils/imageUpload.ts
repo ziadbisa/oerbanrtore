@@ -144,7 +144,7 @@ export async function uploadProductWebpImage(
   if (error) {
     if (error.message.toLowerCase().includes('bucket') || error.message.toLowerCase().includes('not found')) {
       throw new Error(
-        'Bucket Storage "product-images" belum dibuat. Jalankan supabase/migrations/004_storage_and_admin_delete.sql di SQL Editor.'
+        'Penyimpanan foto belum siap. Buat bucket publik "product-images" di Supabase Storage terlebih dahulu.'
       );
     }
     throw new Error(`Gagal mengunggah foto: ${error.message}`);
