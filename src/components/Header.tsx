@@ -1,4 +1,4 @@
-import { LogIn, MapPin, Package, Ruler, Search, ShoppingBag, UserCheck } from 'lucide-react';
+import { LogIn, Search, Settings, ShoppingBag } from 'lucide-react';
 import { ActiveTab } from '../types';
 import { BuildingCrestLogo } from './BuildingCrestLogo';
 import { NotificationBell } from './NotificationBell';
@@ -9,11 +9,8 @@ interface HeaderProps {
   cartCount: number;
   onOpenCartDrawer: () => void;
   onOpenSearch: () => void;
-  onOpenProfile: () => void;
-  onOpenSizeCheck: () => void;
   isAuthenticated: boolean;
   isAdmin: boolean;
-  onOpenOrders: () => void;
   onOpenAuth: () => void;
   onOpenAdmin: () => void;
 }
@@ -24,11 +21,8 @@ export function Header({
   cartCount,
   onOpenCartDrawer,
   onOpenSearch,
-  onOpenProfile,
-  onOpenSizeCheck,
   isAuthenticated,
   isAdmin,
-  onOpenOrders,
   onOpenAuth,
   onOpenAdmin,
 }: HeaderProps) {
@@ -58,12 +52,12 @@ export function Header({
 
   return (
     <header className="fixed top-0 left-0 right-0 z-50 pt-safe bg-surface-white/92 backdrop-blur-xl border-b border-border-subtle/70">
-      <div className="max-w-6xl mx-auto h-16 px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-4">
+      <div className="max-w-6xl mx-auto h-16 px-4 sm:px-6 lg:px-10 flex md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-4">
         {/* Zone 1: Brand Wordmark */}
         <button
           type="button"
           onClick={() => onSelectTab('lookbook')}
-          className="flex items-center py-2 text-left whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+          className="flex items-center py-2 text-left whitespace-nowrap shrink-0 justify-self-start focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
           aria-label="OerbanStore Beranda"
         >
           <span className="font-display text-sm font-bold tracking-[0.14em] text-on-surface uppercase">
@@ -71,9 +65,9 @@ export function Header({
           </span>
         </button>
 
-        {/* Zone 2: Desktop Navigation with Wide Spacing & Centered Building Crest (Admin Trigger for Admins) */}
+        {/* Zone 2: Desktop Navigation with Centered Building Crest (Admin Trigger for Admins) */}
         <nav
-          className="hidden md:flex items-center gap-8 lg:gap-12"
+          className="hidden md:flex items-center justify-center gap-8 lg:gap-12 justify-self-center"
           aria-label="Navigasi Utama"
         >
           {renderNavButton('lookbook', 'Home')}
@@ -105,13 +99,14 @@ export function Header({
           {renderNavButton('garment', 'Koleksi')}
         </nav>
 
-        {/* Zone 3: Search, Notifications, Bag, Address, Size Check, Auth/Admin */}
-        <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+        {/* Zone 3: Minimal Right-Aligned Utilities (Search, Notifications, Bag, Settings/Login) */}
+        <div className="flex items-center justify-end gap-1 shrink-0 ml-auto md:ml-0 justify-self-end">
           <button
             type="button"
             onClick={onOpenSearch}
             aria-label="Cari Item Koleksi"
-            className="w-10 h-11 sm:w-11 flex items-center justify-center rounded-lg text-on-surface hover:bg-surface-container transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary"
+            title="Cari Koleksi"
+            className="w-10 h-10 flex items-center justify-center rounded-lg text-on-surface hover:bg-surface-container transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary"
           >
             <Search className="w-5 h-5" strokeWidth={1.8} />
           </button>
@@ -122,8 +117,9 @@ export function Header({
             type="button"
             onClick={onOpenCartDrawer}
             aria-label={`Keranjang Belanja (${cartCount} item)`}
+            title="Keranjang Belanja"
             aria-current={activeTab === 'cart' ? 'page' : undefined}
-            className={`relative w-10 h-11 sm:w-11 flex items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
+            className={`relative w-10 h-10 flex items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
               activeTab === 'cart'
                 ? 'bg-primary text-on-primary'
                 : 'text-on-surface hover:bg-surface-container'
@@ -132,7 +128,7 @@ export function Header({
             <ShoppingBag className="w-5 h-5" strokeWidth={1.8} />
             {cartCount > 0 && (
               <span
-                className={`absolute top-1.5 right-1 sm:right-1.5 min-w-[18px] h-[18px] px-1 rounded-full font-mono text-[10px] font-bold flex items-center justify-center tabular-nums ${
+                className={`absolute top-1 right-1 min-w-[17px] h-[17px] px-1 rounded-full font-mono text-[10px] font-bold flex items-center justify-center tabular-nums ${
                   activeTab === 'cart'
                     ? 'bg-volt-accent text-primary'
                     : 'bg-primary text-on-primary'
@@ -143,76 +139,37 @@ export function Header({
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenProfile}
-            aria-label="Alamat Pengiriman"
-            title="Alamat Pengiriman"
-            className={`hidden sm:flex w-10 h-11 sm:w-11 items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
-              activeTab === 'settings'
-                ? 'bg-primary text-on-primary'
-                : 'text-on-surface hover:bg-surface-container'
-            }`}
-          >
-            <MapPin className="w-5 h-5" strokeWidth={1.8} />
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenSizeCheck}
-            aria-label="Panduan Ukuran"
-            title="Panduan Ukuran"
-            className={`w-10 h-11 sm:w-11 flex items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
-              activeTab === 'size'
-                ? 'bg-primary text-on-primary'
-                : 'text-on-surface hover:bg-surface-container'
-            }`}
-          >
-            <Ruler className="w-5 h-5" strokeWidth={1.8} />
-          </button>
-
-          {isAuthenticated && (
+          {isAuthenticated ? (
             <button
               type="button"
-              onClick={onOpenOrders}
-              aria-label="Pesanan Saya"
-              title="Pesanan Saya"
-              aria-current={activeTab === 'orders' ? 'page' : undefined}
-              className={`w-10 h-11 sm:w-11 flex items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
-                activeTab === 'orders'
+              onClick={onOpenAuth}
+              aria-label="Pengaturan Akun & Belanja"
+              title="Pengaturan"
+              aria-current={activeTab === 'settings' ? 'page' : undefined}
+              className={`w-10 h-10 flex items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
+                activeTab === 'settings'
                   ? 'bg-primary text-on-primary'
                   : 'text-on-surface hover:bg-surface-container'
               }`}
             >
-              <Package className="w-5 h-5" strokeWidth={1.8} />
+              <Settings className="w-5 h-5" strokeWidth={1.8} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              aria-label="Masuk / Daftar"
+              title="Masuk / Daftar"
+              className={`h-9 px-3 rounded-lg font-display text-xs font-bold inline-flex items-center gap-1.5 transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
+                activeTab === 'auth'
+                  ? 'bg-primary text-on-primary'
+                  : 'bg-primary text-on-primary hover:bg-primary-container'
+              }`}
+            >
+              <LogIn className="w-4 h-4" strokeWidth={2} />
+              <span className="hidden sm:inline">Masuk</span>
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={onOpenAuth}
-            aria-label={isAuthenticated ? 'Pengaturan Akun' : 'Masuk / Daftar'}
-            title={isAuthenticated ? 'Pengaturan Akun' : 'Masuk / Daftar'}
-            className={`relative h-10 px-2.5 sm:px-3 rounded-lg font-display text-xs font-bold inline-flex items-center gap-1.5 transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
-              activeTab === 'auth' || activeTab === 'settings'
-                ? 'bg-primary text-on-primary'
-                : isAuthenticated
-                  ? 'bg-surface-container text-on-surface hover:bg-surface-container-high'
-                  : 'bg-primary text-on-primary hover:bg-primary-container'
-            }`}
-          >
-            {isAuthenticated ? (
-              <>
-                <UserCheck className="w-4 h-4 text-secondary" strokeWidth={2} />
-                <span className="hidden sm:inline">{isAdmin ? 'Admin' : 'Akun'}</span>
-              </>
-            ) : (
-              <>
-                <LogIn className="w-4 h-4" strokeWidth={2} />
-                <span className="hidden sm:inline">Masuk</span>
-              </>
-            )}
-          </button>
         </div>
       </div>
     </header>

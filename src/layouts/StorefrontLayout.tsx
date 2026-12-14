@@ -45,11 +45,8 @@ export function StorefrontLayout() {
         cartCount={cartCount}
         onOpenCartDrawer={() => navigate('/keranjang')}
         onOpenSearch={() => navigate('/koleksi?focus=search')}
-        onOpenProfile={() => navigate(user ? '/settings/alamat' : '/login')}
-        onOpenSizeCheck={() => navigate('/panduan-ukuran')}
         isAuthenticated={Boolean(user)}
         isAdmin={isAdmin}
-        onOpenOrders={() => navigate('/pesanan')}
         onOpenAuth={() => navigate(user ? '/settings' : '/login')}
         onOpenAdmin={() => navigate('/admin/dashboard')}
       />

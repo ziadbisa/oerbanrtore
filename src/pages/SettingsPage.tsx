@@ -1,10 +1,15 @@
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
+  ChevronRight,
   LogOut,
   MapPin,
   Package,
+  RefreshCw,
+  Ruler,
+  Search,
   ShieldCheck,
+  ShoppingBag,
   User,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -13,7 +18,14 @@ import { useStore } from '../context/StoreContext';
 export function SettingsPage() {
   const navigate = useNavigate();
   const { user, profile, isAdmin, signOut } = useAuth();
-  const { buyerProfile, userOrders, showToast } = useStore();
+  const {
+    buyerProfile,
+    savedAddresses,
+    defaultAddress,
+    userOrders,
+    cartCount,
+    showToast,
+  } = useStore();
 
   const handleSignOut = async () => {
     await signOut();
@@ -35,15 +47,15 @@ export function SettingsPage() {
           </button>
           <div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-on-surface tracking-tight">
-              Pengaturan Akun
+              Pengaturan &amp; Akun
             </h1>
             <p className="text-xs sm:text-sm text-on-surface-variant">
-              Kelola profil, alamat pengiriman default, dan akses riwayat pesanan Anda.
+              Kelola akun, daftar alamat, pesanan, dan panduan belanja dalam satu tempat.
             </p>
           </div>
         </div>
 
-        {/* Identity Card */}
+        {/* 1. Profil Akun */}
         <div className="bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-4">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
@@ -71,87 +83,188 @@ export function SettingsPage() {
             </span>
           </div>
 
-          <div className="pt-4 border-t border-border-subtle/60 flex flex-col gap-2 text-xs text-on-surface-variant">
-            <div className="flex items-center justify-between gap-2">
-              <span>Nomor WhatsApp</span>
-              <span className="font-semibold text-on-surface">
-                {buyerProfile?.phone || profile?.phone || 'Belum diisi'}
+          <div className="pt-4 border-t border-border-subtle/60 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="p-3 rounded-xl bg-surface-container-low">
+              <span className="text-text-muted block">No. WhatsApp</span>
+              <span className="font-semibold text-on-surface mt-0.5 block truncate">
+                {defaultAddress?.phone || buyerProfile?.phone || profile?.phone || 'Belum diisi'}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span>Total Pesanan Tersimpan</span>
-              <span className="font-semibold text-on-surface">{userOrders.length} pesanan</span>
+            <div className="p-3 rounded-xl bg-surface-container-low">
+              <span className="text-text-muted block">Pesanan Saya</span>
+              <span className="font-semibold text-on-surface mt-0.5 block">
+                {userOrders.length} pesanan
+              </span>
+            </div>
+            <div className="p-3 rounded-xl bg-surface-container-low">
+              <span className="text-text-muted block">Keranjang Aktif</span>
+              <span className="font-semibold text-on-surface mt-0.5 block">{cartCount} item</span>
             </div>
           </div>
         </div>
 
-        {/* Navigation Menu */}
-        <div className="bg-surface-white rounded-2xl border border-border-subtle/60 shadow-xs divide-y divide-border-subtle/60 overflow-hidden">
-          <Link
-            to="/settings/alamat"
-            className="flex items-center justify-between gap-4 p-5 hover:bg-surface-container-low transition-colors"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-on-surface shrink-0">
-                <MapPin className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <span className="font-display text-sm font-bold text-on-surface block">
-                  Alamat Pengiriman Default
-                </span>
-                <span className="text-xs text-on-surface-variant truncate block">
-                  {buyerProfile?.address
-                    ? `${buyerProfile.address}, ${buyerProfile.city}`
-                    : 'Atur alamat lengkap agar checkout lebih cepat'}
-                </span>
-              </div>
-            </div>
-            <span className="font-display text-xs font-bold text-on-surface shrink-0">Ubah →</span>
-          </Link>
-
-          <Link
-            to="/pesanan"
-            className="flex items-center justify-between gap-4 p-5 hover:bg-surface-container-low transition-colors"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-on-surface shrink-0">
-                <Package className="w-4 h-4" />
-              </div>
-              <div>
-                <span className="font-display text-sm font-bold text-on-surface block">
-                  Pesanan & Invoice PDF
-                </span>
-                <span className="text-xs text-on-surface-variant block">
-                  Pantau countdown bayar 1 jam, upload bukti transfer, dan unduh invoice.
-                </span>
-              </div>
-            </div>
-            <span className="font-display text-xs font-bold text-on-surface shrink-0">Buka →</span>
-          </Link>
-
-          {isAdmin && (
+        {/* 2. Aktivitas Belanja Customer */}
+        <div className="flex flex-col gap-2">
+          <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-text-muted px-1">
+            Aktivitas Belanja
+          </span>
+          <div className="bg-surface-white rounded-2xl border border-border-subtle/60 shadow-xs divide-y divide-border-subtle/60 overflow-hidden">
             <Link
-              to="/admin/dashboard"
-              className="flex items-center justify-between gap-4 p-5 bg-primary/[0.03] hover:bg-primary/[0.06] transition-colors"
+              to="/settings/alamat"
+              className="flex items-center justify-between gap-4 p-4 sm:p-5 hover:bg-surface-container-low transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-primary text-volt-accent flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-4 h-4" />
+                <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-on-surface shrink-0">
+                  <MapPin className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="font-display text-sm font-bold text-on-surface block">
+                    Alamat Pengiriman ({savedAddresses.length})
+                  </span>
+                  <span className="text-xs text-on-surface-variant truncate block">
+                    {defaultAddress
+                      ? `Utama (${defaultAddress.label}): ${defaultAddress.address}, ${defaultAddress.city}`
+                      : buyerProfile?.address
+                        ? `${buyerProfile.address}, ${buyerProfile.city}`
+                        : 'Tambah & pilih alamat pengiriman utama'}
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-text-muted shrink-0" />
+            </Link>
+
+            <Link
+              to="/pesanan"
+              className="flex items-center justify-between gap-4 p-4 sm:p-5 hover:bg-surface-container-low transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-on-surface shrink-0">
+                  <Package className="w-4 h-4" />
                 </div>
                 <div>
                   <span className="font-display text-sm font-bold text-on-surface block">
-                    Admin Console Workspace
+                    Pesanan Saya &amp; Invoice PDF
                   </span>
                   <span className="text-xs text-on-surface-variant block">
-                    Kelola verifikasi pembayaran, status pesanan, katalog produk, & kode promo.
+                    Countdown bayar 1 jam, upload bukti transfer, dan unduh invoice.
                   </span>
                 </div>
               </div>
-              <span className="font-display text-xs font-bold text-on-surface shrink-0">
-                Masuk →
-              </span>
+              <ChevronRight className="w-4 h-4 text-text-muted shrink-0" />
             </Link>
-          )}
+
+            <Link
+              to="/keranjang"
+              className="flex items-center justify-between gap-4 p-4 sm:p-5 hover:bg-surface-container-low transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-on-surface shrink-0">
+                  <ShoppingBag className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="font-display text-sm font-bold text-on-surface block">
+                    Keranjang Belanja
+                  </span>
+                  <span className="text-xs text-on-surface-variant block">
+                    {cartCount > 0
+                      ? `${cartCount} item siap dilanjutkan ke checkout`
+                      : 'Keranjang Anda saat ini kosong'}
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-text-muted shrink-0" />
+            </Link>
+
+            <Link
+              to="/lacak-pesanan"
+              className="flex items-center justify-between gap-4 p-4 sm:p-5 hover:bg-surface-container-low transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-on-surface shrink-0">
+                  <Search className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="font-display text-sm font-bold text-on-surface block">
+                    Lacak Status Pesanan
+                  </span>
+                  <span className="text-xs text-on-surface-variant block">
+                    Cek progres pengiriman menggunakan nomor order OER-2026-XXXX.
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-text-muted shrink-0" />
+            </Link>
+          </div>
+        </div>
+
+        {/* 3. Panduan & Bantuan Belanja */}
+        <div className="flex flex-col gap-2">
+          <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-text-muted px-1">
+            Panduan &amp; Layanan
+          </span>
+          <div className="bg-surface-white rounded-2xl border border-border-subtle/60 shadow-xs divide-y divide-border-subtle/60 overflow-hidden">
+            <Link
+              to="/panduan-ukuran"
+              className="flex items-center justify-between gap-4 p-4 sm:p-5 hover:bg-surface-container-low transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-on-surface shrink-0">
+                  <Ruler className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="font-display text-sm font-bold text-on-surface block">
+                    Panduan Ukuran &amp; Kalkulator BB/TB
+                  </span>
+                  <span className="text-xs text-on-surface-variant block">
+                    Hitung size S/M/L/XL yang paling pas sebelum checkout.
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-text-muted shrink-0" />
+            </Link>
+
+            <Link
+              to="/kebijakan-retur"
+              className="flex items-center justify-between gap-4 p-4 sm:p-5 hover:bg-surface-container-low transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-on-surface shrink-0">
+                  <RefreshCw className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="font-display text-sm font-bold text-on-surface block">
+                    Kebijakan Retur &amp; Tukar Size 7 Hari
+                  </span>
+                  <span className="text-xs text-on-surface-variant block">
+                    Syarat penukaran ukuran dan garansi produk cacat.
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-text-muted shrink-0" />
+            </Link>
+
+            {isAdmin && (
+              <Link
+                to="/admin/dashboard"
+                className="flex items-center justify-between gap-4 p-4 sm:p-5 bg-primary/[0.03] hover:bg-primary/[0.06] transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-primary text-volt-accent flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <span className="font-display text-sm font-bold text-on-surface block">
+                      Admin Console Workspace
+                    </span>
+                    <span className="text-xs text-on-surface-variant block">
+                      Verifikasi pembayaran, status pesanan, produk, &amp; promo.
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-on-surface shrink-0" />
+              </Link>
+            )}
+          </div>
         </div>
 
         <button
