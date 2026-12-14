@@ -196,7 +196,7 @@ export async function handleAiChatPayload(
     return {
       status: 429,
       body: {
-        error: `Batas 12 chat per 24 jam sudah tercapai. Kuota akan reset otomatis ${countdown}.`,
+        error: `Batas ${AI_CHAT_MAX_MESSAGES} chat per 24 jam sudah tercapai. Silakan lanjutkan chat melalui WhatsApp CS atau tunggu reset ${countdown}.`,
         quota: {
           used: currentQuota.count,
           max: AI_CHAT_MAX_MESSAGES,

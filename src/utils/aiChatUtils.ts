@@ -1,4 +1,4 @@
-export const AI_CHAT_MAX_MESSAGES = 12;
+export const AI_CHAT_MAX_MESSAGES = 7;
 export const AI_CHAT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export interface QuotaWindowRecord {
@@ -165,4 +165,41 @@ export function extractHeightWeightFromMessage(
   }
 
   return null;
+}
+
+/**
+ * Normalizes and validates an Indonesian WhatsApp phone number for CS handoff.
+ */
+export function normalizeIndonesianWhatsApp(rawPhone: string): string | null {
+  const digits = rawPhone.replace(/[^\d]/g, '');
+  if (digits.length < 10 || digits.length > 15) return null;
+
+  if (digits.startsWith('08')) {
+    return `62${digits.slice(1)}`;
+  }
+  if (digits.startsWith('628')) {
+    return digits;
+  }
+  if (digits.startsWith('8')) {
+    return `62${digits}`;
+  }
+  return null;
+}
+
+/**
+ * Builds a WhatsApp click-to-chat URL carrying the customer's WA number and last inquiry.
+ */
+export function buildWhatsAppHandoffUrl(
+  storeWaNumber: string,
+  customerWaNormalized: string,
+  lastUserMessage?: string
+): string {
+  const lines = [
+    'Halo Admin CS UrbanStore (OerbanStore),',
+    `Saya ingin lanjut konsultasi via WhatsApp (No. WA saya: +${customerWaNormalized}).`,
+  ];
+  if (lastUserMessage?.trim()) {
+    lines.push(`Pertanyaan terakhir: ${lastUserMessage.trim().slice(0, 250)}`);
+  }
+  return `https://wa.me/${storeWaNumber}?text=${encodeURIComponent(lines.join('\n'))}`;
 }

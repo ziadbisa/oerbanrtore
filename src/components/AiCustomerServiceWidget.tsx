@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ExternalLink,
   Loader2,
   MessageCircle,
+  Phone,
   RotateCcw,
   Send,
   Sparkles,
@@ -13,11 +15,17 @@ import { useStore } from '../context/StoreContext';
 import {
   AI_CHAT_MAX_MESSAGES,
   QuotaWindowRecord,
+  buildWhatsAppHandoffUrl,
   consumeQuotaWindow,
   evaluateQuotaWindow,
   formatCleanChatReply,
   formatResetCountdown,
+  normalizeIndonesianWhatsApp,
 } from '../utils/aiChatUtils';
+
+const STORE_WHATSAPP_NUMBER =
+  (import.meta.env.VITE_STORE_WHATSAPP_NUMBER as string | undefined)?.replace(/[^\d]/g, '') ||
+  '6281234567890';
 
 interface ChatMessage {
   id: string;
@@ -97,7 +105,7 @@ function formatTimeNow(): string {
 
 export function AiCustomerServiceWidget() {
   const { user } = useAuth();
-  const { products } = useStore();
+  const { products, buyerProfile } = useStore();
 
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_WELCOME_MESSAGE]);
@@ -105,6 +113,9 @@ export function AiCustomerServiceWidget() {
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const [waInput, setWaInput] = useState(buyerProfile?.phone || '');
+  const [waError, setWaError] = useState<string | null>(null);
+  const [waHandoffUrl, setWaHandoffUrl] = useState<string | null>(null);
 
   const clientKey = useMemo(() => {
     if (user?.id) return `user:${user.id}`;
@@ -121,6 +132,12 @@ export function AiCustomerServiceWidget() {
   useEffect(() => {
     setQuotaRecord(readLocalQuota(quotaStorageKey));
   }, [quotaStorageKey]);
+
+  useEffect(() => {
+    if (buyerProfile?.phone && !waInput) {
+      setWaInput(buyerProfile.phone);
+    }
+  }, [buyerProfile?.phone, waInput]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -369,47 +386,101 @@ export function AiCustomerServiceWidget() {
             <div ref={listEndRef} />
           </div>
 
-          {/* Error or Exhausted Banner */}
-          {(errorMsg || evaluatedQuota.exhausted) && (
+          {/* Error Banner (when not exhausted) */}
+          {errorMsg && !evaluatedQuota.exhausted && (
             <div className="px-3.5 py-2 bg-crimson-danger/10 border-t border-crimson-danger/20 text-crimson-danger text-[11px] font-medium flex items-start gap-2">
               <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-              <span>
-                {errorMsg ||
-                  `Batas 12 chat per 24 jam sudah terpakai semua. Reset otomatis ${formatResetCountdown(evaluatedQuota.resetAt, nowTick)}.`}
-              </span>
+              <span>{errorMsg}</span>
             </div>
           )}
 
-          {/* Input Form */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendMessage(input);
-            }}
-            className="p-3 bg-surface-white border-t border-border-subtle flex items-center gap-2 shrink-0"
-          >
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              disabled={sending || evaluatedQuota.exhausted}
-              maxLength={600}
-              placeholder={
-                evaluatedQuota.exhausted
-                  ? 'Kuota 12 chat habis (reset 24 jam)'
-                  : 'Tanya stok, styling, atau TB/BB...'
-              }
-              className="flex-1 h-10 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-xs sm:text-sm text-on-surface placeholder:text-text-muted disabled:opacity-60"
-            />
-            <button
-              type="submit"
-              disabled={sending || evaluatedQuota.exhausted || !input.trim()}
-              aria-label="Kirim pesan"
-              className="w-10 h-10 rounded-xl bg-primary text-on-primary hover:bg-primary-container flex items-center justify-center shrink-0 transition-colors disabled:opacity-45"
+          {/* Exhausted -> WhatsApp Handoff Form OR Standard Chat Input */}
+          {evaluatedQuota.exhausted ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const normalized = normalizeIndonesianWhatsApp(waInput);
+                if (!normalized) {
+                  setWaError('Masukkan nomor WhatsApp valid (contoh: 081234567890).');
+                  return;
+                }
+                setWaError(null);
+                const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.text;
+                const url = buildWhatsAppHandoffUrl(STORE_WHATSAPP_NUMBER, normalized, lastUserMsg);
+                setWaHandoffUrl(url);
+                window.open(url, '_blank', 'noopener,noreferrer');
+              }}
+              className="p-3.5 bg-surface-white border-t border-border-subtle flex flex-col gap-2.5 shrink-0"
             >
-              <Send className="w-4 h-4" />
-            </button>
-          </form>
+              <div className="text-[11px] text-on-surface-variant leading-snug">
+                <span className="font-bold text-on-surface block">
+                  Kuota {AI_CHAT_MAX_MESSAGES} chat AI gratis (24 jam) telah habis.
+                </span>
+                Masukkan nomor WhatsApp Anda untuk lanjut konsultasi langsung dengan CS di WhatsApp (reset otomatis {formatResetCountdown(evaluatedQuota.resetAt, nowTick)}).
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Phone className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="tel"
+                    value={waInput}
+                    onChange={(e) => setWaInput(e.target.value)}
+                    placeholder="No. WhatsApp (08xxxxxxxxxx)"
+                    className="w-full h-10 pl-8 pr-3 rounded-xl bg-surface-container-low border border-border-subtle text-xs text-on-surface"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="h-10 px-3.5 rounded-xl bg-emerald-primary text-white font-display text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90 shrink-0"
+                >
+                  <span>Lanjut WA</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {waError && (
+                <p className="text-[11px] font-semibold text-crimson-danger">{waError}</p>
+              )}
+
+              {waHandoffUrl && (
+                <a
+                  href={waHandoffUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[11px] font-semibold text-emerald-primary underline inline-flex items-center gap-1"
+                >
+                  Klik di sini jika jendela WhatsApp tidak terbuka otomatis →
+                </a>
+              )}
+            </form>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendMessage(input);
+              }}
+              className="p-3 bg-surface-white border-t border-border-subtle flex items-center gap-2 shrink-0"
+            >
+              <input
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                disabled={sending}
+                maxLength={600}
+                placeholder="Tanya stok, styling, atau TB/BB..."
+                className="flex-1 h-10 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-xs sm:text-sm text-on-surface placeholder:text-text-muted disabled:opacity-60"
+              />
+              <button
+                type="submit"
+                disabled={sending || !input.trim()}
+                aria-label="Kirim pesan"
+                className="w-10 h-10 rounded-xl bg-primary text-on-primary hover:bg-primary-container flex items-center justify-center shrink-0 transition-colors disabled:opacity-45"
+              >
+                <Send className="w-4 h-4" />
+              </button>
+            </form>
+          )}
         </aside>
       )}
     </>
