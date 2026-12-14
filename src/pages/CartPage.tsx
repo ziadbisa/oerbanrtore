@@ -1,0 +1,43 @@
+import { useNavigate } from 'react-router-dom';
+import { CartView } from '../components/CartView';
+import { useAuth } from '../context/AuthContext';
+import { useStore } from '../context/StoreContext';
+import { validatePromoViaRpc } from '../services/supabaseApi';
+
+export function CartPage() {
+  const navigate = useNavigate();
+  const { isConfigured } = useAuth();
+  const {
+    products,
+    cartItems,
+    promoCode,
+    setPromoCode,
+    toggleCartSelect,
+    toggleCartSelectAll,
+    updateCartQuantity,
+    removeCartItem,
+    setCheckoutMode,
+    setDirectBuyItem,
+  } = useStore();
+
+  return (
+    <CartView
+      products={products}
+      items={cartItems}
+      promoCode={promoCode}
+      onApplyPromoCode={setPromoCode}
+      onValidatePromo={isConfigured ? validatePromoViaRpc : undefined}
+      onToggleSelect={toggleCartSelect}
+      onToggleSelectAll={toggleCartSelectAll}
+      onUpdateQuantity={updateCartQuantity}
+      onRemoveItem={removeCartItem}
+      onProceedToPay={() => {
+        setCheckoutMode('cart');
+        setDirectBuyItem(null);
+        navigate('/checkout');
+      }}
+      onBrowseCatalog={() => navigate('/koleksi')}
+      onBack={() => navigate(-1)}
+    />
+  );
+}

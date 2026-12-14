@@ -145,7 +145,11 @@ export function Header({
             onClick={onOpenProfile}
             aria-label="Alamat Pengiriman"
             title="Alamat Pengiriman"
-            className="hidden sm:flex w-10 h-11 sm:w-11 items-center justify-center rounded-lg text-on-surface hover:bg-surface-container transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary"
+            className={`hidden sm:flex w-10 h-11 sm:w-11 items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
+              activeTab === 'settings'
+                ? 'bg-primary text-on-primary'
+                : 'text-on-surface hover:bg-surface-container'
+            }`}
           >
             <MapPin className="w-5 h-5" strokeWidth={1.8} />
           </button>
@@ -153,9 +157,13 @@ export function Header({
           <button
             type="button"
             onClick={onOpenSizeCheck}
-            aria-label="Cek Ukuran"
-            title="Cek Ukuran"
-            className="w-10 h-11 sm:w-11 flex items-center justify-center rounded-lg text-on-surface hover:bg-surface-container transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary"
+            aria-label="Panduan Ukuran"
+            title="Panduan Ukuran"
+            className={`w-10 h-11 sm:w-11 flex items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
+              activeTab === 'size'
+                ? 'bg-primary text-on-primary'
+                : 'text-on-surface hover:bg-surface-container'
+            }`}
           >
             <Ruler className="w-5 h-5" strokeWidth={1.8} />
           </button>
@@ -180,10 +188,10 @@ export function Header({
           <button
             type="button"
             onClick={onOpenAuth}
-            aria-label={isAuthenticated ? 'Akun Saya' : 'Masuk / Daftar'}
-            title={isAuthenticated ? 'Akun Saya' : 'Masuk / Daftar'}
+            aria-label={isAuthenticated ? 'Pengaturan Akun' : 'Masuk / Daftar'}
+            title={isAuthenticated ? 'Pengaturan Akun' : 'Masuk / Daftar'}
             className={`relative h-10 px-2.5 sm:px-3 rounded-lg font-display text-xs font-bold inline-flex items-center gap-1.5 transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
-              activeTab === 'auth'
+              activeTab === 'auth' || activeTab === 'settings'
                 ? 'bg-primary text-on-primary'
                 : isAuthenticated
                   ? 'bg-surface-container text-on-surface hover:bg-surface-container-high'

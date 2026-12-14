@@ -1,0 +1,502 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, ImagePlus, Upload } from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
+import {
+  createProductAdmin,
+  fetchAllProductsAdmin,
+  updateProductFullAdmin,
+} from '../../services/supabaseApi';
+import { CatalogCategory, GarmentSize, Product, SizeMeasurement } from '../../types';
+import { uploadProductWebpImage } from '../../utils/imageUpload';
+
+const SIZES: GarmentSize[] = ['S', 'M', 'L', 'XL'];
+const FILTER_OPTIONS: CatalogCategory[] = ['Pria', 'Wanita', 'Outerwear', 'Tees', 'Bottoms'];
+
+const DEFAULT_MEASUREMENTS: Record<GarmentSize, SizeMeasurement> = {
+  S: { size: 'S', chest: 54, length: 68, shoulder: 46, sleeve: 22 },
+  M: { size: 'M', chest: 56, length: 70, shoulder: 48, sleeve: 23 },
+  L: { size: 'L', chest: 58, length: 72, shoulder: 50, sleeve: 24 },
+  XL: { size: 'XL', chest: 60, length: 74, shoulder: 52, sleeve: 25 },
+};
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-');
+}
+
+export function AdminProductFormPage() {
+  const { id } = useParams<{ id: string }>();
+  const isEditMode = Boolean(id);
+  const navigate = useNavigate();
+  const { loadCatalog, showToast } = useStore();
+
+  const [loadingInitial, setLoadingInitial] = useState(isEditMode);
+  const [name, setName] = useState('');
+  const [slug, setSlug] = useState('');
+  const [category, setCategory] = useState<'PRIA' | 'WANITA' | 'UNISEX'>('UNISEX');
+  const [filterTags, setFilterTags] = useState<CatalogCategory[]>(['Pria', 'Outerwear']);
+  const [price, setPrice] = useState<number>(349000);
+  const [shortTag, setShortTag] = useState('');
+  const [tagVariant, setTagVariant] = useState<'volt' | 'primary' | 'secondary' | 'danger'>('primary');
+  const [batchLabel, setBatchLabel] = useState('');
+  const [image, setImage] = useState('');
+  const [imageAlt, setImageAlt] = useState('');
+  const [fabricSpec, setFabricSpec] = useState('Heavyweight Cotton 280 GSM');
+  const [fitSilhouette, setFitSilhouette] = useState('Relaxed Boxy Fit');
+  const [description, setDescription] = useState('');
+  const [colorway, setColorway] = useState('Obsidian Black');
+  const [colorOptionsText, setColorOptionsText] = useState('Obsidian Black, Chalk White');
+  const [isActive, setIsActive] = useState(true);
+  const [stockBySize, setStockBySize] = useState<Record<GarmentSize, number>>({
+    S: 5,
+    M: 8,
+    L: 8,
+    XL: 4,
+  });
+  const [measurements, setMeasurements] =
+    useState<Record<GarmentSize, SizeMeasurement>>(DEFAULT_MEASUREMENTS);
+
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    let mounted = true;
+    setLoadingInitial(true);
+    fetchAllProductsAdmin()
+      .then((all) => {
+        if (!mounted) return;
+        const found = all.find((p: Product) => p.id === id);
+        if (!found) {
+          setError('Produk tidak ditemukan.');
+          return;
+        }
+        setName(found.name);
+        setSlug(found.slug);
+        setCategory(found.category);
+        setFilterTags(found.filterTags);
+        setPrice(found.price);
+        setShortTag(found.shortTag || '');
+        setTagVariant(found.tagVariant || 'primary');
+        setBatchLabel(found.batchLabel || '');
+        setImage(found.image);
+        setImageAlt(found.imageAlt);
+        setFabricSpec(found.fabricSpec);
+        setFitSilhouette(found.fitSilhouette);
+        setDescription(found.description);
+        setColorway(found.colorway);
+        setColorOptionsText((found.colorOptions || [found.colorway]).join(', '));
+        setIsActive(found.isActive !== false);
+        setStockBySize(found.stockBySize || { S: 0, M: 0, L: 0, XL: 0 });
+        setMeasurements(found.measurements || DEFAULT_MEASUREMENTS);
+      })
+      .finally(() => {
+        if (mounted) setLoadingInitial(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [id]);
+
+  const handleToggleTag = (tag: CatalogCategory) => {
+    setFilterTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
+  };
+
+  const handleImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setUploadingImage(true);
+    try {
+      const targetKey = id || slugify(name || 'new-product') || `sku-${Date.now()}`;
+      const result = await uploadProductWebpImage(file, targetKey);
+      setImage(result.publicUrl);
+      showToast('Foto produk dikompres ke WebP & berhasil diunggah.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengunggah gambar produk.');
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!name.trim()) {
+      setError('Nama produk wajib diisi.');
+      return;
+    }
+    if (!image.trim()) {
+      setError('URL atau upload foto produk wajib diisi.');
+      return;
+    }
+
+    const finalSlug = slugify(slug || name);
+    const productId = id || `${finalSlug}-${Date.now().toString().slice(-4)}`;
+    const parsedColors = colorOptionsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const payload = {
+      id: productId,
+      slug: finalSlug,
+      name: name.trim(),
+      shortTag: shortTag.trim() || undefined,
+      tagVariant,
+      category,
+      filterTags: filterTags.length > 0 ? filterTags : (['Pria'] as CatalogCategory[]),
+      price: Number(price) || 0,
+      batchLabel: batchLabel.trim() || undefined,
+      image: image.trim(),
+      imageAlt: imageAlt.trim() || name.trim(),
+      fabricSpec: fabricSpec.trim(),
+      fitSilhouette: fitSilhouette.trim(),
+      description: description.trim() || `${name.trim()} — ${fabricSpec.trim()}.`,
+      colorway: colorway.trim() || parsedColors[0] || 'Obsidian Black',
+      colorOptions: parsedColors.length > 0 ? parsedColors : [colorway.trim() || 'Obsidian Black'],
+      isActive,
+      stockBySize,
+      measurements,
+    };
+
+    setSaving(true);
+    try {
+      if (isEditMode) {
+        await updateProductFullAdmin(payload);
+        showToast(`Produk "${payload.name}" berhasil diperbarui.`);
+      } else {
+        await createProductAdmin(payload);
+        showToast(`Produk baru "${payload.name}" berhasil ditambahkan.`);
+      }
+      await loadCatalog();
+      navigate('/admin/produk');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan produk.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loadingInitial) {
+    return (
+      <div className="bg-surface-white rounded-2xl p-10 text-center text-sm text-on-surface-variant">
+        Memuat data produk...
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6 max-w-4xl">
+      <div className="flex items-center gap-3">
+        <Link
+          to="/admin/produk"
+          aria-label="Kembali"
+          className="w-10 h-10 rounded-xl bg-surface-white border border-border-subtle flex items-center justify-center text-on-surface hover:bg-surface-container shrink-0"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </Link>
+        <div>
+          <h1 className="font-display text-2xl font-bold text-on-surface tracking-tight">
+            {isEditMode ? `Edit Produk: ${name}` : 'Tambah Produk Baru'}
+          </h1>
+          <p className="text-xs sm:text-sm text-on-surface-variant">
+            Foto otomatis dikompres ke format WebP (maks. 5 MB) sebelum diunggah ke Storage.
+          </p>
+        </div>
+      </div>
+
+      <form
+        onSubmit={handleSubmit}
+        className="bg-surface-white rounded-2xl p-5 sm:p-7 border border-border-subtle/60 shadow-xs flex flex-col gap-5"
+      >
+        {error && (
+          <div className="p-3.5 rounded-xl bg-crimson-danger/10 border border-crimson-danger/30 text-crimson-danger text-xs font-semibold">
+            {error}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+              Nama Produk
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (!isEditMode) setSlug(slugify(e.target.value));
+              }}
+              placeholder="Boxy Heavyweight Tee"
+              className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+              Slug URL
+            </label>
+            <input
+              type="text"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              placeholder="boxy-heavyweight-tee"
+              className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle font-mono text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+              Kategori Utama
+            </label>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value as 'PRIA' | 'WANITA' | 'UNISEX')}
+              className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+            >
+              <option value="PRIA">PRIA</option>
+              <option value="WANITA">WANITA</option>
+              <option value="UNISEX">UNISEX</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+              Harga (IDR)
+            </label>
+            <input
+              type="number"
+              min={0}
+              step={1000}
+              value={price}
+              onChange={(e) => setPrice(Number(e.target.value))}
+              className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle font-mono text-sm"
+            />
+          </div>
+        </div>
+
+        {/* Filter Tags */}
+        <div>
+          <span className="text-[11px] font-semibold uppercase text-text-muted block mb-2">
+            Tag Filter Katalog
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {FILTER_OPTIONS.map((tag) => {
+              const active = filterTags.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => handleToggleTag(tag)}
+                  className={`h-9 px-3.5 rounded-full text-xs font-bold transition-colors ${
+                    active
+                      ? 'bg-primary text-white'
+                      : 'bg-surface-container text-on-surface-variant'
+                  }`}
+                >
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Image Upload & URL */}
+        <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-bold text-on-surface inline-flex items-center gap-1.5">
+              <ImagePlus className="w-4 h-4" />
+              Foto Produk (Auto Compress WebP)
+            </span>
+            <label className="h-9 px-4 rounded-xl bg-primary text-white font-display text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+              <Upload className="w-3.5 h-3.5" />
+              {uploadingImage ? 'Mengompres...' : 'Upload Foto WebP'}
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleImageFile}
+                disabled={uploadingImage}
+                className="hidden"
+              />
+            </label>
+          </div>
+          <input
+            type="text"
+            value={image}
+            onChange={(e) => setImage(e.target.value)}
+            placeholder="https://... atau path hasil upload"
+            className="w-full h-10 px-3.5 rounded-xl bg-surface-white border border-border-subtle font-mono text-xs"
+          />
+          {image && (
+            <img
+              src={image}
+              alt={imageAlt || name || 'Preview'}
+              className="w-28 h-36 object-cover rounded-xl border border-border-subtle"
+            />
+          )}
+        </div>
+
+        {/* Specs & Color */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+              Material / Fabric Spec
+            </label>
+            <input
+              type="text"
+              value={fabricSpec}
+              onChange={(e) => setFabricSpec(e.target.value)}
+              className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+              Siluet / Fit
+            </label>
+            <input
+              type="text"
+              value={fitSilhouette}
+              onChange={(e) => setFitSilhouette(e.target.value)}
+              className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+              Warna Default
+            </label>
+            <input
+              type="text"
+              value={colorway}
+              onChange={(e) => setColorway(e.target.value)}
+              className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+              Varian Warna (Pisahkan Koma)
+            </label>
+            <input
+              type="text"
+              value={colorOptionsText}
+              onChange={(e) => setColorOptionsText(e.target.value)}
+              className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+            Deskripsi Produk
+          </label>
+          <textarea
+            rows={3}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Ceritakan detail potongan, bahan, dan gaya..."
+            className="w-full p-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm resize-none"
+          />
+        </div>
+
+        {/* Stock & Size Chart */}
+        <div className="flex flex-col gap-3">
+          <span className="text-[11px] font-semibold uppercase text-text-muted">
+            Stok & Size Chart (cm) per Ukuran
+          </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {SIZES.map((sz) => (
+              <div
+                key={sz}
+                className="p-3.5 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-2"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-display font-bold text-sm text-on-surface">Size {sz}</span>
+                  <span className="text-[10px] text-text-muted">Stok & cm</span>
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  value={stockBySize[sz]}
+                  onChange={(e) =>
+                    setStockBySize((prev) => ({ ...prev, [sz]: Number(e.target.value) }))
+                  }
+                  placeholder="Stok"
+                  aria-label={`Stok ${sz}`}
+                  className="h-9 px-2.5 rounded-lg bg-surface-white border border-border-subtle font-mono text-xs"
+                />
+                <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                  <label className="flex flex-col gap-0.5">
+                    Dada
+                    <input
+                      type="number"
+                      value={measurements[sz].chest}
+                      onChange={(e) =>
+                        setMeasurements((prev) => ({
+                          ...prev,
+                          [sz]: { ...prev[sz], chest: Number(e.target.value) },
+                        }))
+                      }
+                      className="h-8 px-2 rounded-md bg-surface-white border border-border-subtle font-mono text-xs"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-0.5">
+                    Panjang
+                    <input
+                      type="number"
+                      value={measurements[sz].length}
+                      onChange={(e) =>
+                        setMeasurements((prev) => ({
+                          ...prev,
+                          [sz]: { ...prev[sz], length: Number(e.target.value) },
+                        }))
+                      }
+                      className="h-8 px-2 rounded-md bg-surface-white border border-border-subtle font-mono text-xs"
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <label className="inline-flex items-center gap-2 text-sm font-semibold text-on-surface">
+          <input
+            type="checkbox"
+            checked={isActive}
+            onChange={(e) => setIsActive(e.target.checked)}
+            className="w-4 h-4 accent-primary"
+          />
+          Tampilkan Produk di Katalog Publik (Aktif)
+        </label>
+
+        <div className="pt-2 flex flex-wrap gap-3">
+          <button
+            type="submit"
+            disabled={saving || uploadingImage}
+            className="h-12 px-6 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider hover:bg-primary-container disabled:opacity-60"
+          >
+            {saving ? 'Menyimpan...' : isEditMode ? 'Simpan Perubahan Produk' : 'Buat Produk'}
+          </button>
+          <Link
+            to="/admin/produk"
+            className="h-12 px-5 rounded-xl border border-border-subtle font-display text-xs font-bold uppercase tracking-wider text-on-surface inline-flex items-center"
+          >
+            Batal
+          </Link>
+        </div>
+      </form>
+    </div>
+  );
+}

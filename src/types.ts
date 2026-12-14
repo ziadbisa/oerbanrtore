@@ -1,4 +1,13 @@
-export type ActiveTab = 'lookbook' | 'garment' | 'cart' | 'pay' | 'orders' | 'auth' | 'admin';
+export type ActiveTab =
+  | 'lookbook'
+  | 'garment'
+  | 'cart'
+  | 'pay'
+  | 'orders'
+  | 'auth'
+  | 'settings'
+  | 'size'
+  | 'admin';
 
 export type PaymentStatus = 'unpaid' | 'awaiting_verification' | 'paid' | 'rejected';
 

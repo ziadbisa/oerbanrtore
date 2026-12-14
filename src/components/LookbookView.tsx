@@ -9,8 +9,9 @@ import {
   Star,
   Truck,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { HERO_LOOKBOOK_IMAGE } from '../data/catalog';
-import { CatalogCategory, GarmentSize, Product, UtilityModalType } from '../types';
+import { CatalogCategory, GarmentSize, Product } from '../types';
 import { ProductCard } from './ProductCard';
 import { ResilientImage } from './ResilientImage';
 import { SizeSpotlight } from './SizeSpotlight';
@@ -25,7 +26,6 @@ interface LookbookViewProps {
   onToggleRestockAlert: (productId: string) => void;
   onInspectProduct: (product: Product, preferredSize?: GarmentSize) => void;
   onQuickAdd: (product: Product, size: GarmentSize) => void;
-  onOpenModal: (modal: UtilityModalType) => void;
   onNotify: (message: string) => void;
 }
 
@@ -41,7 +41,6 @@ export function LookbookView({
   onToggleRestockAlert,
   onInspectProduct,
   onQuickAdd,
-  onOpenModal,
   onNotify,
 }: LookbookViewProps) {
   const [activeFilter, setActiveFilter] = useState<CatalogCategory>('Semua');
@@ -378,27 +377,24 @@ export function LookbookView({
                 <span className="font-display text-xs font-bold uppercase tracking-wider text-primary">
                   Bantuan
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal('size-guide')}
+                <Link
+                  to="/panduan-ukuran"
                   className="text-sm text-on-surface-variant hover:text-primary transition-colors text-left"
                 >
                   Panduan Ukuran
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal('returns')}
+                </Link>
+                <Link
+                  to="/kebijakan-retur"
                   className="text-sm text-on-surface-variant hover:text-primary transition-colors text-left"
                 >
                   Syarat Retur &amp; Size
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal('track-order')}
+                </Link>
+                <Link
+                  to="/lacak-pesanan"
                   className="text-sm text-on-surface-variant hover:text-primary transition-colors text-left"
                 >
                   Lacak Resi Pengiriman
-                </button>
+                </Link>
               </div>
 
               <div className="flex flex-col gap-2 items-start">

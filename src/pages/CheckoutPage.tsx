@@ -1,0 +1,659 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Check,
+  MapPin,
+  Pencil,
+  ShieldCheck,
+  ShoppingBag,
+  Truck,
+} from 'lucide-react';
+import { ResilientImage } from '../components/ResilientImage';
+import { useAuth } from '../context/AuthContext';
+import { useStore } from '../context/StoreContext';
+import { formatIDR } from '../data/catalog';
+import {
+  BuyerProfile,
+  CartItem,
+  GarmentSize,
+  OrderReceipt,
+  PaymentMethodId,
+  ShippingMethodId,
+} from '../types';
+import {
+  INSTANT_SHIPPING_COST,
+  calculatePromoDiscount,
+  calculateRegulerShippingCost,
+  validateBuyerProfileInput,
+} from '../utils/checkout';
+
+const getItemKey = (productId: string, size: GarmentSize, selectedColor?: string) =>
+  `${productId}::${size}::${selectedColor || ''}`;
+
+const PAYMENT_METHODS: Array<{ id: PaymentMethodId; label: string; note: string }> = [
+  { id: 'qris', label: 'QRIS Instant', note: 'Scan langsung dari semua e-wallet & m-banking' },
+  { id: 'bca_va', label: 'BCA Virtual Account', note: 'Bebas biaya admin' },
+  { id: 'mandiri_va', label: 'Mandiri VA', note: 'Verifikasi otomatis' },
+  { id: 'gopay', label: 'GoPay', note: 'Bayar lewat aplikasi Gojek' },
+  { id: 'shopeepay', label: 'ShopeePay', note: 'Pembayaran instan' },
+];
+
+export function CheckoutPage() {
+  const navigate = useNavigate();
+  const { user, isConfigured } = useAuth();
+  const {
+    products,
+    cartItems,
+    checkoutMode,
+    directBuyItem,
+    promoCode,
+    buyerProfile,
+    saveBuyerProfile,
+    toggleCartSelect,
+    submitRemoteOrder,
+    completeOrder,
+  } = useStore();
+
+  const [customerName, setCustomerName] = useState(buyerProfile?.customerName || '');
+  const [phone, setPhone] = useState(buyerProfile?.phone || '');
+  const [address, setAddress] = useState(buyerProfile?.address || '');
+  const [province, setProvince] = useState(buyerProfile?.province || '');
+  const [city, setCity] = useState(buyerProfile?.city || '');
+  const [district, setDistrict] = useState(buyerProfile?.district || '');
+  const [postalCode, setPostalCode] = useState(buyerProfile?.postalCode || '');
+  const [notes, setNotes] = useState(buyerProfile?.notes || '');
+  const [isEditingAddress, setIsEditingAddress] = useState(!buyerProfile);
+
+  const [shippingMethod, setShippingMethod] = useState<ShippingMethodId>('reguler');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('qris');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+
+  const [showCartPicker, setShowCartPicker] = useState(false);
+  const [directAddedCartKeys, setDirectAddedCartKeys] = useState<string[]>([]);
+
+  useEffect(() => {
+    setCustomerName(buyerProfile?.customerName || '');
+    setPhone(buyerProfile?.phone || '');
+    setAddress(buyerProfile?.address || '');
+    setProvince(buyerProfile?.province || '');
+    setCity(buyerProfile?.city || '');
+    setDistrict(buyerProfile?.district || '');
+    setPostalCode(buyerProfile?.postalCode || '');
+    setNotes(buyerProfile?.notes || '');
+    if (buyerProfile && !buyerProfile.address) {
+      setIsEditingAddress(true);
+    }
+  }, [buyerProfile]);
+
+  const directAddedCartItems = cartItems.filter((item) => {
+    const prod = products.find((p) => p.id === item.productId);
+    const key = getItemKey(item.productId, item.size, item.selectedColor || prod?.colorway);
+    return directAddedCartKeys.includes(key);
+  });
+
+  const checkedCartItems = cartItems.filter((c) => c.selected);
+
+  const activeRawItems: Array<CartItem & { source: 'direct' | 'cart' }> =
+    checkoutMode === 'direct' && directBuyItem
+      ? [
+          { ...directBuyItem, source: 'direct' },
+          ...directAddedCartItems.map((c) => ({ ...c, source: 'cart' as const })),
+        ]
+      : checkedCartItems.map((c) => ({ ...c, source: 'cart' as const }));
+
+  const enrichedItems = activeRawItems
+    .map((item) => {
+      const product = products.find((p) => p.id === item.productId);
+      return product ? { ...item, product } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  const enrichedCartItems = cartItems
+    .map((item) => {
+      const product = products.find((p) => p.id === item.productId);
+      return product ? { ...item, product } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  const subtotal = enrichedItems.reduce((s, i) => s + i.product.price * i.quantity, 0);
+  const discount = calculatePromoDiscount(subtotal, promoCode);
+  const regulerCost = calculateRegulerShippingCost(subtotal);
+  const shippingCost = shippingMethod === 'instant' ? INSTANT_SHIPPING_COST : regulerCost;
+  const totalAmount = Math.max(0, subtotal - discount) + shippingCost;
+
+  const handleSaveAddress = async () => {
+    const result = validateBuyerProfileInput({
+      customerName,
+      phone,
+      email: buyerProfile?.email || user?.email,
+      address,
+      province,
+      city,
+      district,
+      postalCode,
+    });
+    if (result.valid === false) {
+      setFormError(result.error);
+      return;
+    }
+    await saveBuyerProfile({
+      ...buyerProfile,
+      ...result.profile,
+      notes: notes.trim() || undefined,
+    });
+    setIsEditingAddress(false);
+    setFormError(null);
+  };
+
+  const handleSubmitOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const result = validateBuyerProfileInput({
+      customerName,
+      phone,
+      email: buyerProfile?.email || user?.email,
+      address,
+      province,
+      city,
+      district,
+      postalCode,
+    });
+    if (result.valid === false) {
+      setFormError(result.error);
+      setIsEditingAddress(true);
+      return;
+    }
+    if (enrichedItems.length === 0) {
+      setFormError('Pilih minimal 1 item untuk dibayar.');
+      return;
+    }
+    setFormError(null);
+
+    const currentAddress: BuyerProfile = {
+      ...buyerProfile,
+      ...result.profile,
+      notes: notes.trim() || undefined,
+    };
+    await saveBuyerProfile(currentAddress);
+
+    const paidCartKeys =
+      checkoutMode === 'direct'
+        ? directAddedCartKeys
+        : checkedCartItems.map((c) =>
+            getItemKey(
+              c.productId,
+              c.size,
+              c.selectedColor || products.find((p) => p.id === c.productId)?.colorway
+            )
+          );
+
+    if (isConfigured && user) {
+      setSubmittingOrder(true);
+      try {
+        const receipt = await submitRemoteOrder({
+          profile: currentAddress,
+          paymentMethod,
+          shippingMethod,
+          promoCode,
+          items: enrichedItems.map((i) => ({
+            productId: i.product.id,
+            size: i.size,
+            variantColor: i.selectedColor || i.product.colorway,
+            quantity: i.quantity,
+          })),
+          clearCartKeys: paidCartKeys,
+        });
+        completeOrder(receipt, { mode: checkoutMode, paidCartKeys });
+        navigate(`/pesanan/${receipt.orderNumber}`, { replace: true });
+      } catch (err) {
+        setFormError(err instanceof Error ? err.message : 'Gagal memproses pesanan.');
+      } finally {
+        setSubmittingOrder(false);
+      }
+      return;
+    }
+
+    const randomDigits = Math.floor(1000 + Math.random() * 9000);
+    const paymentCode =
+      paymentMethod === 'qris'
+        ? `QRIS-OER-${randomDigits}-ID`
+        : paymentMethod === 'bca_va'
+          ? `39010812${randomDigits}`
+          : paymentMethod === 'mandiri_va'
+            ? `88908812${randomDigits}`
+            : `EWALLET-OER-${randomDigits}`;
+
+    const receipt: OrderReceipt = {
+      orderNumber: `OER-2026-${randomDigits}`,
+      createdAt: new Date().toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      paymentExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      ...currentAddress,
+      paymentMethod,
+      paymentCode,
+      shippingMethod,
+      shippingCost,
+      discountAmount: discount,
+      totalAmount,
+      items: enrichedItems.map((i) => ({
+        productId: i.product.id,
+        name: i.product.name,
+        size: i.size,
+        variantColor: i.selectedColor || i.product.colorway,
+        quantity: i.quantity,
+        unitPrice: i.product.price,
+        image: i.product.image,
+      })),
+      status: 'pending_payment',
+      statusStep: 0,
+      paymentStatus: 'unpaid',
+    };
+
+    completeOrder(receipt, { mode: checkoutMode, paidCartKeys });
+    navigate(`/pesanan/${receipt.orderNumber}`, { replace: true });
+  };
+
+  if (enrichedItems.length === 0) {
+    return (
+      <section className="w-full px-4 sm:px-6 lg:px-10 py-14 bg-surface">
+        <div className="max-w-lg mx-auto bg-surface-white rounded-3xl p-8 text-center border border-border-subtle/60 flex flex-col items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-surface-container flex items-center justify-center text-on-surface">
+            <ShoppingBag className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="font-display text-xl font-bold text-on-surface">
+              Tidak Ada Item Siap Checkout
+            </h1>
+            <p className="text-sm text-on-surface-variant mt-1">
+              Centang produk di keranjang Anda atau pilih Beli Langsung dari halaman produk.
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Link
+              to="/keranjang"
+              className="h-11 px-5 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider inline-flex items-center"
+            >
+              Ke Keranjang
+            </Link>
+            <Link
+              to="/koleksi"
+              className="h-11 px-5 rounded-xl border border-border-subtle font-display text-xs font-bold uppercase tracking-wider text-on-surface inline-flex items-center"
+            >
+              Jelajah Koleksi
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-12 bg-surface">
+      <form
+        onSubmit={handleSubmitOrder}
+        className="max-w-6xl mx-auto flex flex-col gap-6"
+      >
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/keranjang')}
+            aria-label="Kembali ke keranjang"
+            className="w-10 h-10 rounded-xl bg-surface-white border border-border-subtle/80 flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-on-surface tracking-tight">
+              Checkout Pengiriman & Pembayaran
+            </h1>
+            <p className="text-xs sm:text-sm text-on-surface-variant">
+              Lengkapi alamat pengiriman dan pilih metode pembayaran sebelum batas waktu 1 jam dimulai.
+            </p>
+          </div>
+        </div>
+
+        {formError && (
+          <div className="p-4 rounded-xl bg-crimson-danger/10 border border-crimson-danger/30 text-crimson-danger text-xs sm:text-sm font-semibold">
+            {formError}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left Column: Address + Shipping + Payment */}
+          <div className="lg:col-span-7 flex flex-col gap-6">
+            {/* Step 1: Alamat Pengiriman */}
+            <div className="bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-on-surface" />
+                  <h2 className="font-display text-base font-bold text-on-surface">
+                    1. Alamat Pengiriman
+                  </h2>
+                </div>
+                {!isEditingAddress && (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingAddress(true)}
+                    className="text-xs font-semibold text-on-surface hover:underline inline-flex items-center gap-1"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Ubah Alamat
+                  </button>
+                )}
+              </div>
+
+              {!isEditingAddress && buyerProfile ? (
+                <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle/60 text-xs sm:text-sm text-on-surface-variant flex flex-col gap-1">
+                  <div className="font-bold text-on-surface">
+                    {customerName} · {phone}
+                  </div>
+                  <div>
+                    {address}, Kec. {district}, {city}, {province} {postalCode}
+                  </div>
+                  {notes && <div className="text-xs text-text-muted">Catatan: {notes}</div>}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Nama Lengkap Penerima"
+                      className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+                    />
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="No. WhatsApp (08xxxxxxxx)"
+                      className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={province}
+                      onChange={(e) => setProvince(e.target.value)}
+                      placeholder="Provinsi (mis. DKI Jakarta)"
+                      className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="Kota / Kabupaten"
+                      className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={district}
+                      onChange={(e) => setDistrict(e.target.value)}
+                      placeholder="Kecamatan"
+                      className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={5}
+                      value={postalCode}
+                      onChange={(e) => setPostalCode(e.target.value)}
+                      placeholder="Kode Pos (5 digit)"
+                      className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+                    />
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="Alamat lengkap (nama jalan, no rumah, gedung/apartemen)"
+                    className="p-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm resize-none"
+                  />
+                  <input
+                    type="text"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Catatan pengiriman untuk kurir (opsional)"
+                    className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+                  />
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleSaveAddress}
+                      className="h-9 px-4 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider"
+                    >
+                      Simpan Alamat
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Step 2: Pengiriman */}
+            <div className="bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <Truck className="w-4 h-4 text-on-surface" />
+                <h2 className="font-display text-base font-bold text-on-surface">
+                  2. Metode Pengiriman
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShippingMethod('reguler')}
+                  className={`p-4 rounded-xl border text-left transition-all ${
+                    shippingMethod === 'reguler'
+                      ? 'border-primary bg-primary/[0.04]'
+                      : 'border-border-subtle hover:border-border-strong'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-display text-sm font-bold text-on-surface">
+                      Reguler Next-Day
+                    </span>
+                    <span className="font-mono text-xs font-bold text-emerald-primary">
+                      {regulerCost === 0 ? 'GRATIS' : formatIDR(regulerCost)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-on-surface-variant mt-1">
+                    Estimasi tiba 1–2 hari kerja. Gratis min. Rp 500rb.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShippingMethod('instant')}
+                  className={`p-4 rounded-xl border text-left transition-all ${
+                    shippingMethod === 'instant'
+                      ? 'border-primary bg-primary/[0.04]'
+                      : 'border-border-subtle hover:border-border-strong'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-display text-sm font-bold text-on-surface">
+                      Instant Same-Day
+                    </span>
+                    <span className="font-mono text-xs font-bold text-on-surface">
+                      {formatIDR(INSTANT_SHIPPING_COST)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-on-surface-variant mt-1">
+                    Prioritas kirim hari ini dari gudang Jakarta.
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            {/* Step 3: Pembayaran */}
+            <div className="bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-on-surface" />
+                <h2 className="font-display text-base font-bold text-on-surface">
+                  3. Metode Pembayaran
+                </h2>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                {PAYMENT_METHODS.map((pm) => {
+                  const selected = paymentMethod === pm.id;
+                  return (
+                    <button
+                      key={pm.id}
+                      type="button"
+                      onClick={() => setPaymentMethod(pm.id)}
+                      className={`p-3.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-all ${
+                        selected
+                          ? 'border-primary bg-primary/[0.04]'
+                          : 'border-border-subtle hover:border-border-strong'
+                      }`}
+                    >
+                      <div>
+                        <span className="font-display text-sm font-bold text-on-surface block">
+                          {pm.label}
+                        </span>
+                        <span className="text-xs text-on-surface-variant">{pm.note}</span>
+                      </div>
+                      <span
+                        className={`w-5 h-5 rounded-full flex items-center justify-center border ${
+                          selected
+                            ? 'bg-primary border-primary text-white'
+                            : 'border-border-strong'
+                        }`}
+                      >
+                        {selected && <Check className="w-3 h-3" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Order Summary */}
+          <div className="lg:col-span-5 lg:sticky lg:top-24 bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-border-subtle/60">
+              <h2 className="font-display text-base font-bold text-on-surface">
+                Ringkasan Item ({enrichedItems.length})
+              </h2>
+              {enrichedCartItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowCartPicker((prev) => !prev)}
+                  className="text-xs font-semibold text-on-surface hover:underline"
+                >
+                  {showCartPicker ? 'Tutup Picker' : '+ Item Keranjang'}
+                </button>
+              )}
+            </div>
+
+            {showCartPicker && (
+              <div className="p-3 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-2 max-h-48 overflow-y-auto">
+                {enrichedCartItems.map((c) => {
+                  const key = getItemKey(c.productId, c.size, c.selectedColor || c.product.colorway);
+                  const isAdded =
+                    checkoutMode === 'direct' ? directAddedCartKeys.includes(key) : c.selected;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        if (checkoutMode === 'direct') {
+                          setDirectAddedCartKeys((prev) =>
+                            prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+                          );
+                        } else {
+                          toggleCartSelect(c.productId, c.size, c.selectedColor);
+                        }
+                      }}
+                      className="flex items-center justify-between gap-2 text-left text-xs p-2 rounded-lg hover:bg-surface-white"
+                    >
+                      <span className="truncate font-semibold text-on-surface">
+                        {c.product.name} ({c.size}) ×{c.quantity}
+                      </span>
+                      <span className="font-bold text-emerald-primary shrink-0">
+                        {isAdded ? 'Dipilih ✓' : 'Pilih'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex flex-col gap-3 max-h-72 overflow-y-auto pr-1">
+              {enrichedItems.map((item) => (
+                <div
+                  key={`${item.productId}-${item.size}-${item.selectedColor || ''}-${item.source}`}
+                  className="flex items-center gap-3"
+                >
+                  <div className="w-14 h-16 rounded-lg overflow-hidden bg-surface-container shrink-0">
+                    <ResilientImage
+                      src={item.product.image}
+                      alt={item.product.imageAlt}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-display text-xs font-bold text-on-surface truncate">
+                      {item.product.name}
+                    </h3>
+                    <p className="text-[11px] text-on-surface-variant">
+                      {item.selectedColor || item.product.colorway} · Size {item.size} · ×
+                      {item.quantity}
+                    </p>
+                  </div>
+                  <span className="font-mono text-xs font-bold text-on-surface shrink-0">
+                    {formatIDR(item.product.price * item.quantity)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-4 border-t border-border-subtle/60 flex flex-col gap-2 text-xs">
+              <div className="flex justify-between text-on-surface-variant">
+                <span>Subtotal Produk</span>
+                <span className="font-mono font-semibold text-on-surface">
+                  {formatIDR(subtotal)}
+                </span>
+              </div>
+              {discount > 0 && (
+                <div className="flex justify-between text-emerald-primary">
+                  <span>Diskon Promo ({promoCode})</span>
+                  <span className="font-mono font-semibold">- {formatIDR(discount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-on-surface-variant">
+                <span>Ongkos Kirim</span>
+                <span className="font-mono font-semibold text-on-surface">
+                  {shippingCost === 0 ? 'GRATIS' : formatIDR(shippingCost)}
+                </span>
+              </div>
+              <div className="pt-3 border-t border-border-subtle/60 flex justify-between items-baseline">
+                <span className="font-display text-sm font-bold text-on-surface">Total Bayar</span>
+                <span className="font-display text-xl font-bold text-on-surface">
+                  {formatIDR(totalAmount)}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submittingOrder}
+              className="w-full h-12 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider hover:bg-primary-container transition-colors disabled:opacity-60"
+            >
+              {submittingOrder ? 'Memproses Pesanan...' : 'Buat Pesanan Sekarang'}
+            </button>
+
+            <p className="text-[11px] text-center text-text-muted">
+              Setelah pesanan dibuat, halaman detail pesanan & kode rekening akan terbuka dengan batas pembayaran 1 jam.
+            </p>
+          </div>
+        </div>
+      </form>
+    </section>
+  );
+}
