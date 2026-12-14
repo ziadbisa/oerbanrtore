@@ -49,21 +49,26 @@ export function CheckoutPage() {
     directBuyItem,
     promoCode,
     buyerProfile,
+    savedAddresses,
+    defaultAddress,
+    saveAddress,
     saveBuyerProfile,
     toggleCartSelect,
     submitRemoteOrder,
     completeOrder,
   } = useStore();
 
-  const [customerName, setCustomerName] = useState(buyerProfile?.customerName || '');
-  const [phone, setPhone] = useState(buyerProfile?.phone || '');
-  const [address, setAddress] = useState(buyerProfile?.address || '');
-  const [province, setProvince] = useState(buyerProfile?.province || '');
-  const [city, setCity] = useState(buyerProfile?.city || '');
-  const [district, setDistrict] = useState(buyerProfile?.district || '');
-  const [postalCode, setPostalCode] = useState(buyerProfile?.postalCode || '');
-  const [notes, setNotes] = useState(buyerProfile?.notes || '');
-  const [isEditingAddress, setIsEditingAddress] = useState(!buyerProfile);
+  const activeInitialAddress = defaultAddress || buyerProfile;
+  const [selectedAddressId, setSelectedAddressId] = useState<string>(defaultAddress?.id || '');
+  const [customerName, setCustomerName] = useState(activeInitialAddress?.customerName || '');
+  const [phone, setPhone] = useState(activeInitialAddress?.phone || '');
+  const [address, setAddress] = useState(activeInitialAddress?.address || '');
+  const [province, setProvince] = useState(activeInitialAddress?.province || '');
+  const [city, setCity] = useState(activeInitialAddress?.city || '');
+  const [district, setDistrict] = useState(activeInitialAddress?.district || '');
+  const [postalCode, setPostalCode] = useState(activeInitialAddress?.postalCode || '');
+  const [notes, setNotes] = useState(activeInitialAddress?.notes || '');
+  const [isEditingAddress, setIsEditingAddress] = useState(!activeInitialAddress);
 
   const [shippingMethod, setShippingMethod] = useState<ShippingMethodId>('reguler');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('qris');
@@ -74,18 +79,23 @@ export function CheckoutPage() {
   const [directAddedCartKeys, setDirectAddedCartKeys] = useState<string[]>([]);
 
   useEffect(() => {
-    setCustomerName(buyerProfile?.customerName || '');
-    setPhone(buyerProfile?.phone || '');
-    setAddress(buyerProfile?.address || '');
-    setProvince(buyerProfile?.province || '');
-    setCity(buyerProfile?.city || '');
-    setDistrict(buyerProfile?.district || '');
-    setPostalCode(buyerProfile?.postalCode || '');
-    setNotes(buyerProfile?.notes || '');
-    if (buyerProfile && !buyerProfile.address) {
+    const target =
+      savedAddresses.find((a) => a.id === selectedAddressId) || defaultAddress || buyerProfile;
+    if (defaultAddress && !selectedAddressId) {
+      setSelectedAddressId(defaultAddress.id);
+    }
+    setCustomerName(target?.customerName || '');
+    setPhone(target?.phone || '');
+    setAddress(target?.address || '');
+    setProvince(target?.province || '');
+    setCity(target?.city || '');
+    setDistrict(target?.district || '');
+    setPostalCode(target?.postalCode || '');
+    setNotes(target?.notes || '');
+    if (target && !target.address) {
       setIsEditingAddress(true);
     }
-  }, [buyerProfile]);
+  }, [buyerProfile, defaultAddress, savedAddresses, selectedAddressId]);
 
   const directAddedCartItems = cartItems.filter((item) => {
     const prod = products.find((p) => p.id === item.productId);
@@ -138,11 +148,17 @@ export function CheckoutPage() {
       setFormError(result.error);
       return;
     }
-    await saveBuyerProfile({
-      ...buyerProfile,
+    const saved = await saveAddress({
+      id: selectedAddressId || undefined,
+      label:
+        savedAddresses.find((a) => a.id === selectedAddressId)?.label || 'Alamat Utama',
       ...result.profile,
       notes: notes.trim() || undefined,
+      isDefault:
+        savedAddresses.length === 0 ||
+        Boolean(savedAddresses.find((a) => a.id === selectedAddressId)?.isDefault),
     });
+    setSelectedAddressId(saved.id);
     setIsEditingAddress(false);
     setFormError(null);
   };
@@ -329,26 +345,70 @@ export function CheckoutPage() {
           <div className="lg:col-span-7 flex flex-col gap-6">
             {/* Step 1: Alamat Pengiriman */}
             <div className="bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-4">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <MapPin className="w-4 h-4 text-on-surface" />
                   <h2 className="font-display text-base font-bold text-on-surface">
                     1. Alamat Pengiriman
                   </h2>
                 </div>
-                {!isEditingAddress && (
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingAddress(true)}
-                    className="text-xs font-semibold text-on-surface hover:underline inline-flex items-center gap-1"
+                <div className="flex items-center gap-3">
+                  <Link
+                    to="/settings/alamat"
+                    className="text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:underline"
                   >
-                    <Pencil className="w-3.5 h-3.5" />
-                    Ubah Alamat
-                  </button>
-                )}
+                    Kelola Alamat
+                  </Link>
+                  {!isEditingAddress && (
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingAddress(true)}
+                      className="text-xs font-semibold text-on-surface hover:underline inline-flex items-center gap-1"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      Ubah Alamat
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {!isEditingAddress && buyerProfile ? (
+              {savedAddresses.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {savedAddresses.map((addr) => {
+                    const isSelected = addr.id === selectedAddressId;
+                    return (
+                      <button
+                        key={addr.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedAddressId(addr.id);
+                          setIsEditingAddress(false);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors inline-flex items-center gap-1.5 ${
+                          isSelected
+                            ? 'border-primary bg-primary text-white'
+                            : 'border-border-subtle bg-surface-container-low text-on-surface hover:border-border-strong'
+                        }`}
+                      >
+                        <span>{addr.label}</span>
+                        {addr.isDefault && (
+                          <span
+                            className={`text-[10px] px-1.5 py-0.2 rounded ${
+                              isSelected
+                                ? 'bg-volt-accent text-primary'
+                                : 'bg-emerald-primary/15 text-emerald-primary'
+                            }`}
+                          >
+                            Utama
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {!isEditingAddress && (activeInitialAddress || buyerProfile) ? (
                 <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle/60 text-xs sm:text-sm text-on-surface-variant flex flex-col gap-1">
                   <div className="font-bold text-on-surface">
                     {customerName} · {phone}

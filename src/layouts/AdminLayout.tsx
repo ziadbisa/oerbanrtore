@@ -10,6 +10,7 @@ import {
   User,
 } from 'lucide-react';
 import { BuildingCrestLogo } from '../components/BuildingCrestLogo';
+import { NotificationBell } from '../components/NotificationBell';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 
@@ -51,9 +52,10 @@ export function AdminLayout() {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="hidden sm:inline font-mono text-xs text-text-muted mr-2">
+            <span className="hidden sm:inline font-mono text-xs text-text-muted mr-1">
               {profile?.email}
             </span>
+            <NotificationBell />
             <button
               type="button"
               onClick={() => navigate('/')}

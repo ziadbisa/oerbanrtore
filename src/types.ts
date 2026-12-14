@@ -78,6 +78,23 @@ export interface BuyerProfile {
   notes?: string;
 }
 
+export interface SavedAddress extends BuyerProfile {
+  id: string;
+  label: string;
+  isDefault: boolean;
+}
+
+export type NotificationCategory = 'order' | 'promo' | 'stock' | 'system';
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  message: string;
+  category: NotificationCategory;
+  createdAt: string;
+  linkTo?: string;
+}
+
 export interface UserProfile {
   id: string;
   email: string;

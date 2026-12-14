@@ -1,10 +1,14 @@
-import { ReactNode, createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { CATALOG_PRODUCTS } from '../data/catalog';
 import { useAuth } from './AuthContext';
 import {
+  clearUserCartDb,
   createOrderViaRpc,
+  deleteUserAddressDb,
   expireOverdueOrderRpc,
+  fetchAllOrdersAdmin,
   fetchCatalogProducts,
+  fetchUserAddresses,
   fetchUserCart,
   fetchUserOrders,
   fetchUserRestockAlerts,
@@ -12,11 +16,14 @@ import {
   removeCartItemDb,
   saveUserBuyerProfile,
   setAllCartSelectedDb,
+  setDefaultUserAddressDb,
   toggleRestockAlertDb,
   toggleWishlistDb,
   upsertCartItemDb,
+  upsertUserAddressDb,
 } from '../services/supabaseApi';
 import {
+  AppNotification,
   BuyerProfile,
   CartItem,
   CheckoutMode,
@@ -24,12 +31,24 @@ import {
   OrderReceipt,
   PaymentMethodId,
   Product,
+  SavedAddress,
   ShippingMethodId,
 } from '../types';
+import { buildRoleNotifications, computeSafeCartCount } from '../utils/notifications';
 
+const CART_STORAGE_KEY = 'oerbanstore_cart_v2';
+const LEGACY_CART_KEYS = ['oerbanstore_cart_v1', 'urbanstore_cart_v1'];
 const SAVED_ADDRESS_KEY = 'oerbanstore_saved_address_v1';
 const LEGACY_ADDRESS_KEY = 'urbanstore_saved_address_v1';
+const ADDRESSES_STORAGE_PREFIX = 'oerbanstore_addresses_v1_';
+const NOTIF_READ_PREFIX = 'oerbanstore_notif_read_v1_';
 const LATEST_ORDER_KEY = 'oerbanstore_latest_order_v1';
+
+function createAddressId(): string {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `addr-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
 
 interface StoreContextValue {
   products: Product[];
@@ -39,9 +58,15 @@ interface StoreContextValue {
   setSelectedSize: (size: GarmentSize) => void;
   cartItems: CartItem[];
   cartCount: number;
+  clearCart: () => void;
   wishlistIds: string[];
   restockAlertIds: string[];
   buyerProfile: BuyerProfile | null;
+  savedAddresses: SavedAddress[];
+  defaultAddress: SavedAddress | null;
+  saveAddress: (address: Omit<SavedAddress, 'id'> & { id?: string }) => Promise<SavedAddress>;
+  deleteAddress: (addressId: string) => Promise<void>;
+  setDefaultAddress: (addressId: string) => Promise<void>;
   promoCode: string;
   setPromoCode: (code: string) => void;
   checkoutMode: CheckoutMode;
@@ -50,6 +75,11 @@ interface StoreContextValue {
   setDirectBuyItem: (item: CartItem | null) => void;
   userOrders: OrderReceipt[];
   latestOrder: OrderReceipt | null;
+  notifications: AppNotification[];
+  readNotificationIds: string[];
+  unreadNotificationCount: number;
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: () => void;
   toastMessage: string | null;
   showToast: (msg: string) => void;
   saveBuyerProfile: (profile: BuyerProfile) => Promise<void>;
@@ -86,7 +116,8 @@ interface StoreContextValue {
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, isAdmin, refreshProfile } = useAuth();
+  const prevUserIdRef = useRef<string | undefined>(user?.id);
 
   const [products, setProducts] = useState<Product[]>(CATALOG_PRODUCTS);
   const [catalogSource, setCatalogSource] = useState<'supabase' | 'fallback'>('fallback');
@@ -97,6 +128,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [directBuyItem, setDirectBuyItem] = useState<CartItem | null>(null);
   const [promoCode, setPromoCode] = useState<string>('');
   const [userOrders, setUserOrders] = useState<OrderReceipt[]>([]);
+  const [adminOrders, setAdminOrders] = useState<OrderReceipt[]>([]);
 
   const [buyerProfile, setBuyerProfile] = useState<BuyerProfile | null>(() => {
     try {
@@ -114,15 +146,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return null;
   });
 
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>(() => {
+    try {
+      const storageKey = `${ADDRESSES_STORAGE_PREFIX}${user?.id || 'guest'}`;
+      const rawList = localStorage.getItem(storageKey);
+      if (rawList) {
+        const parsed = JSON.parse(rawList);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+      if (buyerProfile && buyerProfile.customerName && buyerProfile.address) {
+        return [{ ...buyerProfile, id: createAddressId(), label: 'Alamat Utama', isDefault: true }];
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return [];
+  });
+
   const [cartItems, setCartItems] = useState<CartItem[]>(() => {
     try {
-      const saved =
-        localStorage.getItem('oerbanstore_cart_v1') || localStorage.getItem('urbanstore_cart_v1');
+      LEGACY_CART_KEYS.forEach((legacyKey) => localStorage.removeItem(legacyKey));
+      const saved = localStorage.getItem(CART_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
           return parsed
-            .filter((item) => CATALOG_PRODUCTS.some((p) => p.id === item?.productId))
+            .filter(
+              (item) =>
+                Number(item?.quantity) > 0 &&
+                CATALOG_PRODUCTS.some((p) => p.id === item?.productId)
+            )
             .map((item) => ({
               ...item,
               selected: typeof item.selected === 'boolean' ? item.selected : true,
@@ -183,33 +238,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [loadCatalog]);
 
   useEffect(() => {
+    const prevUserId = prevUserIdRef.current;
+    prevUserIdRef.current = user?.id;
+
     if (!user) {
       setUserOrders([]);
+      setAdminOrders([]);
+      if (prevUserId) {
+        // Reset cart cleanly when customer signs out so guest starts at 0
+        setCartItems([]);
+        localStorage.removeItem(CART_STORAGE_KEY);
+      }
       return;
     }
 
     let cancelled = false;
     (async () => {
-      const [dbCart, dbWishlist, dbRestock, dbOrders] = await Promise.all([
+      const [dbCart, dbWishlist, dbRestock, dbOrders, dbAddresses] = await Promise.all([
         fetchUserCart(user.id),
         fetchUserWishlists(user.id),
         fetchUserRestockAlerts(user.id),
         fetchUserOrders(user.id),
+        fetchUserAddresses(user.id),
       ]);
       if (cancelled) return;
 
-      setCartItems((localCart) => {
-        if (dbCart.length === 0 && localCart.length > 0) {
-          localCart.forEach((item) => {
-            upsertCartItemDb(user.id, item).catch(() => {});
-          });
-          return localCart;
-        }
-        if (dbCart.length > 0) {
-          return dbCart;
-        }
-        return localCart;
-      });
+      setCartItems(
+        dbCart.filter(
+          (item) =>
+            item.quantity > 0 && products.some((p) => p.id === item.productId && p.isActive !== false)
+        )
+      );
 
       if (dbWishlist.length > 0) setWishlistIds(dbWishlist);
       if (dbRestock.length > 0) setRestockAlertIds(dbRestock);
@@ -217,12 +276,59 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (dbOrders.length > 0) {
         setLatestOrder(dbOrders[0]);
       }
+      if (dbAddresses && dbAddresses.length > 0) {
+        setSavedAddresses(dbAddresses);
+      }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, products]);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setAdminOrders([]);
+      return;
+    }
+    let mounted = true;
+    fetchAllOrdersAdmin().then((orders) => {
+      if (mounted) setAdminOrders(orders);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [isAdmin, userOrders]);
+
+  useEffect(() => {
+    try {
+      const storageKey = `${ADDRESSES_STORAGE_PREFIX}${user?.id || 'guest'}`;
+      localStorage.setItem(storageKey, JSON.stringify(savedAddresses));
+    } catch {
+      // ignore storage errors
+    }
+  }, [savedAddresses, user?.id]);
+
+  const defaultAddress = useMemo(() => {
+    if (savedAddresses.length === 0) return null;
+    return savedAddresses.find((a) => a.isDefault) || savedAddresses[0];
+  }, [savedAddresses]);
+
+  useEffect(() => {
+    if (defaultAddress) {
+      setBuyerProfile({
+        customerName: defaultAddress.customerName,
+        phone: defaultAddress.phone,
+        email: defaultAddress.email,
+        address: defaultAddress.address,
+        province: defaultAddress.province,
+        city: defaultAddress.city,
+        district: defaultAddress.district,
+        postalCode: defaultAddress.postalCode,
+        notes: defaultAddress.notes,
+      });
+    }
+  }, [defaultAddress]);
 
   useEffect(() => {
     if (profile && profile.customerName && profile.address && profile.city && profile.postalCode && profile.phone) {
@@ -242,11 +348,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem('oerbanstore_cart_v1', JSON.stringify(cartItems));
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
     } catch {
       // ignore storage errors
     }
   }, [cartItems]);
+
+  useEffect(() => {
+    setCartItems((prev) => {
+      const cleaned = prev.filter(
+        (item) =>
+          item.quantity > 0 && products.some((p) => p.id === item.productId && p.isActive !== false)
+      );
+      return cleaned.length === prev.length ? prev : cleaned;
+    });
+  }, [products]);
 
   useEffect(() => {
     try {
@@ -284,7 +400,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(t);
   }, [toastMessage]);
 
-  const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+  const cartCount = useMemo(() => computeSafeCartCount(cartItems, products), [cartItems, products]);
+
+  const clearCart = useCallback(() => {
+    setCartItems([]);
+    try {
+      localStorage.removeItem(CART_STORAGE_KEY);
+      LEGACY_CART_KEYS.forEach((legacyKey) => localStorage.removeItem(legacyKey));
+    } catch {
+      // ignore storage errors
+    }
+    if (user) {
+      clearUserCartDb(user.id).catch(() => {});
+    }
+  }, [user]);
 
   const saveBuyerProfile = async (nextProfile: BuyerProfile) => {
     setBuyerProfile(nextProfile);
@@ -303,6 +432,135 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     showToast('Data pembeli & alamat berhasil disimpan.');
   };
+
+  const saveAddress = async (
+    payload: Omit<SavedAddress, 'id'> & { id?: string }
+  ): Promise<SavedAddress> => {
+    const id = payload.id || createAddressId();
+    const shouldBeDefault = payload.isDefault || savedAddresses.length === 0;
+    const nextItem: SavedAddress = {
+      ...payload,
+      id,
+      label: payload.label.trim() || 'Alamat Pengiriman',
+      isDefault: shouldBeDefault,
+    };
+
+    setSavedAddresses((prev) => {
+      const exists = prev.some((a) => a.id === id);
+      const baseList = exists ? prev.map((a) => (a.id === id ? nextItem : a)) : [...prev, nextItem];
+      if (!shouldBeDefault) return baseList;
+      return baseList.map((a) => ({ ...a, isDefault: a.id === id }));
+    });
+
+    if (shouldBeDefault) {
+      await saveBuyerProfile(nextItem);
+    }
+    if (user) {
+      upsertUserAddressDb(user.id, nextItem).catch(() => {});
+    }
+    return nextItem;
+  };
+
+  const setDefaultAddress = async (addressId: string) => {
+    const target = savedAddresses.find((a) => a.id === addressId);
+    if (!target) return;
+    setSavedAddresses((prev) => prev.map((a) => ({ ...a, isDefault: a.id === addressId })));
+    await saveBuyerProfile({ ...target });
+    if (user) {
+      setDefaultUserAddressDb(user.id, addressId).catch(() => {});
+    }
+    showToast(`Alamat "${target.label}" ditetapkan sebagai alamat utama.`);
+  };
+
+  const deleteAddress = async (addressId: string) => {
+    const remaining = savedAddresses.filter((a) => a.id !== addressId);
+    let normalized = remaining;
+    if (remaining.length > 0 && !remaining.some((a) => a.isDefault)) {
+      normalized = remaining.map((a, idx) => ({ ...a, isDefault: idx === 0 }));
+    }
+    setSavedAddresses(normalized);
+    if (normalized[0]) {
+      const nextDef = normalized.find((a) => a.isDefault) || normalized[0];
+      await saveBuyerProfile(nextDef);
+    } else {
+      setBuyerProfile(null);
+      try {
+        localStorage.removeItem(SAVED_ADDRESS_KEY);
+      } catch {
+        // ignore
+      }
+    }
+    if (user) {
+      deleteUserAddressDb(user.id, addressId).catch(() => {});
+    }
+    showToast('Alamat pengiriman dihapus.');
+  };
+
+  const notifStorageKey = `${NOTIF_READ_PREFIX}${user?.id || 'guest'}_${isAdmin ? 'admin' : 'store'}`;
+  const [readNotificationIds, setReadNotificationIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(notifStorageKey);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(notifStorageKey);
+      setReadNotificationIds(raw ? JSON.parse(raw) : []);
+    } catch {
+      setReadNotificationIds([]);
+    }
+  }, [notifStorageKey]);
+
+  const notifications = useMemo(
+    () =>
+      buildRoleNotifications({
+        isAuthenticated: Boolean(user),
+        isAdmin,
+        userOrders,
+        latestOrder,
+        adminOrders,
+        products,
+      }),
+    [user, isAdmin, userOrders, latestOrder, adminOrders, products]
+  );
+
+  const unreadNotificationCount = useMemo(
+    () => notifications.filter((n) => !readNotificationIds.includes(n.id)).length,
+    [notifications, readNotificationIds]
+  );
+
+  const markNotificationRead = useCallback(
+    (id: string) => {
+      setReadNotificationIds((prev) => {
+        if (prev.includes(id)) return prev;
+        const next = [...prev, id];
+        try {
+          localStorage.setItem(notifStorageKey, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    },
+    [notifStorageKey]
+  );
+
+  const markAllNotificationsRead = useCallback(() => {
+    const allIds = notifications.map((n) => n.id);
+    setReadNotificationIds((prev) => {
+      const merged = Array.from(new Set([...prev, ...allIds]));
+      try {
+        localStorage.setItem(notifStorageKey, JSON.stringify(merged));
+      } catch {
+        // ignore
+      }
+      return merged;
+    });
+  }, [notifications, notifStorageKey]);
 
   const addToCart = (
     product: Product,
@@ -551,9 +809,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setSelectedSize,
         cartItems,
         cartCount,
+        clearCart,
         wishlistIds,
         restockAlertIds,
         buyerProfile,
+        savedAddresses,
+        defaultAddress,
+        saveAddress,
+        deleteAddress,
+        setDefaultAddress,
         promoCode,
         setPromoCode,
         checkoutMode,
@@ -562,6 +826,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setDirectBuyItem,
         userOrders,
         latestOrder,
+        notifications,
+        readNotificationIds,
+        unreadNotificationCount,
+        markNotificationRead,
+        markAllNotificationsRead,
         toastMessage,
         showToast,
         saveBuyerProfile,

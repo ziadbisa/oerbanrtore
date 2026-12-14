@@ -11,6 +11,7 @@ import {
   PaymentStatus,
   Product,
   PromoCodeRecord,
+  SavedAddress,
   ShippingMethodId,
   SizeMeasurement,
   UserProfile,
@@ -792,4 +793,109 @@ export async function deleteProductAdmin(productId: string): Promise<void> {
     }
     throw new Error(error.message);
   }
+}
+
+export async function clearUserCartDb(userId: string): Promise<void> {
+  if (!supabase) return;
+  await supabase.from('cart_items').delete().eq('user_id', userId);
+}
+
+// ============================================================================
+// Multi-Address CRUD (graceful fallback if 007_multi_addresses.sql not run)
+// ============================================================================
+
+interface DbUserAddressRow {
+  id: string;
+  label: string;
+  customer_name: string;
+  phone: string;
+  email: string | null;
+  address: string;
+  province: string;
+  city: string;
+  district: string;
+  postal_code: string;
+  notes: string | null;
+  is_default: boolean;
+}
+
+function mapDbUserAddress(row: DbUserAddressRow): SavedAddress {
+  return {
+    id: row.id,
+    label: row.label || 'Alamat Utama',
+    customerName: row.customer_name,
+    phone: row.phone,
+    email: row.email || undefined,
+    address: row.address,
+    province: row.province,
+    city: row.city,
+    district: row.district,
+    postalCode: row.postal_code,
+    notes: row.notes || undefined,
+    isDefault: Boolean(row.is_default),
+  };
+}
+
+export async function fetchUserAddresses(userId: string): Promise<SavedAddress[] | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('user_addresses')
+    .select('*')
+    .eq('user_id', userId)
+    .order('is_default', { ascending: false })
+    .order('created_at', { ascending: true });
+
+  if (error || !data) return null;
+  return (data as DbUserAddressRow[]).map(mapDbUserAddress);
+}
+
+export async function upsertUserAddressDb(
+  userId: string,
+  addr: SavedAddress
+): Promise<SavedAddress | null> {
+  if (!supabase) return null;
+  if (addr.isDefault) {
+    await supabase
+      .from('user_addresses')
+      .update({ is_default: false })
+      .eq('user_id', userId);
+  }
+
+  const { data, error } = await supabase
+    .from('user_addresses')
+    .upsert({
+      id: addr.id,
+      user_id: userId,
+      label: addr.label,
+      customer_name: addr.customerName,
+      phone: addr.phone,
+      email: addr.email || null,
+      address: addr.address,
+      province: addr.province,
+      city: addr.city,
+      district: addr.district,
+      postal_code: addr.postalCode,
+      notes: addr.notes || null,
+      is_default: addr.isDefault,
+    })
+    .select('*')
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return mapDbUserAddress(data as DbUserAddressRow);
+}
+
+export async function deleteUserAddressDb(userId: string, addressId: string): Promise<void> {
+  if (!supabase) return;
+  await supabase.from('user_addresses').delete().eq('user_id', userId).eq('id', addressId);
+}
+
+export async function setDefaultUserAddressDb(userId: string, addressId: string): Promise<void> {
+  if (!supabase) return;
+  await supabase.from('user_addresses').update({ is_default: false }).eq('user_id', userId);
+  await supabase
+    .from('user_addresses')
+    .update({ is_default: true })
+    .eq('user_id', userId)
+    .eq('id', addressId);
 }

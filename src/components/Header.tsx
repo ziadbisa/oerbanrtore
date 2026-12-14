@@ -1,6 +1,7 @@
 import { LogIn, MapPin, Package, Ruler, Search, ShoppingBag, UserCheck } from 'lucide-react';
 import { ActiveTab } from '../types';
 import { BuildingCrestLogo } from './BuildingCrestLogo';
+import { NotificationBell } from './NotificationBell';
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -104,7 +105,7 @@ export function Header({
           {renderNavButton('garment', 'Koleksi')}
         </nav>
 
-        {/* Zone 3: Search, Bag, Address, Size Check, Auth/Admin */}
+        {/* Zone 3: Search, Notifications, Bag, Address, Size Check, Auth/Admin */}
         <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
           <button
             type="button"
@@ -114,6 +115,8 @@ export function Header({
           >
             <Search className="w-5 h-5" strokeWidth={1.8} />
           </button>
+
+          <NotificationBell />
 
           <button
             type="button"
