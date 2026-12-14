@@ -1,4 +1,5 @@
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { AiCustomerServiceWidget } from '../components/AiCustomerServiceWidget';
 import { BottomNav } from '../components/BottomNav';
 import { Header } from '../components/Header';
 import { useAuth } from '../context/AuthContext';
@@ -63,6 +64,8 @@ export function StorefrontLayout() {
         isAdmin={isAdmin}
         onOpenAdmin={() => navigate('/admin/dashboard')}
       />
+
+      <AiCustomerServiceWidget />
 
       {toastMessage && (
         <div

@@ -1,0 +1,417 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Loader2,
+  MessageCircle,
+  RotateCcw,
+  Send,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useStore } from '../context/StoreContext';
+import {
+  AI_CHAT_MAX_MESSAGES,
+  QuotaWindowRecord,
+  consumeQuotaWindow,
+  evaluateQuotaWindow,
+  formatCleanChatReply,
+  formatResetCountdown,
+} from '../utils/aiChatUtils';
+
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  timestamp: string;
+}
+
+const GUEST_ID_STORAGE_KEY = 'oerbanstore_ai_guest_id_v1';
+const QUOTA_STORAGE_PREFIX = 'oerbanstore_ai_quota_v1_';
+
+const QUICK_PROMPTS = [
+  'Rekomendasi size untuk TB 170 BB 62',
+  'Produk apa yang masih ready stok saat ini?',
+  'Info ongkir, bayar, & tukar size 7 hari',
+];
+
+const INITIAL_WELCOME_MESSAGE: ChatMessage = {
+  id: 'welcome',
+  role: 'assistant',
+  text: [
+    'Halo! Saya CS & Stylist UrbanStore (OerbanStore).',
+    'Saya siap bantu cek stok katalog, rekomendasi outfit, dan hitung ukuran ideal dari tinggi & berat badan Anda.',
+    '',
+    'Contoh: "Kak TB 172 BB 65 enaknya pakai size apa?"',
+  ].join('\n'),
+  timestamp: 'Sekarang',
+};
+
+function getOrCreateGuestId(): string {
+  try {
+    const existing = window.localStorage.getItem(GUEST_ID_STORAGE_KEY);
+    if (existing && existing.trim().length > 4) return existing;
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `g-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    window.localStorage.setItem(GUEST_ID_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return 'guest-browser';
+  }
+}
+
+function readLocalQuota(storageKey: string): QuotaWindowRecord | null {
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<QuotaWindowRecord>;
+    if (typeof parsed.windowStart === 'number' && typeof parsed.count === 'number') {
+      return { windowStart: parsed.windowStart, count: parsed.count };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalQuota(storageKey: string, record: QuotaWindowRecord | null) {
+  try {
+    if (!record || record.count <= 0) {
+      window.localStorage.removeItem(storageKey);
+      return;
+    }
+    window.localStorage.setItem(storageKey, JSON.stringify(record));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function formatTimeNow(): string {
+  return new Date().toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function AiCustomerServiceWidget() {
+  const { user } = useAuth();
+  const { products } = useStore();
+
+  const [isOpen, setIsOpen] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_WELCOME_MESSAGE]);
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+
+  const clientKey = useMemo(() => {
+    if (user?.id) return `user:${user.id}`;
+    return `guest:${getOrCreateGuestId()}`;
+  }, [user?.id]);
+
+  const quotaStorageKey = `${QUOTA_STORAGE_PREFIX}${clientKey}`;
+  const [quotaRecord, setQuotaRecord] = useState<QuotaWindowRecord | null>(() =>
+    readLocalQuota(quotaStorageKey)
+  );
+
+  const listEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setQuotaRecord(readLocalQuota(quotaStorageKey));
+  }, [quotaStorageKey]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setNowTick(Date.now());
+    const timer = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen) {
+      listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, isOpen, sending]);
+
+  const evaluatedQuota = evaluateQuotaWindow(quotaRecord, nowTick);
+
+  const sendMessage = async (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (!trimmed || sending) return;
+
+    const now = Date.now();
+    setNowTick(now);
+    const liveQuota = evaluateQuotaWindow(quotaRecord, now);
+    if (liveQuota.exhausted) {
+      setErrorMsg(
+        `Batas ${AI_CHAT_MAX_MESSAGES} chat/24 jam sudah tercapai. Reset otomatis ${formatResetCountdown(liveQuota.resetAt, now)}.`
+      );
+      return;
+    }
+
+    const userMessage: ChatMessage = {
+      id: `u-${now}`,
+      role: 'user',
+      text: trimmed,
+      timestamp: formatTimeNow(),
+    };
+
+    const nextMessages = [...messages, userMessage];
+    setMessages(nextMessages);
+    setInput('');
+    setErrorMsg(null);
+    setSending(true);
+
+    try {
+      const historyPayload = nextMessages
+        .filter((m) => m.id !== 'welcome')
+        .slice(-8, -1)
+        .map((m) => ({ role: m.role, text: m.text }));
+
+      const catalogSnapshot = products.map((p) => ({
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        category: p.category,
+        price: p.price,
+        colorway: p.colorway,
+        colorOptions: p.colorOptions,
+        fabricSpec: p.fabricSpec,
+        fitSilhouette: p.fitSilhouette,
+        soldOut: p.soldOut,
+        stockBySize: p.stockBySize,
+        measurements: p.measurements,
+      }));
+
+      const res = await fetch('/api/ai-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: trimmed,
+          history: historyPayload,
+          catalog: catalogSnapshot,
+          clientKey,
+        }),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as {
+        reply?: string;
+        error?: string;
+        quota?: { used: number; windowStart: number };
+      };
+
+      if (!res.ok || !data.reply) {
+        if (data.quota) {
+          const synced = {
+            windowStart: data.quota.windowStart,
+            count: data.quota.used,
+          };
+          setQuotaRecord(synced);
+          writeLocalQuota(quotaStorageKey, synced);
+        }
+        setErrorMsg(data.error || 'Gagal mendapatkan balasan dari CS AI. Coba lagi sebentar.');
+        return;
+      }
+
+      const cleanReply = formatCleanChatReply(data.reply);
+      const nextQuotaRecord = data.quota
+        ? { windowStart: data.quota.windowStart, count: data.quota.used }
+        : (() => {
+            const consumed = consumeQuotaWindow(quotaRecord, Date.now());
+            return { windowStart: consumed.windowStart, count: consumed.count };
+          })();
+
+      setQuotaRecord(nextQuotaRecord);
+      writeLocalQuota(quotaStorageKey, nextQuotaRecord);
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: cleanReply,
+          timestamp: formatTimeNow(),
+        },
+      ]);
+    } catch {
+      setErrorMsg('Koneksi ke asisten AI gagal. Pastikan server berjalan dan coba lagi.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <>
+      {/* Floating Action Button */}
+      {!isOpen && (
+        <button
+          type="button"
+          onClick={() => setIsOpen(true)}
+          aria-label="Buka Chat Customer Service & Stylist AI"
+          className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-40 h-12 px-4 rounded-full bg-primary text-on-primary shadow-xl border border-white/15 hover:bg-primary-container active:scale-95 transition-all flex items-center gap-2.5"
+        >
+          <span className="relative flex items-center justify-center w-6 h-6 rounded-full bg-volt-accent text-primary shrink-0">
+            <Sparkles className="w-3.5 h-3.5" />
+          </span>
+          <div className="text-left leading-tight">
+            <span className="font-display text-xs font-bold tracking-wider uppercase block">
+              CS Stylist AI
+            </span>
+            <span className="font-mono text-[10px] text-white/75 block">
+              {evaluatedQuota.remaining}/{AI_CHAT_MAX_MESSAGES} chat
+            </span>
+          </div>
+          <MessageCircle className="w-4 h-4 text-white/80 hidden sm:block" />
+        </button>
+      )}
+
+      {/* Floating Chat Window */}
+      {isOpen && (
+        <aside
+          aria-label="Jendela Chat CS & Stylist UrbanStore"
+          className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[390px] h-[520px] max-h-[75vh] bg-surface-white rounded-2xl border border-border-subtle shadow-2xl flex flex-col overflow-hidden"
+        >
+          {/* Header */}
+          <div className="px-4 py-3 bg-primary text-on-primary flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-full bg-volt-accent text-primary flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="font-display text-xs font-bold uppercase tracking-wider truncate">
+                  CS &amp; Stylist UrbanStore
+                </h2>
+                <span className="font-mono text-[10px] text-white/80 block">
+                  {evaluatedQuota.exhausted
+                    ? `Kuota habis · Reset ${formatResetCountdown(evaluatedQuota.resetAt, nowTick)}`
+                    : `Sisa ${evaluatedQuota.remaining} dari ${AI_CHAT_MAX_MESSAGES} chat / 24 jam`}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setMessages([INITIAL_WELCOME_MESSAGE]);
+                  setErrorMsg(null);
+                }}
+                title="Bersihkan tampilan obrolan"
+                aria-label="Bersihkan tampilan obrolan"
+                className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-white/80 hover:text-white transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                title="Tutup chat"
+                aria-label="Tutup chat"
+                className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-white/80 hover:text-white transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Messages List */}
+          <div className="flex-1 overflow-y-auto p-3.5 bg-surface-alabaster flex flex-col gap-3">
+            {messages.map((msg) => {
+              const isUser = msg.role === 'user';
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
+                >
+                  <div
+                    className={`max-w-[86%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed whitespace-pre-line ${
+                      isUser
+                        ? 'bg-primary text-on-primary rounded-br-sm'
+                        : 'bg-surface-white text-on-surface border border-border-subtle/80 rounded-bl-sm shadow-2xs'
+                    }`}
+                  >
+                    {msg.text}
+                  </div>
+                  <span className="font-mono text-[10px] text-text-muted mt-1 px-1">
+                    {isUser ? 'Anda' : 'CS AI'} · {msg.timestamp}
+                  </span>
+                </div>
+              );
+            })}
+
+            {sending && (
+              <div className="flex items-start">
+                <div className="px-3.5 py-2.5 rounded-2xl rounded-bl-sm bg-surface-white border border-border-subtle/80 text-xs text-on-surface-variant inline-flex items-center gap-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
+                  <span>Menyiapkan rekomendasi...</span>
+                </div>
+              </div>
+            )}
+
+            {messages.length === 1 && !evaluatedQuota.exhausted && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {QUICK_PROMPTS.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    disabled={sending}
+                    onClick={() => sendMessage(prompt)}
+                    className="text-left px-3 py-1.5 rounded-xl bg-surface-white border border-border-subtle hover:border-border-strong text-[11px] font-medium text-on-surface transition-colors"
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div ref={listEndRef} />
+          </div>
+
+          {/* Error or Exhausted Banner */}
+          {(errorMsg || evaluatedQuota.exhausted) && (
+            <div className="px-3.5 py-2 bg-crimson-danger/10 border-t border-crimson-danger/20 text-crimson-danger text-[11px] font-medium flex items-start gap-2">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>
+                {errorMsg ||
+                  `Batas 12 chat per 24 jam sudah terpakai semua. Reset otomatis ${formatResetCountdown(evaluatedQuota.resetAt, nowTick)}.`}
+              </span>
+            </div>
+          )}
+
+          {/* Input Form */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendMessage(input);
+            }}
+            className="p-3 bg-surface-white border-t border-border-subtle flex items-center gap-2 shrink-0"
+          >
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              disabled={sending || evaluatedQuota.exhausted}
+              maxLength={600}
+              placeholder={
+                evaluatedQuota.exhausted
+                  ? 'Kuota 12 chat habis (reset 24 jam)'
+                  : 'Tanya stok, styling, atau TB/BB...'
+              }
+              className="flex-1 h-10 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-xs sm:text-sm text-on-surface placeholder:text-text-muted disabled:opacity-60"
+            />
+            <button
+              type="submit"
+              disabled={sending || evaluatedQuota.exhausted || !input.trim()}
+              aria-label="Kirim pesan"
+              className="w-10 h-10 rounded-xl bg-primary text-on-primary hover:bg-primary-container flex items-center justify-center shrink-0 transition-colors disabled:opacity-45"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </form>
+        </aside>
+      )}
+    </>
+  );
+}

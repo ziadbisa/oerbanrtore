@@ -1,12 +1,31 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
+import {handleNodeAiChatRequest} from './server/aiCsService.ts';
+
+function aiCustomerServicePlugin(): Plugin {
+  return {
+    name: 'oerbanstore-ai-cs-api',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const handled = await handleNodeAiChatRequest(req, res);
+        if (!handled) next();
+      });
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const handled = await handleNodeAiChatRequest(req, res);
+        if (!handled) next();
+      });
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
     envPrefix: ['VITE_', 'supabase_'],
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), aiCustomerServicePlugin()],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
