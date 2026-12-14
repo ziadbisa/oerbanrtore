@@ -1,4 +1,4 @@
-import { LogIn, MapPin, Ruler, Search, Shield, ShoppingBag, UserCheck } from 'lucide-react';
+import { LogIn, MapPin, Package, Ruler, Search, Shield, ShoppingBag, UserCheck } from 'lucide-react';
 import { ActiveTab } from '../types';
 import { BuildingCrestLogo } from './BuildingCrestLogo';
 
@@ -12,6 +12,7 @@ interface HeaderProps {
   onOpenSizeCheck: () => void;
   isAuthenticated: boolean;
   isAdmin: boolean;
+  onOpenOrders: () => void;
   onOpenAuth: () => void;
   onOpenAdmin: () => void;
 }
@@ -26,6 +27,7 @@ export function Header({
   onOpenSizeCheck,
   isAuthenticated,
   isAdmin,
+  onOpenOrders,
   onOpenAuth,
   onOpenAdmin,
 }: HeaderProps) {
@@ -83,6 +85,8 @@ export function Header({
           </div>
 
           {renderNavButton('garment', 'Koleksi')}
+
+          {isAuthenticated && renderNavButton('orders', 'Pesanan')}
 
           {isAdmin && renderNavButton('admin', 'Admin')}
         </nav>
@@ -142,6 +146,22 @@ export function Header({
           >
             <Ruler className="w-5 h-5" strokeWidth={1.8} />
           </button>
+
+          {isAuthenticated && (
+            <button
+              type="button"
+              onClick={onOpenOrders}
+              aria-label="Pesanan Saya"
+              title="Pesanan Saya"
+              className={`md:hidden w-10 h-11 flex items-center justify-center rounded-lg transition-colors active:scale-95 ${
+                activeTab === 'orders'
+                  ? 'bg-primary text-on-primary'
+                  : 'text-on-surface hover:bg-surface-container'
+              }`}
+            >
+              <Package className="w-5 h-5" strokeWidth={1.8} />
+            </button>
+          )}
 
           {isAdmin && (
             <button

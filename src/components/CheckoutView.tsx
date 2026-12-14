@@ -4,7 +4,6 @@ import {
   BookmarkCheck,
   Check,
   CheckCircle2,
-  Copy,
   MapPin,
   Package,
   Pencil,
@@ -31,12 +30,15 @@ import {
 } from '../utils/checkout';
 import { ResilientImage } from './ResilientImage';
 import { PaymentCountdown } from './PaymentCountdown';
+import { PaymentProofPanel } from './PaymentProofPanel';
+import { InvoiceModal } from './InvoiceModal';
 
 const getItemKey = (productId: string, size: GarmentSize, selectedColor?: string) =>
   `${productId}::${size}::${selectedColor || ''}`;
 
 interface CheckoutViewProps {
   products: Product[];
+  userId?: string;
   isAuthenticated: boolean;
   onRequireAuth: () => void;
   checkoutMode: CheckoutMode;
@@ -48,6 +50,8 @@ interface CheckoutViewProps {
   onSaveBuyerProfile: (profile: BuyerProfile) => void;
   onToggleCartItemSelect: (productId: string, size: GarmentSize, selectedColor?: string) => void;
   onOrderExpired?: (orderId: string) => void;
+  onOrderUpdated?: (orderId: string, patch: Partial<OrderReceipt>) => void;
+  onOpenOrders?: () => void;
   onSubmitOrderRemote?: (params: {
     profile: BuyerProfile;
     paymentMethod: PaymentMethodId;
@@ -74,6 +78,7 @@ const PAYMENT_METHODS: Array<{ id: PaymentMethodId; label: string; note: string 
 
 export function CheckoutView({
   products,
+  userId,
   isAuthenticated,
   onRequireAuth,
   checkoutMode,
@@ -85,6 +90,8 @@ export function CheckoutView({
   onSaveBuyerProfile,
   onToggleCartItemSelect,
   onOrderExpired,
+  onOrderUpdated,
+  onOpenOrders,
   onSubmitOrderRemote,
   onCompleteOrder,
   onBackToCatalog,
@@ -108,7 +115,7 @@ export function CheckoutView({
   const [directAddedCartKeys, setDirectAddedCartKeys] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [submittingOrder, setSubmittingOrder] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
+  const [showInvoiceModal, setShowInvoiceModal] = useState(false);
 
   // Reset checkout bag picker selections whenever a new direct buy or checkout mode starts
   useEffect(() => {
@@ -315,12 +322,6 @@ export function CheckoutView({
     });
   };
 
-  const copyPaymentCode = (code: string) => {
-    navigator.clipboard?.writeText(code);
-    setCopiedCode(true);
-    window.setTimeout(() => setCopiedCode(false), 1500);
-  };
-
   // Inline Cart Picker Panel (triggered by clicking the Shopping Bag icon on Checkout)
   const renderCartPicker = () => {
     if (!showCartPicker) return null;
@@ -453,25 +454,17 @@ export function CheckoutView({
             }}
           />
 
-          {/* Payment Reference Box */}
-          <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <span className="block font-mono text-[10px] uppercase text-text-muted">
-                Kode Pembayaran ({latestOrder.paymentMethod.toUpperCase()})
-              </span>
-              <span className="font-mono text-base font-bold text-on-surface tabular-nums">
-                {latestOrder.paymentCode}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => copyPaymentCode(latestOrder.paymentCode)}
-              className="h-10 px-4 rounded-lg bg-primary text-on-primary font-display text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-primary-container whitespace-nowrap shrink-0"
-            >
-              {copiedCode ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              <span>{copiedCode ? 'Tersalin' : 'Salin Kode'}</span>
-            </button>
-          </div>
+          {/* Payment Destination, Proof Upload & Invoice */}
+          <PaymentProofPanel
+            order={latestOrder}
+            userId={userId}
+            onProofSubmitted={(patch) => {
+              if (latestOrder.id) {
+                onOrderUpdated?.(latestOrder.id, patch);
+              }
+            }}
+            onOpenInvoice={() => setShowInvoiceModal(true)}
+          />
 
           {/* Live Order Fulfillment Status */}
           <div className="grid grid-cols-3 gap-2 p-4 rounded-xl bg-surface-container text-center">
@@ -540,15 +533,30 @@ export function CheckoutView({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onBackToCatalog}
-            className="w-full h-12 rounded-xl bg-primary text-on-primary font-display text-sm font-bold hover:bg-primary-container transition-colors"
-          >
-            Kembali ke Home
-          </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {onOpenOrders && (
+              <button
+                type="button"
+                onClick={onOpenOrders}
+                className="w-full h-12 rounded-xl bg-surface-container text-on-surface font-display text-sm font-bold hover:bg-surface-container-high transition-colors"
+              >
+                Buka Pesanan Saya
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onBackToCatalog}
+              className="w-full h-12 rounded-xl bg-primary text-on-primary font-display text-sm font-bold hover:bg-primary-container transition-colors"
+            >
+              Kembali ke Home
+            </button>
+          </div>
           </div>
         </div>
+
+        {showInvoiceModal && (
+          <InvoiceModal order={latestOrder} onClose={() => setShowInvoiceModal(false)} />
+        )}
       </section>
     );
   }

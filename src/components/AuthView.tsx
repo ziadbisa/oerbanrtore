@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Lock, LogIn, LogOut, Mail, Shield, User, UserPlus } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Lock, LogIn, LogOut, Mail, Package, Shield, User, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 interface AuthViewProps {
   onBack: () => void;
   onNavigateHome: () => void;
+  onNavigateOrders: () => void;
   onNavigateAdmin: () => void;
   onNotify: (msg: string) => void;
 }
@@ -12,6 +13,7 @@ interface AuthViewProps {
 export function AuthView({
   onBack,
   onNavigateHome,
+  onNavigateOrders,
   onNavigateAdmin,
   onNotify,
 }: AuthViewProps) {
@@ -117,6 +119,14 @@ export function AuthView({
                   <span>Buka Dashboard Admin</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={onNavigateOrders}
+                className="w-full h-11 rounded-xl bg-surface-container text-on-surface font-display text-sm font-bold flex items-center justify-center gap-2 hover:bg-surface-container-high transition-colors"
+              >
+                <Package className="w-4 h-4" />
+                <span>Pesanan Saya &amp; Invoice</span>
+              </button>
               <button
                 type="button"
                 onClick={onNavigateHome}

@@ -57,6 +57,9 @@ const CheckoutView = lazy(() =>
 const AuthView = lazy(() =>
   import('./components/AuthView').then((m) => ({ default: m.AuthView }))
 );
+const OrdersView = lazy(() =>
+  import('./components/OrdersView').then((m) => ({ default: m.OrdersView }))
+);
 const AdminView = lazy(() =>
   import('./components/AdminView').then((m) => ({ default: m.AdminView }))
 );
@@ -75,6 +78,9 @@ function getActiveTabFromPath(pathname: string): ActiveTab {
   }
   if (pathname.startsWith('/checkout')) {
     return 'pay';
+  }
+  if (pathname.startsWith('/pesanan')) {
+    return 'orders';
   }
   if (pathname.startsWith('/auth')) {
     return 'auth';
@@ -424,6 +430,7 @@ export default function App() {
     else if (tab === 'garment') navigate('/koleksi');
     else if (tab === 'cart') navigate('/keranjang');
     else if (tab === 'pay') navigate('/checkout');
+    else if (tab === 'orders') navigate('/pesanan');
     else if (tab === 'auth') navigate('/auth');
     else if (tab === 'admin') navigate('/admin');
   };
@@ -678,6 +685,22 @@ export default function App() {
     [loadCatalog]
   );
 
+  const handleOrderUpdated = useCallback((orderId: string, patch: Partial<OrderReceipt>) => {
+    setLatestOrder((prev) => (prev && prev.id === orderId ? { ...prev, ...patch } : prev));
+    setUserOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, ...patch } : o))
+    );
+  }, []);
+
+  const handleRefreshOrders = useCallback(async () => {
+    if (!user) return;
+    const dbOrders = await fetchUserOrders(user.id);
+    setUserOrders(dbOrders);
+    if (dbOrders.length > 0) {
+      setLatestOrder(dbOrders[0]);
+    }
+  }, [user]);
+
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
       <Header
@@ -690,6 +713,7 @@ export default function App() {
         onOpenSizeCheck={handleOpenSizeCheck}
         isAuthenticated={Boolean(user)}
         isAdmin={isAdmin}
+        onOpenOrders={() => navigate('/pesanan')}
         onOpenAuth={() => navigate('/auth')}
         onOpenAdmin={() => navigate('/admin')}
       />
@@ -779,6 +803,7 @@ export default function App() {
               element={
                 <CheckoutView
                   products={products}
+                  userId={user?.id}
                   isAuthenticated={Boolean(user)}
                   onRequireAuth={() => navigate('/auth')}
                   checkoutMode={checkoutMode}
@@ -790,6 +815,8 @@ export default function App() {
                   onSaveBuyerProfile={handleSaveBuyerProfile}
                   onToggleCartItemSelect={handleToggleSelect}
                   onOrderExpired={handleOrderExpired}
+                  onOrderUpdated={handleOrderUpdated}
+                  onOpenOrders={() => navigate('/pesanan')}
                   onSubmitOrderRemote={
                     catalogSource === 'supabase' ? createOrderViaRpc : undefined
                   }
@@ -801,11 +828,35 @@ export default function App() {
             />
 
             <Route
+              path="/pesanan"
+              element={
+                <OrdersView
+                  orders={
+                    userOrders.length > 0
+                      ? userOrders
+                      : latestOrder
+                        ? [latestOrder]
+                        : []
+                  }
+                  userId={user?.id}
+                  isAuthenticated={Boolean(user)}
+                  onRefreshOrders={handleRefreshOrders}
+                  onOrderUpdated={handleOrderUpdated}
+                  onOrderExpired={handleOrderExpired}
+                  onGoAuth={() => navigate('/auth')}
+                  onBrowseCatalog={() => navigate('/koleksi')}
+                  onBack={handleBack}
+                />
+              }
+            />
+
+            <Route
               path="/auth"
               element={
                 <AuthView
                   onBack={handleBack}
                   onNavigateHome={() => navigate('/')}
+                  onNavigateOrders={() => navigate('/pesanan')}
                   onNavigateAdmin={() => navigate('/admin')}
                   onNotify={showToast}
                 />

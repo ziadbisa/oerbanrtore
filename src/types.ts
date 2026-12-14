@@ -1,4 +1,6 @@
-export type ActiveTab = 'lookbook' | 'garment' | 'cart' | 'pay' | 'auth' | 'admin';
+export type ActiveTab = 'lookbook' | 'garment' | 'cart' | 'pay' | 'orders' | 'auth' | 'admin';
+
+export type PaymentStatus = 'unpaid' | 'awaiting_verification' | 'paid' | 'rejected';
 
 export type UserRole = 'customer' | 'admin';
 
@@ -106,6 +108,7 @@ export interface OrderReceipt {
   shippingMethod: ShippingMethodId;
   shippingCost: number;
   discountAmount: number;
+  subtotalAmount?: number;
   totalAmount: number;
   items: Array<{
     productId: string;
@@ -118,6 +121,11 @@ export interface OrderReceipt {
   }>;
   status?: OrderStatus;
   statusStep: number; // 0: Menunggu Pembayaran, 1: Dikemas, 2: Dalam Pengiriman, 3: Selesai
+  paymentStatus?: PaymentStatus;
+  paymentProofUrl?: string;
+  paymentProofUploadedAt?: string;
+  paymentConfirmedAt?: string;
+  paymentRejectionReason?: string;
 }
 
 export interface PromoCodeRecord {

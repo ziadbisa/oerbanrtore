@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 const MAX_DIMENSION = 1200;
 const PRODUCT_IMAGES_BUCKET = 'product-images';
+const PAYMENT_PROOFS_BUCKET = 'payment-proofs';
 
 function loadImageElement(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -117,9 +118,10 @@ export async function compressAndConvertToWebp(file: File): Promise<{
   }
 }
 
-export async function uploadProductWebpImage(
+async function uploadCompressedWebpToBucket(
   file: File,
-  productKey: string
+  bucket: string,
+  filePath: string
 ): Promise<{
   publicUrl: string;
   originalBytes: number;
@@ -130,31 +132,54 @@ export async function uploadProductWebpImage(
   }
 
   const { webpFile, originalBytes, compressedBytes } = await compressAndConvertToWebp(file);
-  const safeKey = productKey.toLowerCase().replace(/[^a-z0-9-_]/g, '-') || 'item';
-  const filePath = `products/${safeKey}-${Date.now()}.webp`;
 
-  const { error } = await supabase.storage
-    .from(PRODUCT_IMAGES_BUCKET)
-    .upload(filePath, webpFile, {
-      contentType: 'image/webp',
-      cacheControl: '31536000',
-      upsert: true,
-    });
+  const { error } = await supabase.storage.from(bucket).upload(filePath, webpFile, {
+    contentType: 'image/webp',
+    cacheControl: '31536000',
+    upsert: true,
+  });
 
   if (error) {
     if (error.message.toLowerCase().includes('bucket') || error.message.toLowerCase().includes('not found')) {
       throw new Error(
-        'Penyimpanan foto belum siap. Buat bucket publik "product-images" di Supabase Storage terlebih dahulu.'
+        `Penyimpanan "${bucket}" belum siap. Pastikan bucket "${bucket}" sudah dibuat di Supabase Storage.`
       );
     }
     throw new Error(`Gagal mengunggah foto: ${error.message}`);
   }
 
-  const { data } = supabase.storage.from(PRODUCT_IMAGES_BUCKET).getPublicUrl(filePath);
+  const { data } = supabase.storage.from(bucket).getPublicUrl(filePath);
 
   return {
     publicUrl: data.publicUrl,
     originalBytes,
     compressedBytes,
   };
+}
+
+export async function uploadProductWebpImage(
+  file: File,
+  productKey: string
+): Promise<{
+  publicUrl: string;
+  originalBytes: number;
+  compressedBytes: number;
+}> {
+  const safeKey = productKey.toLowerCase().replace(/[^a-z0-9-_]/g, '-') || 'item';
+  const filePath = `products/${safeKey}-${Date.now()}.webp`;
+  return uploadCompressedWebpToBucket(file, PRODUCT_IMAGES_BUCKET, filePath);
+}
+
+export async function uploadPaymentProofWebpImage(
+  file: File,
+  userId: string,
+  orderNumber: string
+): Promise<{
+  publicUrl: string;
+  originalBytes: number;
+  compressedBytes: number;
+}> {
+  const safeOrder = orderNumber.toLowerCase().replace(/[^a-z0-9-_]/g, '-') || 'order';
+  const filePath = `${userId}/${safeOrder}-${Date.now()}.webp`;
+  return uploadCompressedWebpToBucket(file, PAYMENT_PROOFS_BUCKET, filePath);
 }

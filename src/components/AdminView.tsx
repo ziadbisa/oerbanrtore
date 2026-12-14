@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Check,
+  CheckCircle2,
+  FileText,
   Package,
   Pencil,
   Plus,
@@ -10,11 +12,13 @@ import {
   ShoppingBag,
   Tag,
   Trash2,
+  XCircle,
 } from 'lucide-react';
 import { formatIDR } from '../data/catalog';
 import { useAuth } from '../context/AuthContext';
 import {
   ProductUpsertPayload,
+  adminVerifyPaymentRpc,
   createProductAdmin,
   deleteOrderAdmin,
   deleteProductAdmin,
@@ -30,6 +34,7 @@ import {
 } from '../services/supabaseApi';
 import { GarmentSize, OrderReceipt, OrderStatus, Product, PromoCodeRecord } from '../types';
 import { AdminProductModal } from './AdminProductModal';
+import { InvoiceModal } from './InvoiceModal';
 
 interface AdminViewProps {
   onBack: () => void;
@@ -75,6 +80,8 @@ export function AdminView({
     mode: 'create' | 'edit';
     product?: Product;
   }>({ open: false, mode: 'create' });
+  const [invoiceOrder, setInvoiceOrder] = useState<OrderReceipt | null>(null);
+  const [verifyingOrderId, setVerifyingOrderId] = useState<string | null>(null);
 
   const loadAdminData = useCallback(async () => {
     setLoadingData(true);
@@ -253,6 +260,34 @@ export function AdminView({
     }
   };
 
+  const handleVerifyPayment = async (order: OrderReceipt, approved: boolean) => {
+    if (!order.id) return;
+    let reason: string | undefined;
+    if (!approved) {
+      const input = window.prompt(
+        `Masukkan alasan penolakan bukti transfer #${order.orderNumber}:`,
+        'Nominal atau bukti transfer tidak sesuai.'
+      );
+      if (input === null) return;
+      reason = input;
+    }
+
+    setVerifyingOrderId(order.id);
+    try {
+      await adminVerifyPaymentRpc(order.id, approved, reason);
+      await loadAdminData();
+      onNotify(
+        approved
+          ? `Pembayaran #${order.orderNumber} dikonfirmasi LUNAS & masuk tahap Dikemas.`
+          : `Bukti transfer #${order.orderNumber} ditolak.`
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal memverifikasi pembayaran.');
+    } finally {
+      setVerifyingOrderId(null);
+    }
+  };
+
   const handleDeleteOrder = async (order: OrderReceipt) => {
     if (!order.id) return;
     if (!window.confirm(`Hapus pesanan #${order.orderNumber}?`)) return;
@@ -417,7 +452,32 @@ export function AdminView({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`px-2.5 py-1 rounded-md font-mono text-[10px] font-bold uppercase ${
+                          order.paymentStatus === 'paid'
+                            ? 'bg-secondary/15 text-secondary'
+                            : order.paymentStatus === 'awaiting_verification'
+                              ? 'bg-volt-accent text-primary'
+                              : 'bg-crimson-danger/10 text-crimson-danger'
+                        }`}
+                      >
+                        {order.paymentStatus === 'paid'
+                          ? 'LUNAS'
+                          : order.paymentStatus === 'awaiting_verification'
+                            ? 'PERLU VERIFIKASI'
+                            : order.paymentStatus === 'rejected'
+                              ? 'BUKTI DITOLAK'
+                              : 'BELUM LUNAS'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setInvoiceOrder(order)}
+                        className="h-9 px-3 rounded-lg bg-surface-container hover:bg-surface-container-high font-display text-xs font-bold inline-flex items-center gap-1"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Invoice</span>
+                      </button>
                       <select
                         value={order.status || 'pending_payment'}
                         onChange={(e) =>
@@ -442,6 +502,70 @@ export function AdminView({
                       </button>
                     </div>
                   </div>
+
+                  {/* Bukti Transfer & Konfirmasi Pembayaran */}
+                  {(order.paymentProofUrl || order.paymentStatus !== 'paid') && (
+                    <div className="p-3 rounded-xl bg-surface-container-low border border-border-subtle/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        {order.paymentProofUrl ? (
+                          <a
+                            href={order.paymentProofUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="w-12 h-12 rounded-lg overflow-hidden bg-surface-container shrink-0 block border border-border-subtle"
+                          >
+                            <img
+                              src={order.paymentProofUrl}
+                              alt={`Bukti transfer ${order.orderNumber}`}
+                              className="w-full h-full object-cover"
+                            />
+                          </a>
+                        ) : null}
+                        <div className="text-xs">
+                          <span className="font-semibold text-on-surface block">
+                            {order.paymentProofUrl
+                              ? 'Bukti transfer diunggah oleh customer'
+                              : 'Customer belum mengunggah bukti transfer'}
+                          </span>
+                          {order.paymentProofUrl && (
+                            <a
+                              href={order.paymentProofUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="font-mono text-[11px] text-primary underline"
+                            >
+                              Buka gambar bukti transfer
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      {order.paymentStatus !== 'paid' && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={verifyingOrderId === order.id}
+                            onClick={() => handleVerifyPayment(order, true)}
+                            className="h-9 px-3 rounded-lg bg-secondary text-on-primary font-display text-xs font-bold inline-flex items-center gap-1.5 hover:brightness-95 disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Konfirmasi Lunas</span>
+                          </button>
+                          {order.paymentProofUrl && (
+                            <button
+                              type="button"
+                              disabled={verifyingOrderId === order.id}
+                              onClick={() => handleVerifyPayment(order, false)}
+                              className="h-9 px-3 rounded-lg bg-crimson-danger/10 text-crimson-danger font-display text-xs font-bold inline-flex items-center gap-1.5 hover:bg-crimson-danger/20 disabled:opacity-50"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              <span>Tolak</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 text-xs">
                     <div className="flex flex-col gap-1 text-on-surface-variant">
@@ -701,6 +825,10 @@ export function AdminView({
           onClose={() => setProductModal({ open: false, mode: 'create' })}
           onSave={handleSaveProductModal}
         />
+      )}
+
+      {invoiceOrder && (
+        <InvoiceModal order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />
       )}
     </section>
   );

@@ -8,6 +8,7 @@ import {
   OrderReceipt,
   OrderStatus,
   PaymentMethodId,
+  PaymentStatus,
   Product,
   PromoCodeRecord,
   ShippingMethodId,
@@ -379,11 +380,52 @@ export async function createOrderViaRpc(params: {
   const receipt = data as OrderReceipt;
   return {
     ...receipt,
+    paymentStatus: receipt.paymentStatus || 'unpaid',
     items: (receipt.items || []).map((i) => ({
       ...i,
       image: resolveProductImage(i.image, i.productId),
     })),
   };
+}
+
+export async function submitPaymentProofRpc(
+  orderId: string,
+  proofUrl: string
+): Promise<{
+  paymentStatus: PaymentStatus;
+  paymentProofUrl: string;
+  paymentProofUploadedAt: string;
+}> {
+  if (!supabase) throw new Error('Supabase belum terkonfigurasi.');
+  const { data, error } = await supabase.rpc('submit_payment_proof', {
+    p_order_id: orderId,
+    p_proof_url: proofUrl,
+  });
+  if (error) {
+    throw new Error(error.message || 'Gagal mengirim bukti transfer.');
+  }
+  return data;
+}
+
+export async function adminVerifyPaymentRpc(
+  orderId: string,
+  approved: boolean,
+  reason?: string
+): Promise<{
+  paymentStatus: PaymentStatus;
+  status?: OrderStatus;
+  statusStep?: number;
+}> {
+  if (!supabase) throw new Error('Supabase belum terkonfigurasi.');
+  const { data, error } = await supabase.rpc('admin_verify_payment', {
+    p_order_id: orderId,
+    p_approved: approved,
+    p_reason: reason || null,
+  });
+  if (error) {
+    throw new Error(error.message || 'Gagal memverifikasi pembayaran.');
+  }
+  return data;
 }
 
 export async function expireOverdueOrderRpc(orderId: string): Promise<boolean> {
@@ -414,9 +456,15 @@ interface DbOrderRow {
   shipping_method: ShippingMethodId;
   shipping_cost: number;
   discount_amount: number;
+  subtotal_amount: number | null;
   total_amount: number;
   status: OrderStatus;
   status_step: number;
+  payment_status: PaymentStatus | null;
+  payment_proof_url: string | null;
+  payment_proof_uploaded_at: string | null;
+  payment_confirmed_at: string | null;
+  payment_rejection_reason: string | null;
   order_items?: Array<{
     product_id: string;
     product_name: string;
@@ -454,9 +502,15 @@ function mapDbOrder(row: DbOrderRow): OrderReceipt {
     shippingMethod: row.shipping_method,
     shippingCost: row.shipping_cost,
     discountAmount: row.discount_amount,
+    subtotalAmount: row.subtotal_amount ?? undefined,
     totalAmount: row.total_amount,
     status: row.status,
     statusStep: row.status_step,
+    paymentStatus: row.payment_status || 'unpaid',
+    paymentProofUrl: row.payment_proof_url || undefined,
+    paymentProofUploadedAt: row.payment_proof_uploaded_at || undefined,
+    paymentConfirmedAt: row.payment_confirmed_at || undefined,
+    paymentRejectionReason: row.payment_rejection_reason || undefined,
     items: (row.order_items || []).map((i) => ({
       productId: i.product_id,
       name: i.product_name,
