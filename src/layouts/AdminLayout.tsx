@@ -20,7 +20,6 @@ const ADMIN_NAV_ITEMS = [
   { to: '/admin/produk', label: 'Produk & Stok', Icon: ShoppingBag },
   { to: '/admin/produk/baru', label: 'Tambah Produk', Icon: PlusSquare },
   { to: '/admin/promo', label: 'Promo', Icon: Tag },
-  { to: '/admin/settings', label: 'Pengaturan', Icon: Settings },
 ];
 
 export function AdminLayout() {
