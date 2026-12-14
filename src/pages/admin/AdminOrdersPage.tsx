@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileText, RefreshCw, Search } from 'lucide-react';
+import { AdminOrderVerifyActions } from '../../components/AdminOrderVerifyActions';
 import { formatIDR } from '../../data/catalog';
 import { fetchAllOrdersAdmin } from '../../services/supabaseApi';
 import { OrderReceipt } from '../../types';
@@ -114,60 +115,64 @@ export function AdminOrdersPage() {
           {filtered.map((order) => (
             <div
               key={order.orderNumber}
-              className="bg-surface-white rounded-2xl p-4 sm:p-5 border border-border-subtle/60 shadow-xs flex flex-wrap items-center justify-between gap-4"
+              className="bg-surface-white rounded-2xl p-4 sm:p-5 border border-border-subtle/60 shadow-xs flex flex-col gap-3"
             >
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      to={`/admin/pesanan/${order.orderNumber}`}
+                      className="font-mono text-sm sm:text-base font-bold text-on-surface hover:underline"
+                    >
+                      {order.orderNumber}
+                    </Link>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                        order.paymentStatus === 'paid'
+                          ? 'bg-emerald-primary/15 text-emerald-primary'
+                          : order.paymentStatus === 'awaiting_verification'
+                            ? 'bg-volt-accent text-on-surface'
+                            : 'bg-crimson-danger/10 text-crimson-danger'
+                      }`}
+                    >
+                      {order.paymentStatus === 'paid'
+                        ? 'Lunas'
+                        : order.paymentStatus === 'awaiting_verification'
+                          ? 'Menunggu Verifikasi'
+                          : order.paymentStatus === 'rejected'
+                            ? 'Ditolak'
+                            : 'Belum Bayar'}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-surface-container text-on-surface">
+                      {STATUS_BADGE[order.status || 'pending_payment'] || 'Pending'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-on-surface-variant mt-1">
+                    {order.customerName} ({order.phone}) · {order.city} · {order.createdAt}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="font-display text-sm font-bold text-on-surface">
+                    {formatIDR(order.totalAmount)}
+                  </span>
+                  <Link
+                    to={`/pesanan/${order.orderNumber}/invoice`}
+                    className="h-9 px-3 rounded-xl border border-border-subtle font-display text-xs font-bold text-on-surface hover:bg-surface-container-low inline-flex items-center gap-1"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    Invoice
+                  </Link>
                   <Link
                     to={`/admin/pesanan/${order.orderNumber}`}
-                    className="font-mono text-sm sm:text-base font-bold text-on-surface hover:underline"
+                    className="h-9 px-4 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider hover:bg-primary-container inline-flex items-center"
                   >
-                    {order.orderNumber}
+                    Kelola →
                   </Link>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                      order.paymentStatus === 'paid'
-                        ? 'bg-emerald-primary/15 text-emerald-primary'
-                        : order.paymentStatus === 'awaiting_verification'
-                          ? 'bg-volt-accent text-on-surface'
-                          : 'bg-crimson-danger/10 text-crimson-danger'
-                    }`}
-                  >
-                    {order.paymentStatus === 'paid'
-                      ? 'Lunas'
-                      : order.paymentStatus === 'awaiting_verification'
-                        ? 'Menunggu Verifikasi'
-                        : order.paymentStatus === 'rejected'
-                          ? 'Ditolak'
-                          : 'Belum Bayar'}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-surface-container text-on-surface">
-                    {STATUS_BADGE[order.status || 'pending_payment'] || 'Pending'}
-                  </span>
                 </div>
-                <p className="text-xs text-on-surface-variant mt-1">
-                  {order.customerName} ({order.phone}) · {order.city} · {order.createdAt}
-                </p>
               </div>
 
-              <div className="flex items-center gap-3 shrink-0">
-                <span className="font-display text-sm font-bold text-on-surface">
-                  {formatIDR(order.totalAmount)}
-                </span>
-                <Link
-                  to={`/pesanan/${order.orderNumber}/invoice`}
-                  className="h-9 px-3 rounded-xl border border-border-subtle font-display text-xs font-bold text-on-surface hover:bg-surface-container-low inline-flex items-center gap-1"
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  Invoice
-                </Link>
-                <Link
-                  to={`/admin/pesanan/${order.orderNumber}`}
-                  className="h-9 px-4 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider hover:bg-primary-container inline-flex items-center"
-                >
-                  Kelola →
-                </Link>
-              </div>
+              <AdminOrderVerifyActions order={order} onVerified={loadOrders} />
             </div>
           ))}
         </div>

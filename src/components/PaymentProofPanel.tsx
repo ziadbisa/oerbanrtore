@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -6,13 +6,15 @@ import {
   Copy,
   FileText,
   Loader2,
+  Send,
   Upload,
+  X,
 } from 'lucide-react';
 import { formatIDR } from '../data/catalog';
 import { PAYMENT_DESTINATIONS } from '../data/paymentAccounts';
 import { submitPaymentProofRpc } from '../services/supabaseApi';
 import { OrderReceipt } from '../types';
-import { uploadPaymentProofWebpImage } from '../utils/imageUpload';
+import { MAX_IMAGE_BYTES, uploadPaymentProofWebpImage } from '../utils/imageUpload';
 
 interface PaymentProofPanelProps {
   order: OrderReceipt;
@@ -28,9 +30,23 @@ export function PaymentProofPanel({
   onOpenInvoice,
 }: PaymentProofPanelProps) {
   const [copiedKey, setCopiedKey] = useState<'account' | 'code' | 'amount' | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadStats, setUploadStats] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedFile) {
+      setPreviewUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(selectedFile);
+    setPreviewUrl(objectUrl);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedFile]);
 
   const destination = PAYMENT_DESTINATIONS[order.paymentMethod];
   const isPaid = order.paymentStatus === 'paid';
@@ -50,11 +66,30 @@ export function PaymentProofPanel({
     window.setTimeout(() => setCopiedKey(null), 1500);
   };
 
-  const handleUploadProof = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSelectProofFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setError('File harus berupa gambar (JPG, PNG, WebP, dll.).');
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+      setError(`Ukuran file ${sizeMb} MB melebihi batas maksimal 5 MB.`);
+      return;
+    }
+
+    setError(null);
+    setUploadStats(null);
+    setSelectedFile(file);
+  };
+
+  const handleSubmitSelectedProof = async () => {
+    if (!selectedFile) return;
     if (!userId || !order.id) {
-      setError('Masuk dengan akun Anda terlebih dahulu untuk mengunggah bukti transfer.');
+      setError('Masuk dengan akun Anda terlebih dahulu untuk mengirim bukti transfer.');
       return;
     }
 
@@ -62,11 +97,12 @@ export function PaymentProofPanel({
     setUploadStats(null);
     setUploading(true);
     try {
-      const uploaded = await uploadPaymentProofWebpImage(file, userId, order.orderNumber);
+      const uploaded = await uploadPaymentProofWebpImage(selectedFile, userId, order.orderNumber);
       const result = await submitPaymentProofRpc(order.id, uploaded.publicUrl);
       const beforeKb = (uploaded.originalBytes / 1024).toFixed(0);
       const afterKb = (uploaded.compressedBytes / 1024).toFixed(0);
       setUploadStats(`Bukti terkompresi ke WebP: ${beforeKb} KB -> ${afterKb} KB`);
+      setSelectedFile(null);
       onProofSubmitted({
         paymentStatus: result.paymentStatus,
         paymentProofUrl: result.paymentProofUrl,
@@ -74,10 +110,9 @@ export function PaymentProofPanel({
         paymentRejectionReason: undefined,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengunggah bukti transfer.');
+      setError(err instanceof Error ? err.message : 'Gagal mengirim bukti transfer.');
     } finally {
       setUploading(false);
-      e.target.value = '';
     }
   };
 
@@ -238,34 +273,85 @@ export function PaymentProofPanel({
         )}
 
         {!isPaid && !isExpired && (
-          <label
-            className={`h-11 px-4 rounded-xl font-display text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-all ${
-              uploading
-                ? 'bg-surface-container text-text-muted cursor-wait'
-                : 'bg-primary text-on-primary hover:bg-primary-container'
-            }`}
-          >
-            {uploading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Mengompres ke WebP &amp; Mengunggah...</span>
-              </>
+          <div className="flex flex-col gap-3">
+            {selectedFile && previewUrl ? (
+              <div className="p-3 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-16 h-16 rounded-lg overflow-hidden bg-surface-white border border-border-subtle shrink-0">
+                    <img
+                      src={previewUrl}
+                      alt="Preview bukti transfer"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 text-xs">
+                    <span className="font-semibold text-on-surface block truncate">
+                      {selectedFile.name}
+                    </span>
+                    <span className="font-mono text-[11px] text-text-muted block">
+                      {(selectedFile.size / 1024).toFixed(0)} KB · Siap dikompres ke WebP &amp; dikirim
+                    </span>
+                    <div className="flex items-center gap-3 mt-1.5">
+                      <label className="font-display text-[11px] font-bold text-primary underline cursor-pointer">
+                        Ganti Gambar
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={uploading}
+                          onChange={handleSelectProofFile}
+                          className="sr-only"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        disabled={uploading}
+                        onClick={() => setSelectedFile(null)}
+                        className="font-display text-[11px] font-bold text-crimson-danger hover:underline inline-flex items-center gap-0.5 disabled:opacity-50"
+                      >
+                        <X className="w-3 h-3" />
+                        Batal
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={handleSubmitSelectedProof}
+                  className="h-11 px-4 rounded-xl bg-primary text-on-primary hover:bg-primary-container font-display text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                >
+                  {uploading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Mengompres ke WebP &amp; Mengirim...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" />
+                      <span>Kirim Bukti Pembayaran</span>
+                    </>
+                  )}
+                </button>
+              </div>
             ) : (
-              <>
+              <label className="h-11 px-4 rounded-xl border border-dashed border-border-strong bg-surface-container-low hover:bg-surface-container text-on-surface font-display text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-all">
                 <Upload className="w-4 h-4" />
                 <span>
-                  {order.paymentProofUrl ? 'Unggah Ulang Bukti Transfer' : 'Pilih & Upload Bukti Transfer'}
+                  {order.paymentProofUrl
+                    ? 'Pilih Gambar Baru (Ganti Bukti Transfer)'
+                    : 'Pilih Foto Bukti Transfer'}
                 </span>
-              </>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploading}
+                  onChange={handleSelectProofFile}
+                  className="sr-only"
+                />
+              </label>
             )}
-            <input
-              type="file"
-              accept="image/*"
-              disabled={uploading}
-              onChange={handleUploadProof}
-              className="sr-only"
-            />
-          </label>
+          </div>
         )}
 
         {error && (

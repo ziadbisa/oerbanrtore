@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Tag,
 } from 'lucide-react';
+import { AdminOrderVerifyActions } from '../../components/AdminOrderVerifyActions';
 import { formatIDR } from '../../data/catalog';
 import {
   fetchAllOrdersAdmin,
@@ -156,22 +157,25 @@ export function AdminDashboardPage() {
             {awaitingVerification.slice(0, 5).map((order) => (
               <div
                 key={order.orderNumber}
-                className="py-3.5 flex flex-wrap items-center justify-between gap-3"
+                className="py-3.5 flex flex-col gap-2.5"
               >
-                <div>
-                  <span className="font-mono text-sm font-bold text-on-surface">
-                    {order.orderNumber}
-                  </span>
-                  <span className="text-xs text-on-surface-variant block">
-                    {order.customerName} · {formatIDR(order.totalAmount)} · {order.createdAt}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <span className="font-mono text-sm font-bold text-on-surface">
+                      {order.orderNumber}
+                    </span>
+                    <span className="text-xs text-on-surface-variant block">
+                      {order.customerName} · {formatIDR(order.totalAmount)} · {order.createdAt}
+                    </span>
+                  </div>
+                  <Link
+                    to={`/admin/pesanan/${order.orderNumber}`}
+                    className="h-9 px-4 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider inline-flex items-center"
+                  >
+                    Detail →
+                  </Link>
                 </div>
-                <Link
-                  to={`/admin/pesanan/${order.orderNumber}`}
-                  className="h-9 px-4 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider inline-flex items-center"
-                >
-                  Periksa Bukti →
-                </Link>
+                <AdminOrderVerifyActions order={order} onVerified={loadSummary} />
               </div>
             ))}
           </div>
