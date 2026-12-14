@@ -36,7 +36,13 @@ export function PaymentProofPanel({
   const isPaid = order.paymentStatus === 'paid';
   const isAwaiting = order.paymentStatus === 'awaiting_verification';
   const isRejected = order.paymentStatus === 'rejected';
-  const isExpired = order.status === 'expired' || order.status === 'cancelled';
+  const isTimeExpired = Boolean(
+    order.status === 'pending_payment' &&
+      !isAwaiting &&
+      order.paymentExpiresAt &&
+      new Date(order.paymentExpiresAt).getTime() <= Date.now()
+  );
+  const isExpired = order.status === 'expired' || order.status === 'cancelled' || isTimeExpired;
 
   const handleCopy = (value: string, key: 'account' | 'code' | 'amount') => {
     navigator.clipboard?.writeText(value);

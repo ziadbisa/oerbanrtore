@@ -805,7 +805,7 @@ export default function App() {
                   products={products}
                   userId={user?.id}
                   isAuthenticated={Boolean(user)}
-                  onRequireAuth={() => navigate('/auth')}
+                  onRequireAuth={() => navigate('/auth', { state: { from: '/checkout' } })}
                   checkoutMode={checkoutMode}
                   directBuyItem={directBuyItem}
                   cartItems={cartItems}
@@ -855,7 +855,7 @@ export default function App() {
               element={
                 <AuthView
                   onBack={handleBack}
-                  onNavigateHome={() => navigate('/')}
+                  onNavigateHome={(redirectTo) => navigate(redirectTo || '/')}
                   onNavigateOrders={() => navigate('/pesanan')}
                   onNavigateAdmin={() => navigate('/admin')}
                   onNotify={showToast}
@@ -880,7 +880,12 @@ export default function App() {
         </Suspense>
       </main>
 
-      <BottomNav activeTab={activeTab} onSelectTab={handleSelectTab} />
+      <BottomNav
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        isAdmin={isAdmin}
+        onOpenAdmin={() => navigate('/admin')}
+      />
 
       <UtilityModals
         products={products}

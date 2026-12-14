@@ -5,9 +5,11 @@ import { BuildingCrestLogo } from './BuildingCrestLogo';
 interface BottomNavProps {
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
+  isAdmin: boolean;
+  onOpenAdmin: () => void;
 }
 
-export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
+export function BottomNav({ activeTab, onSelectTab, isAdmin, onOpenAdmin }: BottomNavProps) {
   const renderTab = (id: ActiveTab, label: string, Icon: typeof LayoutGrid) => {
     const isActive = activeTab === id;
     return (
@@ -36,9 +38,28 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
       <div className="grid grid-cols-[1fr_auto_1fr] items-center h-16 px-4 gap-4">
         {renderTab('lookbook', 'Home', LayoutGrid)}
 
-        <div aria-hidden="true" className="flex items-center justify-center px-3">
-          <BuildingCrestLogo className="w-[24px] h-[30px]" />
-        </div>
+        {isAdmin ? (
+          <button
+            type="button"
+            onClick={onOpenAdmin}
+            aria-label="Dashboard Admin"
+            title="Dashboard Admin"
+            aria-current={activeTab === 'admin' ? 'page' : undefined}
+            className={`relative flex items-center justify-center px-3 py-1.5 rounded-xl transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
+              activeTab === 'admin' ? 'bg-volt-accent/60 ring-1 ring-primary' : 'hover:bg-surface-container'
+            }`}
+          >
+            <BuildingCrestLogo className="w-[24px] h-[30px]" />
+            <span
+              aria-hidden="true"
+              className="absolute top-0.5 right-2 w-2 h-2 rounded-full bg-secondary ring-2 ring-surface-white"
+            />
+          </button>
+        ) : (
+          <div aria-hidden="true" className="flex items-center justify-center px-3">
+            <BuildingCrestLogo className="w-[24px] h-[30px]" />
+          </div>
+        )}
 
         {renderTab('garment', 'Koleksi', Shirt)}
       </div>

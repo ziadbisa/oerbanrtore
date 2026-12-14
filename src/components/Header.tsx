@@ -1,4 +1,4 @@
-import { LogIn, MapPin, Package, Ruler, Search, Shield, ShoppingBag, UserCheck } from 'lucide-react';
+import { LogIn, MapPin, Package, Ruler, Search, ShoppingBag, UserCheck } from 'lucide-react';
 import { ActiveTab } from '../types';
 import { BuildingCrestLogo } from './BuildingCrestLogo';
 
@@ -70,25 +70,42 @@ export function Header({
           </span>
         </button>
 
-        {/* Zone 2: Desktop Navigation with Wide Spacing & Centered Building Crest */}
+        {/* Zone 2: Desktop Navigation with Wide Spacing & Centered Building Crest (Admin Trigger for Admins) */}
         <nav
           className="hidden md:flex items-center gap-8 lg:gap-12"
           aria-label="Navigasi Utama"
         >
           {renderNavButton('lookbook', 'Home')}
 
-          <div
-            aria-hidden="true"
-            className="flex items-center justify-center select-none pointer-events-none px-1"
-          >
-            <BuildingCrestLogo className="w-[28px] h-[36px]" />
-          </div>
+          {isAdmin ? (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              aria-label="Dashboard Admin"
+              title="Dashboard Admin"
+              aria-current={activeTab === 'admin' ? 'page' : undefined}
+              className={`relative flex items-center justify-center p-1.5 rounded-xl transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary ${
+                activeTab === 'admin'
+                  ? 'bg-volt-accent/60 ring-1 ring-primary'
+                  : 'hover:bg-surface-container'
+              }`}
+            >
+              <BuildingCrestLogo className="w-[28px] h-[36px]" />
+              <span
+                aria-hidden="true"
+                className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-secondary ring-2 ring-surface-white"
+              />
+            </button>
+          ) : (
+            <div
+              aria-hidden="true"
+              className="flex items-center justify-center select-none pointer-events-none px-1"
+            >
+              <BuildingCrestLogo className="w-[28px] h-[36px]" />
+            </div>
+          )}
 
           {renderNavButton('garment', 'Koleksi')}
-
-          {isAuthenticated && renderNavButton('orders', 'Pesanan')}
-
-          {isAdmin && renderNavButton('admin', 'Admin')}
         </nav>
 
         {/* Zone 3: Search, Bag, Address, Size Check, Auth/Admin */}
@@ -153,29 +170,14 @@ export function Header({
               onClick={onOpenOrders}
               aria-label="Pesanan Saya"
               title="Pesanan Saya"
-              className={`md:hidden w-10 h-11 flex items-center justify-center rounded-lg transition-colors active:scale-95 ${
+              aria-current={activeTab === 'orders' ? 'page' : undefined}
+              className={`w-10 h-11 sm:w-11 flex items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
                 activeTab === 'orders'
                   ? 'bg-primary text-on-primary'
                   : 'text-on-surface hover:bg-surface-container'
               }`}
             >
               <Package className="w-5 h-5" strokeWidth={1.8} />
-            </button>
-          )}
-
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={onOpenAdmin}
-              aria-label="Dashboard Admin"
-              title="Dashboard Admin"
-              className={`md:hidden w-10 h-11 flex items-center justify-center rounded-lg transition-colors active:scale-95 ${
-                activeTab === 'admin'
-                  ? 'bg-volt-accent text-primary'
-                  : 'text-on-surface hover:bg-surface-container'
-              }`}
-            >
-              <Shield className="w-5 h-5" strokeWidth={1.8} />
             </button>
           )}
 

@@ -1,4 +1,4 @@
-import { BuyerProfile } from '../types';
+import type { BuyerProfile } from '../types';
 
 export const FREE_SHIPPING_THRESHOLD = 300000;
 export const REGULER_SHIPPING_COST = 18000;

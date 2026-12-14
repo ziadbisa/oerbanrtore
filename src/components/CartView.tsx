@@ -59,6 +59,10 @@ export function CartView(props: CartViewProps) {
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
   const selectedItems = enrichedItems.filter((item) => item.selected);
+  const selectedHasOutOfStock = selectedItems.some(({ product, size }) => {
+    const stock = product.stockBySize ? product.stockBySize[size] : product.soldOut ? 0 : 10;
+    return Boolean(product.soldOut) || stock <= 0;
+  });
   const selectedUnitCount = selectedItems.reduce((sum, item) => sum + item.quantity, 0);
   const allSelected = enrichedItems.length > 0 && selectedItems.length === enrichedItems.length;
 
@@ -208,6 +212,13 @@ export function CartView(props: CartViewProps) {
               <div className="flex flex-col divide-y divide-border-subtle bg-surface-white rounded-xl border border-border-subtle/60 overflow-hidden">
                 {enrichedItems.map(({ product, size, selectedColor, quantity, selected }) => {
                   const colorLabel = selectedColor || product.colorway;
+                  const sizeStock = product.stockBySize
+                    ? product.stockBySize[size]
+                    : product.soldOut
+                      ? 0
+                      : 10;
+                  const itemOutOfStock = Boolean(product.soldOut) || sizeStock <= 0;
+                  const maxQty = Math.min(10, Math.max(0, sizeStock));
                   return (
                   <div
                     key={`${product.id}-${size}-${colorLabel}`}
@@ -265,6 +276,11 @@ export function CartView(props: CartViewProps) {
                             <span aria-hidden="true">·</span>
                             <span>{colorLabel}</span>
                           </div>
+                          {itemOutOfStock && (
+                            <span className="inline-block font-mono text-[10px] font-bold text-crimson-danger mt-1">
+                              Stok ukuran {size} habis — hapus item ini
+                            </span>
+                          )}
                         </div>
                         <button
                           type="button"
@@ -292,7 +308,7 @@ export function CartView(props: CartViewProps) {
                           <button
                             type="button"
                             onClick={() => onUpdateQuantity(product.id, size, 1, selectedColor)}
-                            disabled={quantity >= 10}
+                            disabled={quantity >= maxQty || itemOutOfStock}
                             aria-label="Tambah jumlah"
                             className="w-8 h-8 rounded-md bg-surface-white flex items-center justify-center text-on-surface hover:bg-surface-container-low disabled:opacity-40 disabled:cursor-not-allowed"
                           >
@@ -358,12 +374,18 @@ export function CartView(props: CartViewProps) {
                 </div>
               </div>
 
+              {selectedHasOutOfStock && (
+                <p className="text-xs font-semibold text-crimson-danger bg-crimson-danger/10 p-2.5 rounded-lg">
+                  Ada item terpilih yang stoknya habis. Hapus atau batalkan centang item tersebut untuk lanjut.
+                </p>
+              )}
+
               <button
                 type="button"
-                disabled={selectedItems.length === 0}
+                disabled={selectedItems.length === 0 || selectedHasOutOfStock}
                 onClick={onProceedToPay}
                 className={`w-full h-12 rounded-xl font-display text-sm font-bold flex items-center justify-center gap-2 transition-all ${
-                  selectedItems.length === 0
+                  selectedItems.length === 0 || selectedHasOutOfStock
                     ? 'bg-surface-container text-text-muted cursor-not-allowed'
                     : 'bg-primary text-on-primary hover:bg-primary-container active:scale-[0.98]'
                 }`}
@@ -371,9 +393,13 @@ export function CartView(props: CartViewProps) {
                 <span>
                   {selectedItems.length === 0
                     ? 'Centang Item untuk Dibayar'
-                    : `Lanjut ke Pembayaran (${selectedUnitCount})`}
+                    : selectedHasOutOfStock
+                      ? 'Perbaiki Item Stok Habis'
+                      : `Lanjut ke Pembayaran (${selectedUnitCount})`}
                 </span>
-                {selectedItems.length > 0 && <ArrowRight className="w-4 h-4" />}
+                {selectedItems.length > 0 && !selectedHasOutOfStock && (
+                  <ArrowRight className="w-4 h-4" />
+                )}
               </button>
             </div>
           </div>

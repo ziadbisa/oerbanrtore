@@ -1,10 +1,11 @@
 import { useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ArrowLeft, Eye, EyeOff, Lock, LogIn, LogOut, Mail, Package, Shield, User, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 interface AuthViewProps {
   onBack: () => void;
-  onNavigateHome: () => void;
+  onNavigateHome: (redirectTo?: string) => void;
   onNavigateOrders: () => void;
   onNavigateAdmin: () => void;
   onNotify: (msg: string) => void;
@@ -17,6 +18,8 @@ export function AuthView({
   onNavigateAdmin,
   onNotify,
 }: AuthViewProps) {
+  const location = useLocation();
+  const redirectTarget = (location.state as { from?: string } | null)?.from;
   const { user, profile, isAdmin, isConfigured, signIn, signUp, signOut } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [customerName, setCustomerName] = useState('');
@@ -51,7 +54,7 @@ export function AuthView({
       if (mode === 'login') {
         await signIn(trimmedEmail, password);
         onNotify('Berhasil masuk ke akun Anda.');
-        onNavigateHome();
+        onNavigateHome(redirectTarget);
       } else {
         const result = await signUp(trimmedEmail, password, customerName);
         if (result.needsConfirmation) {
@@ -61,7 +64,7 @@ export function AuthView({
           setMode('login');
         } else {
           onNotify('Akun customer berhasil dibuat dan langsung masuk.');
-          onNavigateHome();
+          onNavigateHome(redirectTarget);
         }
       }
     } catch (err) {
@@ -129,7 +132,7 @@ export function AuthView({
               </button>
               <button
                 type="button"
-                onClick={onNavigateHome}
+                onClick={() => onNavigateHome()}
                 className="w-full h-11 rounded-xl bg-primary text-on-primary font-display text-sm font-bold hover:bg-primary-container transition-colors"
               >
                 Lanjut Belanja
