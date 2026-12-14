@@ -45,15 +45,13 @@ export function BottomNav({ activeTab, onSelectTab, isAdmin, onOpenAdmin }: Bott
             aria-label="Dashboard Admin"
             title="Dashboard Admin"
             aria-current={activeTab === 'admin' ? 'page' : undefined}
-            className={`relative flex items-center justify-center px-3 py-1.5 rounded-xl transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
-              activeTab === 'admin' ? 'bg-volt-accent/60 ring-1 ring-primary' : 'hover:bg-surface-container'
+            className={`flex items-center justify-center rounded-xl transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
+              activeTab === 'admin'
+                ? 'px-3 py-1 bg-primary/5 backdrop-blur-xs shadow-sm ring-1 ring-primary/15'
+                : 'px-3'
             }`}
           >
             <BuildingCrestLogo className="w-[24px] h-[30px]" />
-            <span
-              aria-hidden="true"
-              className="absolute top-0.5 right-2 w-2 h-2 rounded-full bg-secondary ring-2 ring-surface-white"
-            />
           </button>
         ) : (
           <div aria-hidden="true" className="flex items-center justify-center px-3">
