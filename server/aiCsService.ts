@@ -1,6 +1,8 @@
 import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
+import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import path from 'node:path';
 import {
   AI_CHAT_MAX_MESSAGES,
   QuotaWindowRecord,
@@ -144,6 +146,31 @@ export function getQuotaStatus(clientKey: string) {
   };
 }
 
+function resolveGeminiApiKey(): string | undefined {
+  const isValidKey = (val?: string) => Boolean(val && val.trim() && val.trim() !== 'MY_GEMINI_API_KEY');
+
+  if (isValidKey(process.env.GEMINI_API_KEY)) {
+    return process.env.GEMINI_API_KEY!.trim();
+  }
+
+  for (const filename of ['.env.local', '.env']) {
+    const filePath = path.resolve(process.cwd(), filename);
+    if (!fs.existsSync(filePath)) continue;
+    try {
+      const parsed = dotenv.parse(fs.readFileSync(filePath, 'utf8'));
+      const candidate = parsed.GEMINI_API_KEY?.trim();
+      if (isValidKey(candidate)) {
+        process.env.GEMINI_API_KEY = candidate;
+        return candidate;
+      }
+    } catch {
+      // Ignore unreadable env file
+    }
+  }
+
+  return undefined;
+}
+
 export async function handleAiChatPayload(
   payload: AiChatRequestPayload,
   fallbackIpKey: string = 'guest:local'
@@ -181,8 +208,8 @@ export async function handleAiChatPayload(
     };
   }
 
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+  const apiKey = resolveGeminiApiKey();
+  if (!apiKey) {
     return {
       status: 503,
       body: {
