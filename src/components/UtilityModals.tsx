@@ -3,6 +3,7 @@ import { ArrowLeft, BookmarkCheck, Package, Ruler, Search, ShieldCheck, User, X 
 import { SIZE_SPOTLIGHT_CHART, formatIDR } from '../data/catalog';
 import { BuyerProfile, GarmentSize, OrderReceipt, Product, UtilityModalType } from '../types';
 import { validateBuyerProfileInput } from '../utils/checkout';
+import { PaymentCountdown } from './PaymentCountdown';
 import { ResilientImage } from './ResilientImage';
 
 interface UtilityModalsProps {
@@ -23,6 +24,7 @@ const STATUS_LABELS: Record<string, string> = {
   shipped: 'DALAM PENGIRIMAN',
   completed: 'SELESAI',
   cancelled: 'DIBATALKAN',
+  expired: 'KEDALUWARSA',
 };
 
 export function UtilityModals({
@@ -46,7 +48,9 @@ export function UtilityModals({
   const [phone, setPhone] = useState(buyerProfile?.phone || '');
   const [email, setEmail] = useState(buyerProfile?.email || '');
   const [address, setAddress] = useState(buyerProfile?.address || '');
+  const [province, setProvince] = useState(buyerProfile?.province || '');
   const [city, setCity] = useState(buyerProfile?.city || '');
+  const [district, setDistrict] = useState(buyerProfile?.district || '');
   const [postalCode, setPostalCode] = useState(buyerProfile?.postalCode || '');
   const [notes, setNotes] = useState(buyerProfile?.notes || '');
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -57,7 +61,9 @@ export function UtilityModals({
       setPhone(buyerProfile?.phone || '');
       setEmail(buyerProfile?.email || '');
       setAddress(buyerProfile?.address || '');
+      setProvince(buyerProfile?.province || '');
       setCity(buyerProfile?.city || '');
+      setDistrict(buyerProfile?.district || '');
       setPostalCode(buyerProfile?.postalCode || '');
       setNotes(buyerProfile?.notes || '');
       setProfileError(null);
@@ -89,7 +95,9 @@ export function UtilityModals({
       phone,
       email,
       address,
+      province,
       city,
+      district,
       postalCode,
     });
     if (result.valid === false) {
@@ -264,6 +272,19 @@ export function UtilityModals({
 
               <div className="grid grid-cols-2 gap-3.5">
                 <div className="flex flex-col gap-1.5">
+                  <label htmlFor="prof-prov" className="font-mono text-[11px] uppercase text-text-muted">
+                    Provinsi
+                  </label>
+                  <input
+                    id="prof-prov"
+                    type="text"
+                    placeholder="DKI Jakarta"
+                    value={province}
+                    onChange={(e) => setProvince(e.target.value)}
+                    className="h-11 px-3.5 rounded-xl bg-surface-container text-sm text-on-surface focus:outline-2 focus:outline-primary"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
                   <label htmlFor="prof-city" className="font-mono text-[11px] uppercase text-text-muted">
                     Kota / Kabupaten
                   </label>
@@ -273,6 +294,22 @@ export function UtilityModals({
                     placeholder="Jakarta Selatan"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
+                    className="h-11 px-3.5 rounded-xl bg-surface-container text-sm text-on-surface focus:outline-2 focus:outline-primary"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3.5">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="prof-dist" className="font-mono text-[11px] uppercase text-text-muted">
+                    Kecamatan
+                  </label>
+                  <input
+                    id="prof-dist"
+                    type="text"
+                    placeholder="Kebayoran Baru"
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
                     className="h-11 px-3.5 rounded-xl bg-surface-container text-sm text-on-surface focus:outline-2 focus:outline-primary"
                   />
                 </div>
@@ -478,6 +515,10 @@ export function UtilityModals({
                       <p className="text-[11px] text-text-muted">
                         Dibuat pada {lookedUpOrder.createdAt} · Kode bayar: {lookedUpOrder.paymentCode}
                       </p>
+                      <PaymentCountdown
+                        expiresAt={lookedUpOrder.paymentExpiresAt}
+                        status={lookedUpOrder.status}
+                      />
                     </div>
                   );
                 }

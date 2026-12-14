@@ -18,10 +18,15 @@ interface CartViewProps {
     code: string,
     subtotal: number
   ) => Promise<{ valid: boolean; discountAmount: number; message: string }>;
-  onToggleSelect: (productId: string, size: GarmentSize) => void;
+  onToggleSelect: (productId: string, size: GarmentSize, selectedColor?: string) => void;
   onToggleSelectAll: () => void;
-  onUpdateQuantity: (productId: string, size: GarmentSize, delta: number) => void;
-  onRemoveItem: (productId: string, size: GarmentSize) => void;
+  onUpdateQuantity: (
+    productId: string,
+    size: GarmentSize,
+    delta: number,
+    selectedColor?: string
+  ) => void;
+  onRemoveItem: (productId: string, size: GarmentSize, selectedColor?: string) => void;
   onProceedToPay: () => void;
   onBrowseCatalog: () => void;
   onBack: () => void;
@@ -201,9 +206,11 @@ export function CartView(props: CartViewProps) {
 
               {/* Item List with Checkboxes */}
               <div className="flex flex-col divide-y divide-border-subtle bg-surface-white rounded-xl border border-border-subtle/60 overflow-hidden">
-                {enrichedItems.map(({ product, size, quantity, selected }) => (
+                {enrichedItems.map(({ product, size, selectedColor, quantity, selected }) => {
+                  const colorLabel = selectedColor || product.colorway;
+                  return (
                   <div
-                    key={`${product.id}-${size}`}
+                    key={`${product.id}-${size}-${colorLabel}`}
                     className={`p-3.5 sm:p-4 flex gap-3 items-start transition-colors ${
                       selected ? 'bg-surface-white' : 'bg-surface-container-low/40'
                     }`}
@@ -216,7 +223,7 @@ export function CartView(props: CartViewProps) {
                       <input
                         type="checkbox"
                         checked={selected}
-                        onChange={() => onToggleSelect(product.id, size)}
+                        onChange={() => onToggleSelect(product.id, size, selectedColor)}
                         className="sr-only"
                       />
                       <span
@@ -256,12 +263,12 @@ export function CartView(props: CartViewProps) {
                           <div className="flex items-center gap-2 font-mono text-[11px] text-text-muted mt-0.5">
                             <span>Size {size}</span>
                             <span aria-hidden="true">·</span>
-                            <span>{product.colorway}</span>
+                            <span>{colorLabel}</span>
                           </div>
                         </div>
                         <button
                           type="button"
-                          onClick={() => onRemoveItem(product.id, size)}
+                          onClick={() => onRemoveItem(product.id, size, selectedColor)}
                           aria-label={`Hapus ${product.name} size ${size}`}
                           className="w-8 h-8 rounded-lg flex items-center justify-center text-text-muted hover:text-crimson-danger hover:bg-surface-container transition-colors shrink-0"
                         >
@@ -273,7 +280,7 @@ export function CartView(props: CartViewProps) {
                         <div className="flex items-center gap-1 bg-surface-container rounded-lg p-0.5">
                           <button
                             type="button"
-                            onClick={() => onUpdateQuantity(product.id, size, -1)}
+                            onClick={() => onUpdateQuantity(product.id, size, -1, selectedColor)}
                             aria-label="Kurangi jumlah"
                             className="w-8 h-8 rounded-md bg-surface-white flex items-center justify-center text-on-surface hover:bg-surface-container-low"
                           >
@@ -284,7 +291,7 @@ export function CartView(props: CartViewProps) {
                           </span>
                           <button
                             type="button"
-                            onClick={() => onUpdateQuantity(product.id, size, 1)}
+                            onClick={() => onUpdateQuantity(product.id, size, 1, selectedColor)}
                             disabled={quantity >= 10}
                             aria-label="Tambah jumlah"
                             className="w-8 h-8 rounded-md bg-surface-white flex items-center justify-center text-on-surface hover:bg-surface-container-low disabled:opacity-40 disabled:cursor-not-allowed"
@@ -303,7 +310,8 @@ export function CartView(props: CartViewProps) {
                       </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 

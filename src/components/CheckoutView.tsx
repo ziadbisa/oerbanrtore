@@ -30,8 +30,10 @@ import {
   validateBuyerProfileInput,
 } from '../utils/checkout';
 import { ResilientImage } from './ResilientImage';
+import { PaymentCountdown } from './PaymentCountdown';
 
-const getItemKey = (productId: string, size: GarmentSize) => `${productId}::${size}`;
+const getItemKey = (productId: string, size: GarmentSize, selectedColor?: string) =>
+  `${productId}::${size}::${selectedColor || ''}`;
 
 interface CheckoutViewProps {
   products: Product[];
@@ -44,13 +46,14 @@ interface CheckoutViewProps {
   latestOrder: OrderReceipt | null;
   buyerProfile: BuyerProfile | null;
   onSaveBuyerProfile: (profile: BuyerProfile) => void;
-  onToggleCartItemSelect: (productId: string, size: GarmentSize) => void;
+  onToggleCartItemSelect: (productId: string, size: GarmentSize, selectedColor?: string) => void;
+  onOrderExpired?: (orderId: string) => void;
   onSubmitOrderRemote?: (params: {
     profile: BuyerProfile;
     paymentMethod: PaymentMethodId;
     shippingMethod: ShippingMethodId;
     promoCode: string;
-    items: Array<{ productId: string; size: GarmentSize; quantity: number }>;
+    items: Array<{ productId: string; size: GarmentSize; variantColor?: string; quantity: number }>;
     clearCartKeys: string[];
   }) => Promise<OrderReceipt>;
   onCompleteOrder: (
@@ -81,6 +84,7 @@ export function CheckoutView({
   buyerProfile,
   onSaveBuyerProfile,
   onToggleCartItemSelect,
+  onOrderExpired,
   onSubmitOrderRemote,
   onCompleteOrder,
   onBackToCatalog,
@@ -88,10 +92,15 @@ export function CheckoutView({
 }: CheckoutViewProps) {
   const [customerName, setCustomerName] = useState(buyerProfile?.customerName || '');
   const [phone, setPhone] = useState(buyerProfile?.phone || '');
-  const [address, setAddress] = useState(buyerProfile?.address || '');
+  const [province, setProvince] = useState(buyerProfile?.province || '');
   const [city, setCity] = useState(buyerProfile?.city || '');
+  const [district, setDistrict] = useState(buyerProfile?.district || '');
   const [postalCode, setPostalCode] = useState(buyerProfile?.postalCode || '');
-  const [isEditingAddress, setIsEditingAddress] = useState(!buyerProfile);
+  const [address, setAddress] = useState(buyerProfile?.address || '');
+  const [notes, setNotes] = useState(buyerProfile?.notes || '');
+  const [isEditingAddress, setIsEditingAddress] = useState(
+    !buyerProfile || !buyerProfile.province || !buyerProfile.district
+  );
 
   const [shippingMethod, setShippingMethod] = useState<ShippingMethodId>('reguler');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('qris');
@@ -111,16 +120,25 @@ export function CheckoutView({
     if (buyerProfile) {
       setCustomerName(buyerProfile.customerName);
       setPhone(buyerProfile.phone);
-      setAddress(buyerProfile.address);
+      setProvince(buyerProfile.province || '');
       setCity(buyerProfile.city);
+      setDistrict(buyerProfile.district || '');
       setPostalCode(buyerProfile.postalCode);
-      setIsEditingAddress(false);
+      setAddress(buyerProfile.address);
+      setNotes(buyerProfile.notes || '');
+      setIsEditingAddress(!buyerProfile.province || !buyerProfile.district);
     }
   }, [buyerProfile]);
 
   const checkedCartItems = cartItems.filter((item) => item.selected);
   const directAddedCartItems = cartItems.filter((item) =>
-    directAddedCartKeys.includes(getItemKey(item.productId, item.size))
+    directAddedCartKeys.includes(
+      getItemKey(
+        item.productId,
+        item.size,
+        item.selectedColor || products.find((p) => p.id === item.productId)?.colorway
+      )
+    )
   );
 
   // Strict isolation: in direct buy, ONLY pay for directBuyItem + items explicitly added from the checkout bag picker
@@ -158,7 +176,9 @@ export function CheckoutView({
       phone,
       email: buyerProfile?.email,
       address,
+      province,
       city,
+      district,
       postalCode,
     });
     if (result.valid === false) {
@@ -168,6 +188,7 @@ export function CheckoutView({
     onSaveBuyerProfile({
       ...buyerProfile,
       ...result.profile,
+      notes: notes.trim() || undefined,
     });
     setIsEditingAddress(false);
     setFormError(null);
@@ -186,7 +207,9 @@ export function CheckoutView({
       phone,
       email: buyerProfile?.email,
       address,
+      province,
       city,
+      district,
       postalCode,
     });
     if (result.valid === false) {
@@ -203,13 +226,20 @@ export function CheckoutView({
     const currentAddress: BuyerProfile = {
       ...buyerProfile,
       ...result.profile,
+      notes: notes.trim() || undefined,
     };
     onSaveBuyerProfile(currentAddress);
 
     const paidCartKeys =
       checkoutMode === 'direct'
         ? directAddedCartKeys
-        : checkedCartItems.map((c) => getItemKey(c.productId, c.size));
+        : checkedCartItems.map((c) =>
+            getItemKey(
+              c.productId,
+              c.size,
+              c.selectedColor || products.find((p) => p.id === c.productId)?.colorway
+            )
+          );
 
     if (onSubmitOrderRemote) {
       setSubmittingOrder(true);
@@ -222,6 +252,7 @@ export function CheckoutView({
           items: enrichedItems.map((i) => ({
             productId: i.product.id,
             size: i.size,
+            variantColor: i.selectedColor || i.product.colorway,
             quantity: i.quantity,
           })),
           clearCartKeys: paidCartKeys,
@@ -257,6 +288,7 @@ export function CheckoutView({
         hour: '2-digit',
         minute: '2-digit',
       }),
+      paymentExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
       ...currentAddress,
       paymentMethod,
       paymentCode,
@@ -268,10 +300,12 @@ export function CheckoutView({
         productId: i.product.id,
         name: i.product.name,
         size: i.size,
+        variantColor: i.selectedColor || i.product.colorway,
         quantity: i.quantity,
         unitPrice: i.product.price,
         image: i.product.image,
       })),
+      status: 'pending_payment',
       statusStep: 0,
     };
 
@@ -310,8 +344,9 @@ export function CheckoutView({
           <p className="text-xs text-text-muted py-2">Keranjang belanja masih kosong.</p>
         ) : (
           <div className="flex flex-col divide-y divide-border-subtle bg-surface-white rounded-lg border border-border-subtle/70 overflow-hidden">
-            {enrichedCartItems.map(({ product, size, quantity, selected }) => {
-              const key = getItemKey(product.id, size);
+            {enrichedCartItems.map(({ product, size, selectedColor, quantity, selected }) => {
+              const colorLabel = selectedColor || product.colorway;
+              const key = getItemKey(product.id, size, colorLabel);
               const isPicked =
                 checkoutMode === 'direct' ? directAddedCartKeys.includes(key) : selected;
               return (
@@ -328,7 +363,7 @@ export function CheckoutView({
                           prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
                         );
                       } else {
-                        onToggleCartItemSelect(product.id, size);
+                        onToggleCartItemSelect(product.id, size, selectedColor);
                       }
                     }}
                     className="sr-only"
@@ -357,7 +392,7 @@ export function CheckoutView({
                       {product.name}
                     </p>
                     <p className="font-mono text-[10px] text-text-muted">
-                      Size {size} · Qty {quantity}
+                      {colorLabel} · Size {size} · Qty {quantity}
                     </p>
                   </div>
 
@@ -406,6 +441,17 @@ export function CheckoutView({
               {latestOrder.createdAt}
             </span>
           </div>
+
+          {/* 1-Hour Payment Countdown Timer */}
+          <PaymentCountdown
+            expiresAt={latestOrder.paymentExpiresAt}
+            status={latestOrder.status}
+            onExpire={() => {
+              if (latestOrder.id && latestOrder.status === 'pending_payment') {
+                onOrderExpired?.(latestOrder.id);
+              }
+            }}
+          />
 
           {/* Payment Reference Box */}
           <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -458,8 +504,15 @@ export function CheckoutView({
               <p className="font-semibold text-on-surface">{latestOrder.customerName}</p>
               <p className="text-on-surface-variant text-xs mt-0.5">{latestOrder.phone}</p>
               <p className="text-on-surface-variant text-xs mt-1">
-                {latestOrder.address}, {latestOrder.city} {latestOrder.postalCode}
+                {latestOrder.address}
+                {latestOrder.district ? `, Kec. ${latestOrder.district}` : ''}, {latestOrder.city}
+                {latestOrder.province ? `, ${latestOrder.province}` : ''} {latestOrder.postalCode}
               </p>
+              {latestOrder.notes && (
+                <p className="text-text-muted text-[11px] mt-1">
+                  Catatan: {latestOrder.notes}
+                </p>
+              )}
             </div>
             <div className="p-4 rounded-xl bg-surface-container-low flex flex-col justify-between">
               <div>
@@ -468,11 +521,11 @@ export function CheckoutView({
                 </span>
                 {latestOrder.items.map((item) => (
                   <div
-                    key={`${item.productId}-${item.size}`}
+                    key={`${item.productId}-${item.size}-${item.variantColor || ''}`}
                     className="flex justify-between text-xs text-on-surface py-0.5"
                   >
                     <span className="truncate pr-2">
-                      {item.quantity}x {item.name} ({item.size})
+                      {item.quantity}x {item.name} ({item.variantColor ? `${item.variantColor}, ` : ''}{item.size})
                     </span>
                     <span className="font-mono tabular-nums shrink-0">
                       {formatIDR(item.unitPrice * item.quantity)}
@@ -624,7 +677,11 @@ export function CheckoutView({
                     {buyerProfile.email ? ` · ${buyerProfile.email}` : ''}
                   </span>
                   <p className="text-sm text-on-surface-variant mt-1">
-                    {buyerProfile.address}, {buyerProfile.city} {buyerProfile.postalCode}
+                    {buyerProfile.address}
+                    {buyerProfile.district ? `, Kec. ${buyerProfile.district}` : ''},{' '}
+                    {buyerProfile.city}
+                    {buyerProfile.province ? `, ${buyerProfile.province}` : ''}{' '}
+                    {buyerProfile.postalCode}
                   </p>
                   {buyerProfile.notes && (
                     <p className="text-xs text-text-muted mt-0.5">
@@ -663,21 +720,20 @@ export function CheckoutView({
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <label htmlFor="chk-addr" className="font-mono text-[11px] uppercase text-text-muted">
-                      Alamat Lengkap
-                    </label>
-                    <input
-                      id="chk-addr"
-                      type="text"
-                      placeholder="Nama jalan, nomor rumah, RT/RW"
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      className="h-11 px-3.5 rounded-lg bg-surface-container text-sm text-on-surface focus:outline-2 focus:outline-primary"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="chk-prov" className="font-mono text-[11px] uppercase text-text-muted">
+                        Provinsi
+                      </label>
+                      <input
+                        id="chk-prov"
+                        type="text"
+                        placeholder="DKI Jakarta / Jawa Barat"
+                        value={province}
+                        onChange={(e) => setProvince(e.target.value)}
+                        className="h-11 px-3.5 rounded-lg bg-surface-container text-sm text-on-surface focus:outline-2 focus:outline-primary"
+                      />
+                    </div>
                     <div className="flex flex-col gap-1.5">
                       <label htmlFor="chk-city" className="font-mono text-[11px] uppercase text-text-muted">
                         Kota / Kabupaten
@@ -688,6 +744,22 @@ export function CheckoutView({
                         placeholder="Jakarta Selatan"
                         value={city}
                         onChange={(e) => setCity(e.target.value)}
+                        className="h-11 px-3.5 rounded-lg bg-surface-container text-sm text-on-surface focus:outline-2 focus:outline-primary"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="chk-dist" className="font-mono text-[11px] uppercase text-text-muted">
+                        Kecamatan
+                      </label>
+                      <input
+                        id="chk-dist"
+                        type="text"
+                        placeholder="Kebayoran Baru"
+                        value={district}
+                        onChange={(e) => setDistrict(e.target.value)}
                         className="h-11 px-3.5 rounded-lg bg-surface-container text-sm text-on-surface focus:outline-2 focus:outline-primary"
                       />
                     </div>
@@ -704,6 +776,34 @@ export function CheckoutView({
                         className="h-11 px-3.5 rounded-lg bg-surface-container text-sm font-mono text-on-surface focus:outline-2 focus:outline-primary"
                       />
                     </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="chk-addr" className="font-mono text-[11px] uppercase text-text-muted">
+                      Alamat Lengkap
+                    </label>
+                    <input
+                      id="chk-addr"
+                      type="text"
+                      placeholder="Nama jalan, nomor rumah, RT/RW"
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      className="h-11 px-3.5 rounded-lg bg-surface-container text-sm text-on-surface focus:outline-2 focus:outline-primary"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="chk-notes" className="font-mono text-[11px] uppercase text-text-muted">
+                      Catatan Pengiriman (Opsional)
+                    </label>
+                    <input
+                      id="chk-notes"
+                      type="text"
+                      placeholder="Contoh: Pagar hitam, titip di satpam"
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      className="h-11 px-3.5 rounded-lg bg-surface-container text-sm text-on-surface focus:outline-2 focus:outline-primary"
+                    />
                   </div>
 
                   <div className="flex items-center justify-end gap-2 pt-1">
@@ -860,8 +960,10 @@ export function CheckoutView({
             {renderCartPicker()}
 
             <div className="flex flex-col gap-3 max-h-72 overflow-y-auto pr-1">
-              {enrichedItems.map(({ product, size, quantity, source }) => (
-                <div key={`${source}-${product.id}-${size}`} className="flex items-center gap-3">
+              {enrichedItems.map(({ product, size, selectedColor, quantity, source }) => {
+                const colorLabel = selectedColor || product.colorway;
+                return (
+                <div key={`${source}-${product.id}-${size}-${colorLabel}`} className="flex items-center gap-3">
                   <div className="w-14 aspect-[3/4] rounded-lg overflow-hidden bg-surface-container shrink-0">
                     <ResilientImage
                       src={product.image}
@@ -874,14 +976,15 @@ export function CheckoutView({
                       {product.name}
                     </p>
                     <p className="font-mono text-[11px] text-text-muted">
-                      Size {size} · Qty {quantity}
+                      {colorLabel} · Size {size} · Qty {quantity}
                     </p>
                   </div>
                   <span className="font-mono text-xs font-bold text-on-surface tabular-nums shrink-0">
                     {formatIDR(product.price * quantity)}
                   </span>
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="flex flex-col gap-2 text-sm border-t border-border-subtle pt-4">

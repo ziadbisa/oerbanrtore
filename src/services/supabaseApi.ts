@@ -60,6 +60,7 @@ interface DbProductRow {
   fit_silhouette: string;
   description: string;
   colorway: string;
+  color_options?: string[] | null;
   is_active: boolean;
   product_variants?: DbVariantRow[];
 }
@@ -87,6 +88,8 @@ function mapDbProduct(row: DbProductRow): Product {
 
   const totalStock = SIZES.reduce((sum, sz) => sum + stockBySize[sz], 0);
   const soldOut = variants.length > 0 ? totalStock === 0 : false;
+  const colorOptions =
+    row.color_options && row.color_options.length > 0 ? row.color_options : [row.colorway];
 
   return {
     id: row.id,
@@ -109,6 +112,7 @@ function mapDbProduct(row: DbProductRow): Product {
     fitSilhouette: row.fit_silhouette,
     description: row.description,
     colorway: row.colorway,
+    colorOptions,
     measurements,
   };
 }
@@ -154,7 +158,9 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile | nu
     customerName: data.customer_name || undefined,
     phone: data.phone || undefined,
     address: data.address || undefined,
+    province: data.province || undefined,
     city: data.city || undefined,
+    district: data.district || undefined,
     postalCode: data.postal_code || undefined,
     notes: data.notes || undefined,
   };
@@ -171,7 +177,9 @@ export async function saveUserBuyerProfile(
       customer_name: profile.customerName,
       phone: profile.phone,
       address: profile.address,
+      province: profile.province,
       city: profile.city,
+      district: profile.district,
       postal_code: profile.postalCode,
       notes: profile.notes || null,
     })
@@ -184,7 +192,7 @@ export async function fetchUserCart(userId: string): Promise<CartItem[]> {
   if (!supabase) return [];
   const { data, error } = await supabase
     .from('cart_items')
-    .select('product_id, size, quantity, selected')
+    .select('product_id, size, selected_color, quantity, selected')
     .eq('user_id', userId)
     .order('created_at', { ascending: true });
 
@@ -193,6 +201,7 @@ export async function fetchUserCart(userId: string): Promise<CartItem[]> {
   return data.map((row) => ({
     productId: row.product_id,
     size: row.size as GarmentSize,
+    selectedColor: row.selected_color || undefined,
     quantity: row.quantity,
     selected: row.selected,
   }));
@@ -205,10 +214,11 @@ export async function upsertCartItemDb(userId: string, item: CartItem): Promise<
       user_id: userId,
       product_id: item.productId,
       size: item.size,
+      selected_color: item.selectedColor || '',
       quantity: item.quantity,
       selected: item.selected,
     },
-    { onConflict: 'user_id,product_id,size' }
+    { onConflict: 'user_id,product_id,size,selected_color' }
   );
   if (error) throw error;
 }
@@ -216,15 +226,21 @@ export async function upsertCartItemDb(userId: string, item: CartItem): Promise<
 export async function removeCartItemDb(
   userId: string,
   productId: string,
-  size: GarmentSize
+  size: GarmentSize,
+  selectedColor?: string
 ): Promise<void> {
   if (!supabase) return;
-  const { error } = await supabase
+  let query = supabase
     .from('cart_items')
     .delete()
     .eq('user_id', userId)
     .eq('product_id', productId)
     .eq('size', size);
+
+  if (selectedColor !== undefined) {
+    query = query.eq('selected_color', selectedColor);
+  }
+  const { error } = await query;
   if (error) throw error;
 }
 
@@ -327,7 +343,7 @@ export async function createOrderViaRpc(params: {
   paymentMethod: PaymentMethodId;
   shippingMethod: ShippingMethodId;
   promoCode: string;
-  items: Array<{ productId: string; size: GarmentSize; quantity: number }>;
+  items: Array<{ productId: string; size: GarmentSize; variantColor?: string; quantity: number }>;
   clearCartKeys: string[];
 }): Promise<OrderReceipt> {
   if (!supabase) {
@@ -339,7 +355,9 @@ export async function createOrderViaRpc(params: {
     p_phone: params.profile.phone,
     p_email: params.profile.email || '',
     p_address: params.profile.address,
+    p_province: params.profile.province,
     p_city: params.profile.city,
+    p_district: params.profile.district,
     p_postal_code: params.profile.postalCode,
     p_notes: params.profile.notes || '',
     p_payment_method: params.paymentMethod,
@@ -348,6 +366,7 @@ export async function createOrderViaRpc(params: {
     p_items: params.items.map((i) => ({
       product_id: i.productId,
       size: i.size,
+      variant_color: i.variantColor || '',
       quantity: i.quantity,
     })),
     p_clear_cart_keys: params.clearCartKeys,
@@ -367,16 +386,29 @@ export async function createOrderViaRpc(params: {
   };
 }
 
+export async function expireOverdueOrderRpc(orderId: string): Promise<boolean> {
+  if (!supabase) return false;
+  const { data, error } = await supabase.rpc('expire_overdue_order', {
+    p_order_id: orderId,
+  });
+  if (error || !data) return false;
+  return Boolean(data.expired);
+}
+
 interface DbOrderRow {
   id: string;
   user_id: string;
   order_number: string;
   created_at: string;
+  payment_expires_at: string | null;
   customer_name: string;
   phone: string;
   address: string;
+  province: string | null;
   city: string;
+  district: string | null;
   postal_code: string;
+  notes: string | null;
   payment_method: PaymentMethodId;
   payment_code: string;
   shipping_method: ShippingMethodId;
@@ -389,6 +421,7 @@ interface DbOrderRow {
     product_id: string;
     product_name: string;
     size: GarmentSize;
+    variant_color: string | null;
     quantity: number;
     unit_price: number;
     image_url: string;
@@ -407,11 +440,15 @@ function mapDbOrder(row: DbOrderRow): OrderReceipt {
       hour: '2-digit',
       minute: '2-digit',
     }),
+    paymentExpiresAt: row.payment_expires_at || undefined,
     customerName: row.customer_name,
     phone: row.phone,
     address: row.address,
+    province: row.province || undefined,
     city: row.city,
+    district: row.district || undefined,
     postalCode: row.postal_code,
+    notes: row.notes || undefined,
     paymentMethod: row.payment_method,
     paymentCode: row.payment_code,
     shippingMethod: row.shipping_method,
@@ -424,6 +461,7 @@ function mapDbOrder(row: DbOrderRow): OrderReceipt {
       productId: i.product_id,
       name: i.product_name,
       size: i.size,
+      variantColor: i.variant_color || undefined,
       quantity: i.quantity,
       unitPrice: i.unit_price,
       image: resolveProductImage(i.image_url, i.product_id),
@@ -580,6 +618,7 @@ export interface ProductUpsertPayload {
   fitSilhouette: string;
   description: string;
   colorway: string;
+  colorOptions?: string[];
   isActive: boolean;
   stockBySize: Record<GarmentSize, number>;
   measurements: Record<GarmentSize, SizeMeasurement>;
@@ -587,6 +626,11 @@ export interface ProductUpsertPayload {
 
 export async function createProductAdmin(payload: ProductUpsertPayload): Promise<void> {
   if (!supabase) throw new Error('Supabase tidak aktif.');
+
+  const colorOptions =
+    payload.colorOptions && payload.colorOptions.length > 0
+      ? payload.colorOptions
+      : [payload.colorway];
 
   const { error: prodErr } = await supabase.from('products').insert({
     id: payload.id,
@@ -606,6 +650,7 @@ export async function createProductAdmin(payload: ProductUpsertPayload): Promise
     fit_silhouette: payload.fitSilhouette,
     description: payload.description,
     colorway: payload.colorway,
+    color_options: colorOptions,
     is_active: payload.isActive,
   });
 
@@ -632,6 +677,11 @@ export async function createProductAdmin(payload: ProductUpsertPayload): Promise
 export async function updateProductFullAdmin(payload: ProductUpsertPayload): Promise<void> {
   if (!supabase) throw new Error('Supabase tidak aktif.');
 
+  const colorOptions =
+    payload.colorOptions && payload.colorOptions.length > 0
+      ? payload.colorOptions
+      : [payload.colorway];
+
   const { error: prodErr } = await supabase
     .from('products')
     .update({
@@ -649,6 +699,7 @@ export async function updateProductFullAdmin(payload: ProductUpsertPayload): Pro
       fit_silhouette: payload.fitSilhouette,
       description: payload.description,
       colorway: payload.colorway,
+      color_options: colorOptions,
       is_active: payload.isActive,
     })
     .eq('id', payload.id);

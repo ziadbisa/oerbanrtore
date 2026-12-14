@@ -26,20 +26,24 @@ export function validateBuyerProfileInput(input: {
   phone: string;
   email?: string;
   address: string;
+  province: string;
   city: string;
+  district: string;
   postalCode: string;
 }): { valid: true; profile: Omit<BuyerProfile, 'notes'> } | { valid: false; error: string } {
   const customerName = input.customerName.trim();
   const phone = input.phone.trim();
   const email = input.email?.trim() || '';
   const address = input.address.trim();
+  const province = input.province.trim();
   const city = input.city.trim();
+  const district = input.district.trim();
   const postalCode = input.postalCode.trim();
 
-  if (!customerName || !phone || !address || !city || !postalCode) {
+  if (!customerName || !phone || !address || !province || !city || !district || !postalCode) {
     return {
       valid: false,
-      error: 'Lengkapi nama, nomor WhatsApp, alamat, kota, dan kode pos.',
+      error: 'Lengkapi nama, WhatsApp, provinsi, kota, kecamatan, alamat lengkap, dan kode pos.',
     };
   }
 
@@ -72,7 +76,9 @@ export function validateBuyerProfileInput(input: {
       phone,
       email: email || undefined,
       address,
+      province,
       city,
+      district,
       postalCode,
     },
   };

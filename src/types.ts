@@ -11,7 +11,8 @@ export type OrderStatus =
   | 'packed'
   | 'shipped'
   | 'completed'
-  | 'cancelled';
+  | 'cancelled'
+  | 'expired';
 
 export interface SizeMeasurement {
   size: GarmentSize;
@@ -42,12 +43,14 @@ export interface Product {
   fitSilhouette: string;
   description: string;
   colorway: string;
+  colorOptions?: string[];
   measurements: Record<GarmentSize, SizeMeasurement>;
 }
 
 export interface CartItem {
   productId: string;
   size: GarmentSize;
+  selectedColor?: string;
   quantity: number;
   selected: boolean;
 }
@@ -57,7 +60,9 @@ export interface BuyerProfile {
   phone: string;
   email?: string;
   address: string;
+  province: string;
   city: string;
+  district: string;
   postalCode: string;
   notes?: string;
 }
@@ -69,7 +74,9 @@ export interface UserProfile {
   customerName?: string;
   phone?: string;
   address?: string;
+  province?: string;
   city?: string;
+  district?: string;
   postalCode?: string;
   notes?: string;
 }
@@ -85,11 +92,15 @@ export interface OrderReceipt {
   userId?: string;
   orderNumber: string;
   createdAt: string;
+  paymentExpiresAt?: string;
   customerName: string;
   phone: string;
   address: string;
+  province?: string;
   city: string;
+  district?: string;
   postalCode: string;
+  notes?: string;
   paymentMethod: PaymentMethodId;
   paymentCode: string;
   shippingMethod: ShippingMethodId;
@@ -100,6 +111,7 @@ export interface OrderReceipt {
     productId: string;
     name: string;
     size: GarmentSize;
+    variantColor?: string;
     quantity: number;
     unitPrice: number;
     image: string;

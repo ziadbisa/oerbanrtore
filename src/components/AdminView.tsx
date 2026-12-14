@@ -46,6 +46,7 @@ const ORDER_STATUS_OPTIONS: Array<{ value: OrderStatus; label: string; step: num
   { value: 'shipped', label: 'Dalam Pengiriman', step: 2 },
   { value: 'completed', label: 'Selesai', step: 3 },
   { value: 'cancelled', label: 'Dibatalkan', step: 0 },
+  { value: 'expired', label: 'Kedaluwarsa', step: 0 },
 ];
 
 export function AdminView({
@@ -153,7 +154,7 @@ export function AdminView({
   }
 
   const totalRevenue = orders
-    .filter((o) => o.status !== 'cancelled')
+    .filter((o) => o.status !== 'cancelled' && o.status !== 'expired')
     .reduce((sum, o) => sum + o.totalAmount, 0);
   const pendingOrdersCount = orders.filter((o) => o.status === 'pending_payment').length;
   const soldOutCount = products.filter((p) => p.soldOut).length;
@@ -404,8 +405,16 @@ export function AdminView({
                         </span>
                       </div>
                       <p className="text-xs text-on-surface-variant mt-0.5">
-                        <strong className="text-on-surface">{order.customerName}</strong> · {order.phone} · {order.city} ({order.postalCode})
+                        <strong className="text-on-surface">{order.customerName}</strong> · {order.phone} ·{' '}
+                        {order.district ? `Kec. ${order.district}, ` : ''}
+                        {order.city}
+                        {order.province ? `, ${order.province}` : ''} ({order.postalCode})
                       </p>
+                      {order.notes && (
+                        <p className="text-[11px] text-text-muted mt-0.5">
+                          Catatan: {order.notes}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -437,8 +446,8 @@ export function AdminView({
                   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 text-xs">
                     <div className="flex flex-col gap-1 text-on-surface-variant">
                       {order.items.map((item) => (
-                        <span key={`${order.orderNumber}-${item.productId}-${item.size}`}>
-                          {item.quantity}x {item.name} (Size {item.size}) —{' '}
+                        <span key={`${order.orderNumber}-${item.productId}-${item.size}-${item.variantColor || ''}`}>
+                          {item.quantity}x {item.name} ({item.variantColor ? `${item.variantColor}, ` : ''}Size {item.size}) —{' '}
                           <span className="font-mono">{formatIDR(item.unitPrice * item.quantity)}</span>
                         </span>
                       ))}

@@ -12,6 +12,7 @@ import { CATALOG_PRODUCTS } from './data/catalog';
 import { useAuth } from './context/AuthContext';
 import {
   createOrderViaRpc,
+  expireOverdueOrderRpc,
   fetchCatalogProducts,
   fetchUserCart,
   fetchUserOrders,
@@ -311,7 +312,9 @@ export default function App() {
         phone: profile.phone,
         email: profile.email,
         address: profile.address,
+        province: profile.province || '',
         city: profile.city,
+        district: profile.district || '',
         postalCode: profile.postalCode,
         notes: profile.notes,
       });
@@ -448,15 +451,27 @@ export default function App() {
     );
   };
 
-  const handleAddToCart = (product: Product, size: GarmentSize, quantity: number) => {
+  const handleAddToCart = (
+    product: Product,
+    size: GarmentSize,
+    quantity: number,
+    selectedColor?: string
+  ) => {
     if (product.soldOut) return;
     if (product.stockBySize && product.stockBySize[size] <= 0) {
       showToast(`Stok ${product.name} ukuran ${size} sedang habis.`);
       return;
     }
 
+    const colorChoice = selectedColor || product.colorway;
+
     setCartItems((prev) => {
-      const idx = prev.findIndex((i) => i.productId === product.id && i.size === size);
+      const idx = prev.findIndex(
+        (i) =>
+          i.productId === product.id &&
+          i.size === size &&
+          (i.selectedColor || product.colorway) === colorChoice
+      );
       let updatedItem: CartItem;
       let nextCart: CartItem[];
 
@@ -464,13 +479,20 @@ export default function App() {
         const next = [...prev];
         updatedItem = {
           ...next[idx],
+          selectedColor: colorChoice,
           quantity: Math.min(10, next[idx].quantity + quantity),
           selected: true,
         };
         next[idx] = updatedItem;
         nextCart = next;
       } else {
-        updatedItem = { productId: product.id, size, quantity, selected: true };
+        updatedItem = {
+          productId: product.id,
+          size,
+          selectedColor: colorChoice,
+          quantity,
+          selected: true,
+        };
         nextCart = [...prev, updatedItem];
       }
 
@@ -479,14 +501,20 @@ export default function App() {
       }
       return nextCart;
     });
-    showToast(`${product.name} (${size}) masuk ke keranjang.`);
+    showToast(`${product.name} (${colorChoice}, ${size}) masuk ke keranjang.`);
   };
 
-  const handleBuyNow = (product: Product, size: GarmentSize, quantity: number) => {
+  const handleBuyNow = (
+    product: Product,
+    size: GarmentSize,
+    quantity: number,
+    selectedColor?: string
+  ) => {
     if (product.soldOut) return;
     setDirectBuyItem({
       productId: product.id,
       size,
+      selectedColor: selectedColor || product.colorway,
       quantity,
       selected: true,
     });
@@ -494,10 +522,18 @@ export default function App() {
     navigate('/checkout');
   };
 
-  const handleToggleSelect = (productId: string, size: GarmentSize) => {
+  const handleToggleSelect = (
+    productId: string,
+    size: GarmentSize,
+    selectedColor?: string
+  ) => {
     setCartItems((prev) =>
       prev.map((item) => {
-        if (item.productId === productId && item.size === size) {
+        const matchColor =
+          selectedColor === undefined ||
+          (item.selectedColor || products.find((p) => p.id === productId)?.colorway) ===
+            selectedColor;
+        if (item.productId === productId && item.size === size && matchColor) {
           const nextItem = { ...item, selected: !item.selected };
           if (user) {
             upsertCartItemDb(user.id, nextItem).catch(() => {});
@@ -520,16 +556,25 @@ export default function App() {
     });
   };
 
-  const handleUpdateQuantity = (productId: string, size: GarmentSize, delta: number) => {
+  const handleUpdateQuantity = (
+    productId: string,
+    size: GarmentSize,
+    delta: number,
+    selectedColor?: string
+  ) => {
     setCartItems((prev) =>
       prev
         .map((item) => {
-          if (item.productId === productId && item.size === size) {
+          const matchColor =
+            selectedColor === undefined ||
+            (item.selectedColor || products.find((p) => p.id === productId)?.colorway) ===
+              selectedColor;
+          if (item.productId === productId && item.size === size && matchColor) {
             const nextQty = Math.min(10, item.quantity + delta);
             const updated = { ...item, quantity: nextQty };
             if (user) {
               if (nextQty <= 0) {
-                removeCartItemDb(user.id, productId, size).catch(() => {});
+                removeCartItemDb(user.id, productId, size, item.selectedColor).catch(() => {});
               } else {
                 upsertCartItemDb(user.id, updated).catch(() => {});
               }
@@ -542,12 +587,22 @@ export default function App() {
     );
   };
 
-  const handleRemoveItem = (productId: string, size: GarmentSize) => {
+  const handleRemoveItem = (
+    productId: string,
+    size: GarmentSize,
+    selectedColor?: string
+  ) => {
     setCartItems((prev) =>
-      prev.filter((item) => !(item.productId === productId && item.size === size))
+      prev.filter((item) => {
+        const matchColor =
+          selectedColor === undefined ||
+          (item.selectedColor || products.find((p) => p.id === productId)?.colorway) ===
+            selectedColor;
+        return !(item.productId === productId && item.size === size && matchColor);
+      })
     );
     if (user) {
-      removeCartItemDb(user.id, productId, size).catch(() => {});
+      removeCartItemDb(user.id, productId, size, selectedColor).catch(() => {});
     }
     showToast('Item dihapus dari keranjang.');
   };
@@ -592,7 +647,13 @@ export default function App() {
     setUserOrders((prev) => [receipt, ...prev.filter((o) => o.orderNumber !== receipt.orderNumber)]);
     if (meta.paidCartKeys.length > 0) {
       setCartItems((prev) =>
-        prev.filter((item) => !meta.paidCartKeys.includes(`${item.productId}::${item.size}`))
+        prev.filter((item) => {
+          const itemColor =
+            item.selectedColor || products.find((p) => p.id === item.productId)?.colorway || '';
+          const fullKey = `${item.productId}::${item.size}::${itemColor}`;
+          const shortKey = `${item.productId}::${item.size}`;
+          return !meta.paidCartKeys.includes(fullKey) && !meta.paidCartKeys.includes(shortKey);
+        })
       );
     }
     setDirectBuyItem(null);
@@ -602,6 +663,20 @@ export default function App() {
     showToast(`Pesanan #${receipt.orderNumber} berhasil dikonfirmasi.`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const handleOrderExpired = useCallback(
+    async (orderId: string) => {
+      const expired = await expireOverdueOrderRpc(orderId);
+      if (expired) {
+        setLatestOrder((prev) => (prev && prev.id === orderId ? { ...prev, status: 'expired' } : prev));
+        setUserOrders((prev) =>
+          prev.map((o) => (o.id === orderId ? { ...o, status: 'expired' } : o))
+        );
+        loadCatalog();
+      }
+    },
+    [loadCatalog]
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
@@ -714,6 +789,7 @@ export default function App() {
                   buyerProfile={buyerProfile}
                   onSaveBuyerProfile={handleSaveBuyerProfile}
                   onToggleCartItemSelect={handleToggleSelect}
+                  onOrderExpired={handleOrderExpired}
                   onSubmitOrderRemote={
                     catalogSource === 'supabase' ? createOrderViaRpc : undefined
                   }

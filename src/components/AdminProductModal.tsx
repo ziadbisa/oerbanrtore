@@ -59,6 +59,11 @@ export function AdminProductModal({
     initialProduct?.fitSilhouette || 'Boxy Oversized'
   );
   const [colorway, setColorway] = useState(initialProduct?.colorway || '');
+  const [colorOptionsText, setColorOptionsText] = useState(
+    (initialProduct?.colorOptions && initialProduct.colorOptions.join(', ')) ||
+      initialProduct?.colorway ||
+      ''
+  );
   const [description, setDescription] = useState(initialProduct?.description || '');
   const [image, setImage] = useState(initialProduct?.image || '');
   const [imageAlt, setImageAlt] = useState(initialProduct?.imageAlt || '');
@@ -127,6 +132,10 @@ export function AdminProductModal({
     setSaving(true);
     try {
       const productId = initialProduct?.id || cleanSlug;
+      const parsedColorOptions = colorOptionsText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       await onSave({
         id: productId,
         slug: cleanSlug,
@@ -142,6 +151,7 @@ export function AdminProductModal({
         fitSilhouette: fitSilhouette.trim(),
         description: description.trim(),
         colorway: colorway.trim(),
+        colorOptions: parsedColorOptions.length > 0 ? parsedColorOptions : [colorway.trim()],
         isActive,
         stockBySize,
         measurements,
@@ -290,12 +300,31 @@ export function AdminProductModal({
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="font-mono text-[11px] uppercase text-text-muted">Colorway</label>
+              <label className="font-mono text-[11px] uppercase text-text-muted">Warna Utama</label>
               <input
                 type="text"
                 value={colorway}
-                onChange={(e) => setColorway(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setColorway(val);
+                  if (mode === 'create' && !colorOptionsText.includes(',')) {
+                    setColorOptionsText(val);
+                  }
+                }}
                 placeholder="Washed Charcoal"
+                className="h-10 px-3 rounded-lg bg-surface-container text-sm text-on-surface focus:outline-2 focus:outline-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label className="font-mono text-[11px] uppercase text-text-muted">
+                Varian Warna (pisahkan koma)
+              </label>
+              <input
+                type="text"
+                value={colorOptionsText}
+                onChange={(e) => setColorOptionsText(e.target.value)}
+                placeholder="Washed Charcoal, Slate Grey, Jet Black"
                 className="h-10 px-3 rounded-lg bg-surface-container text-sm text-on-surface focus:outline-2 focus:outline-primary"
               />
             </div>

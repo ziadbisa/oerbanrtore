@@ -29,8 +29,8 @@ interface GarmentViewProps {
   onToggleWishlist: (productId: string) => void;
   restockAlertIds: string[];
   onToggleRestockAlert: (productId: string) => void;
-  onAddToCart: (product: Product, size: GarmentSize, quantity: number) => void;
-  onBuyNow: (product: Product, size: GarmentSize, quantity: number) => void;
+  onAddToCart: (product: Product, size: GarmentSize, quantity: number, selectedColor?: string) => void;
+  onBuyNow: (product: Product, size: GarmentSize, quantity: number, selectedColor?: string) => void;
   onBackToLookbook: () => void;
 }
 
@@ -50,6 +50,11 @@ export function GarmentView({
   onBuyNow,
   onBackToLookbook,
 }: GarmentViewProps) {
+  const colorChoices =
+    product.colorOptions && product.colorOptions.length > 0
+      ? product.colorOptions
+      : [product.colorway];
+  const [selectedColor, setSelectedColor] = useState<string>(colorChoices[0]);
   const [quantity, setQuantity] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -77,16 +82,21 @@ export function GarmentView({
   const maxQty = Math.max(1, Math.min(10, selectedSizeStock));
 
   useEffect(() => {
+    const nextColors =
+      product.colorOptions && product.colorOptions.length > 0
+        ? product.colorOptions
+        : [product.colorway];
+    setSelectedColor(nextColors[0]);
     setQuantity(1);
     setJustAdded(false);
-  }, [product.id]);
+  }, [product.id, product.colorway, product.colorOptions]);
 
   useEffect(() => {
     setQuantity((q) => Math.min(q, maxQty));
   }, [maxQty]);
 
   const handleAdd = () => {
-    onAddToCart(product, selectedSize, quantity);
+    onAddToCart(product, selectedSize, quantity, selectedColor);
     setJustAdded(true);
     window.setTimeout(() => setJustAdded(false), 1400);
   };
@@ -261,6 +271,36 @@ export function GarmentView({
               </div>
             </div>
 
+            {/* Color Variant Selector */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-xs font-semibold uppercase tracking-wider text-on-surface">
+                  Pilih Varian Warna
+                </span>
+                <span className="font-mono text-xs text-on-surface-variant">{selectedColor}</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {colorChoices.map((color) => {
+                  const active = selectedColor === color;
+                  return (
+                    <button
+                      key={color}
+                      type="button"
+                      onClick={() => setSelectedColor(color)}
+                      aria-pressed={active}
+                      className={`h-9 px-3.5 rounded-xl font-display text-xs font-semibold transition-all ${
+                        active
+                          ? 'bg-primary text-on-primary shadow-sm'
+                          : 'bg-surface-container text-on-surface hover:bg-surface-container-high'
+                      }`}
+                    >
+                      {color}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Interactive Size Selector */}
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
@@ -400,7 +440,7 @@ export function GarmentView({
 
                   <button
                     type="button"
-                    onClick={() => onBuyNow(product, selectedSize, quantity)}
+                    onClick={() => onBuyNow(product, selectedSize, quantity, selectedColor)}
                     className="h-12 px-5 rounded-xl bg-volt-accent text-primary font-display text-sm font-bold flex items-center justify-center gap-2 hover:brightness-95 transition-all active:scale-[0.98]"
                   >
                     <span>Beli Langsung</span>
