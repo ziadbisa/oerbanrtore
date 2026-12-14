@@ -19,13 +19,12 @@ export function AdminOrderVerifyActions({ order, onVerified }: AdminOrderVerifyA
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [reason, setReason] = useState('');
 
-  if (!order.id || order.paymentStatus === 'paid') {
+  if (!order.id || order.paymentStatus === 'paid' || order.status === 'cancelled') {
     return null;
   }
 
-  const canVerify =
+  const hasProof =
     order.paymentStatus === 'awaiting_verification' || Boolean(order.paymentProofUrl);
-  if (!canVerify) return null;
 
   const handleVerify = async (approved: boolean) => {
     if (!order.id) return;
@@ -77,15 +76,17 @@ export function AdminOrderVerifyActions({ order, onVerified }: AdminOrderVerifyA
             <CheckCircle2 className="w-3.5 h-3.5" />
             Konfirmasi Lunas (ACC)
           </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setShowRejectBox((prev) => !prev)}
-            className="h-8 px-3 rounded-lg border border-crimson-danger/40 text-crimson-danger font-display text-[11px] font-bold inline-flex items-center gap-1 hover:bg-crimson-danger/5 disabled:opacity-60"
-          >
-            <XCircle className="w-3.5 h-3.5" />
-            Tolak Bukti
-          </button>
+          {hasProof && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setShowRejectBox((prev) => !prev)}
+              className="h-8 px-3 rounded-lg border border-crimson-danger/40 text-crimson-danger font-display text-[11px] font-bold inline-flex items-center gap-1 hover:bg-crimson-danger/5 disabled:opacity-60"
+            >
+              <XCircle className="w-3.5 h-3.5" />
+              Tolak Bukti
+            </button>
+          )}
         </div>
       </div>
 

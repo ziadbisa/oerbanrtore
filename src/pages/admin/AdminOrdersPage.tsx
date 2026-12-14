@@ -19,7 +19,7 @@ export function AdminOrdersPage() {
   const [orders, setOrders] = useState<OrderReceipt[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
-  const [filterPayment, setFilterPayment] = useState<'all' | 'awaiting_verification' | 'paid'>('all');
+  const [filterPayment, setFilterPayment] = useState<'all' | 'awaiting_verification' | 'unpaid' | 'paid'>('all');
 
   const loadOrders = async () => {
     setLoading(true);
@@ -87,6 +87,7 @@ export function AdminOrdersPage() {
             [
               { id: 'all', label: 'Semua' },
               { id: 'awaiting_verification', label: 'Perlu Verifikasi' },
+              { id: 'unpaid', label: 'Belum Lunas' },
               { id: 'paid', label: 'Lunas' },
             ] as const
           ).map((tab) => (
