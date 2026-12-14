@@ -899,3 +899,27 @@ export async function setDefaultUserAddressDb(userId: string, addressId: string)
     .eq('user_id', userId)
     .eq('id', addressId);
 }
+
+export async function fetchStoreSettingsDb(): Promise<Record<string, unknown> | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('store_settings')
+    .select('settings')
+    .eq('id', 'default')
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return (data.settings as Record<string, unknown>) || null;
+}
+
+export async function saveStoreSettingsDb(settings: unknown): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase.from('store_settings').upsert({
+    id: 'default',
+    settings,
+    updated_at: new Date().toISOString(),
+  });
+  if (error && !error.message.toLowerCase().includes('store_settings')) {
+    throw new Error(error.message);
+  }
+}

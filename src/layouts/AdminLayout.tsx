@@ -4,10 +4,10 @@ import {
   LogOut,
   Package,
   PlusSquare,
+  Settings,
   ShoppingBag,
   Store,
   Tag,
-  User,
 } from 'lucide-react';
 import { BuildingCrestLogo } from '../components/BuildingCrestLogo';
 import { NotificationBell } from '../components/NotificationBell';
@@ -20,6 +20,7 @@ const ADMIN_NAV_ITEMS = [
   { to: '/admin/produk', label: 'Produk & Stok', Icon: ShoppingBag },
   { to: '/admin/produk/baru', label: 'Tambah Produk', Icon: PlusSquare },
   { to: '/admin/promo', label: 'Promo', Icon: Tag },
+  { to: '/admin/settings', label: 'Pengaturan', Icon: Settings },
 ];
 
 export function AdminLayout() {
@@ -66,11 +67,12 @@ export function AdminLayout() {
             </button>
             <button
               type="button"
-              onClick={() => navigate('/settings')}
-              aria-label="Pengaturan Akun"
-              className="w-9 h-9 rounded-lg bg-surface-container hover:bg-surface-container-high flex items-center justify-center text-on-surface"
+              onClick={() => navigate('/admin/settings')}
+              aria-label="Pengaturan Admin & Toko"
+              title="Pengaturan Admin & Toko"
+              className="w-9 h-9 rounded-lg bg-surface-container hover:bg-surface-container-high flex items-center justify-center text-on-surface transition-colors"
             >
-              <User className="w-4 h-4" />
+              <Settings className="w-4 h-4" />
             </button>
             <button
               type="button"

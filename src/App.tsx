@@ -59,6 +59,9 @@ const AdminProductFormPage = lazy(() =>
 const AdminPromosPage = lazy(() =>
   import('./pages/admin/AdminPromosPage').then((m) => ({ default: m.AdminPromosPage }))
 );
+const AdminSettingsPage = lazy(() =>
+  import('./pages/admin/AdminSettingsPage').then((m) => ({ default: m.AdminSettingsPage }))
+);
 
 function RouteLoadingFallback() {
   return (
@@ -122,6 +125,7 @@ export default function App() {
             <Route path="produk/baru" element={<AdminProductFormPage />} />
             <Route path="produk/:id/edit" element={<AdminProductFormPage />} />
             <Route path="promo" element={<AdminPromosPage />} />
+            <Route path="settings" element={<AdminSettingsPage />} />
           </Route>
         </Route>
 
