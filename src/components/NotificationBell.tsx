@@ -106,7 +106,7 @@ export function NotificationBell() {
             )}
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-border-subtle/60">
+          <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-border-subtle/60">
             {notifications.length === 0 ? (
               <div className="p-6 text-center text-xs text-on-surface-variant">
                 Belum ada notifikasi terbaru.

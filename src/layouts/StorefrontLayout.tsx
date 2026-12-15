@@ -51,7 +51,7 @@ export function StorefrontLayout() {
         onOpenAdmin={() => navigate('/admin/dashboard')}
       />
 
-      <main className="flex-1 flex flex-col w-full pt-16 pb-20 md:pb-8">
+      <main className="flex-1 flex flex-col w-full pt-16 pb-24 md:pb-10">
         <Outlet />
       </main>
 

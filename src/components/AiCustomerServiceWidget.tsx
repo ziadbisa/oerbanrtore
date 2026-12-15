@@ -345,7 +345,7 @@ export function AiCustomerServiceWidget() {
           </div>
 
           {/* Messages List */}
-          <div className="flex-1 overflow-y-auto p-3.5 bg-surface-alabaster flex flex-col gap-3">
+          <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 bg-surface-alabaster flex flex-col gap-3">
             {messages.map((msg) => {
               const isUser = msg.role === 'user';
               const handleClearChatView = () => {

@@ -1,5 +1,5 @@
-import { Suspense, lazy } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Suspense, lazy, useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AdminLayout } from './layouts/AdminLayout';
 import { PrintLayout } from './layouts/PrintLayout';
 import { StorefrontLayout } from './layouts/StorefrontLayout';
@@ -79,9 +79,18 @@ function RouteLoadingFallback() {
   );
 }
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [pathname]);
+  return null;
+}
+
 export default function App() {
   return (
     <Suspense fallback={<RouteLoadingFallback />}>
+      <ScrollToTop />
       <Routes>
         {/* Storefront Public & Protected User Routes */}
         <Route element={<StorefrontLayout />}>

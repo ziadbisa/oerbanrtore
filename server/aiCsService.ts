@@ -501,12 +501,12 @@ ATURAN MUTLAK:
         config: {
           systemInstruction,
           temperature: 0.35,
-          maxOutputTokens: 450,
+          maxOutputTokens: 900,
         },
       });
       const candidate = response.text?.trim();
       if (candidate) {
-        insight = limitToMaxParagraphs(candidate, 4);
+        insight = limitToMaxParagraphs(candidate, 6);
         usedModel = model;
         break;
       }

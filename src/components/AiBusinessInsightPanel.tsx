@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { AlertCircle, Loader2, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AlertCircle, Check, Copy, Loader2, Sparkles } from 'lucide-react';
 import { SalesReportMetrics } from '../utils/salesReport';
 
 export type BusinessInsightFocus = 'all' | 'restock' | 'conversion';
@@ -19,8 +19,16 @@ export function AiBusinessInsightPanel({ metrics, periodLabel }: AiBusinessInsig
   const [focus, setFocus] = useState<BusinessInsightFocus>('all');
   const [insight, setInsight] = useState<string | null>(null);
   const [generatedAt, setGeneratedAt] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const resultRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (insight && resultRef.current) {
+      resultRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [insight]);
 
   const handleGenerate = async () => {
     setError(null);
@@ -71,6 +79,13 @@ export function AiBusinessInsightPanel({ metrics, periodLabel }: AiBusinessInsig
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleCopy = () => {
+    if (!insight) return;
+    navigator.clipboard?.writeText(insight);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
   };
 
   return (
@@ -139,16 +154,29 @@ export function AiBusinessInsightPanel({ metrics, periodLabel }: AiBusinessInsig
       )}
 
       {insight ? (
-        <div className="p-4 rounded-xl bg-primary text-on-primary text-xs sm:text-[13px] leading-relaxed whitespace-pre-line flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/15">
+        <div
+          ref={resultRef}
+          className="p-4 sm:p-5 rounded-xl bg-primary text-on-primary text-xs sm:text-[13px] leading-relaxed flex flex-col gap-3 break-words"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/15">
             <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-volt-accent">
               Ringkasan &amp; Rekomendasi Aksi AI
             </span>
-            {generatedAt && (
-              <span className="font-mono text-[10px] text-white/70">Diperbarui {generatedAt}</span>
-            )}
+            <div className="flex items-center gap-2">
+              {generatedAt && (
+                <span className="font-mono text-[10px] text-white/70">Diperbarui {generatedAt}</span>
+              )}
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="h-7 px-2.5 rounded-md bg-white/10 hover:bg-white/20 font-mono text-[10px] font-bold inline-flex items-center gap-1 text-white print:hidden cursor-pointer"
+              >
+                {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                <span>{copied ? 'Disalin' : 'Salin'}</span>
+              </button>
+            </div>
           </div>
-          <span>{insight}</span>
+          <div className="space-y-3 whitespace-pre-line">{insight}</div>
         </div>
       ) : (
         <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle/60 text-xs text-on-surface-variant">

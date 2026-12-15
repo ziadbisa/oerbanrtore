@@ -627,7 +627,7 @@ export function CheckoutPage() {
               </div>
             )}
 
-            <div className="flex flex-col gap-3 max-h-72 overflow-y-auto pr-1">
+            <div className="flex flex-col gap-3">
               {enrichedItems.map((item) => (
                 <div
                   key={`${item.productId}-${item.size}-${item.selectedColor || ''}-${item.source}`}

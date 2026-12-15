@@ -36,6 +36,7 @@
     color: var(--color-on-surface);
     margin: 0;
     padding: 0;
+    overflow-x: clip;
   }
 
   h1,
