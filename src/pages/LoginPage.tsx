@@ -34,10 +34,16 @@ export function LoginPage() {
 
     setSubmitting(true);
     try {
-      await signIn(trimmedEmail, password);
+      const loggedInProfile = await signIn(trimmedEmail, password);
       showToast('Berhasil masuk ke akun Anda.');
-      if (fromPath) {
-        navigate(fromPath, { replace: true });
+      if (loggedInProfile?.role === 'admin') {
+        const adminTarget =
+          fromPath && fromPath.startsWith('/admin') ? fromPath : '/admin/dashboard';
+        navigate(adminTarget, { replace: true });
+      } else {
+        const customerTarget =
+          fromPath && !fromPath.startsWith('/admin') ? fromPath : '/';
+        navigate(customerTarget, { replace: true });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal masuk ke akun.');

@@ -35,15 +35,21 @@ export function ProtectedRoute() {
 }
 
 export function GuestOnlyRoute() {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, isAdmin, loading, profile } = useAuth();
   const location = useLocation();
 
-  if (loading) return <RouteAuthLoading />;
+  if (loading || (user && !profile)) return <RouteAuthLoading />;
 
   if (user) {
     const from = (location.state as { from?: string } | null)?.from;
-    const fallback = isAdmin ? '/admin/dashboard' : '/';
-    return <Navigate to={from || fallback} replace />;
+    const target = isAdmin
+      ? from && from.startsWith('/admin')
+        ? from
+        : '/admin/dashboard'
+      : from && !from.startsWith('/admin')
+        ? from
+        : '/';
+    return <Navigate to={target} replace />;
   }
 
   return <Outlet />;

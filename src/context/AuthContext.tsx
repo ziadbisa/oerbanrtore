@@ -10,7 +10,7 @@ interface AuthContextValue {
   loading: boolean;
   isAdmin: boolean;
   isConfigured: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string) => Promise<UserProfile | null>;
   signUp: (email: string, password: string, customerName: string) => Promise<{ needsConfirmation: boolean }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -40,23 +40,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
 
-  const loadProfileWithRetry = useCallback(async (u: User | null) => {
+  const loadProfileWithRetry = useCallback(async (u: User | null): Promise<UserProfile | null> => {
     if (!u) {
       setProfile(null);
-      return;
+      return null;
     }
     let prof = await fetchUserProfile(u.id);
     if (!prof) {
       await new Promise((r) => window.setTimeout(r, 350));
       prof = await fetchUserProfile(u.id);
     }
-    setProfile(
-      prof || {
-        id: u.id,
-        email: u.email || '',
-        role: 'customer',
-      }
-    );
+    const resolved: UserProfile = prof || {
+      id: u.id,
+      email: u.email || '',
+      role: 'customer',
+    };
+    setProfile(resolved);
+    return resolved;
   }, []);
 
   const refreshProfile = useCallback(async () => {
@@ -82,8 +82,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: subscription } = supabase.auth.onAuthStateChange(async (_event, session) => {
       if (!active) return;
       const sessionUser = session?.user ?? null;
-      setUser(sessionUser);
-      await loadProfileWithRetry(sessionUser);
+      if (sessionUser) {
+        setLoading(true);
+        setUser(sessionUser);
+        await loadProfileWithRetry(sessionUser);
+      } else {
+        setUser(null);
+        setProfile(null);
+      }
       if (active) setLoading(false);
     });
 
@@ -93,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [loadProfileWithRetry]);
 
-  const signIn = async (email: string, password: string) => {
+  const signIn = async (email: string, password: string): Promise<UserProfile | null> => {
     if (!supabase) {
       throw new Error('Konfigurasi Supabase tidak ditemukan di .env.');
     }
@@ -105,9 +111,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error(translateAuthError(error.message));
     }
     if (data.user) {
+      setLoading(true);
       setUser(data.user);
-      await loadProfileWithRetry(data.user);
+      const loaded = await loadProfileWithRetry(data.user);
+      setLoading(false);
+      return loaded;
     }
+    return null;
   };
 
   const signUp = async (email: string, password: string, customerName: string) => {
