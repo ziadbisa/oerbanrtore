@@ -11,6 +11,7 @@ import {
   extractHeightWeightFromMessage,
   formatCleanChatReply,
   formatResetCountdown,
+  limitToMaxParagraphs,
 } from '../src/utils/aiChatUtils.ts';
 import type { GarmentSize, Product } from '../src/types.ts';
 
@@ -312,8 +313,143 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
+export interface ProductDescriptionPayload {
+  name?: string;
+  category?: string;
+  filterTags?: string[];
+  price?: number;
+  fabricSpec?: string;
+  fitSilhouette?: string;
+  colorway?: string;
+  colorOptions?: string[];
+  measurements?: Product['measurements'];
+}
+
+export async function handleGenerateProductDescription(
+  payload: ProductDescriptionPayload
+): Promise<{ status: number; body: { description: string; model: string } | { error: string } }> {
+  const name = String(payload.name || '').trim();
+  const fabricSpec = String(payload.fabricSpec || '').trim();
+  const fitSilhouette = String(payload.fitSilhouette || '').trim();
+
+  if (!name) {
+    return { status: 400, body: { error: 'Isi Nama Produk terlebih dahulu sebelum generate deskripsi.' } };
+  }
+  if (!fabricSpec && !fitSilhouette) {
+    return {
+      status: 400,
+      body: { error: 'Isi minimal Material / Fabric Spec atau Siluet / Fit agar deskripsi akurat.' },
+    };
+  }
+
+  const apiKey = resolveGeminiApiKey();
+  if (!apiKey) {
+    return {
+      status: 503,
+      body: { error: 'GEMINI_API_KEY belum terpasang di environment server (.env).' },
+    };
+  }
+
+  const colorList =
+    payload.colorOptions && payload.colorOptions.length > 0
+      ? payload.colorOptions.join(', ')
+      : payload.colorway || '-';
+
+  const sizeInfo = payload.measurements
+    ? (['S', 'M', 'L', 'XL'] as GarmentSize[])
+        .map((sz) => {
+          const m = payload.measurements?.[sz];
+          return m ? `${sz}: LD ${m.chest}cm, P ${m.length}cm` : '';
+        })
+        .filter(Boolean)
+        .join(' | ')
+    : '-';
+
+  const systemInstruction = `Anda adalah Senior Fashion Copywriter untuk UrbanStore (OerbanStore), brand streetwear Indonesia untuk Gen Z usia 18-30 tahun.
+
+TUGAS:
+Tulis deskripsi produk yang menarik, persuasif, dan profesional berdasarkan DATA INPUT ADMIN.
+
+ATURAN MUTLAK:
+1. DILARANG KERAS mengarang atau menambahkan detail fiktif di luar DATA INPUT ADMIN (dilarang mengarang klaim anti-air/waterproof, jenis resleting YKK, saku rahasia, jahitan rantai, sertifikat, promo, atau keunggulan apa pun yang tidak tertulis di input).
+2. Panjang deskripsi MAKSIMAL 3 PARAGRAF singkat (pisahkan antar paragraf dengan 1 baris kosong). Jangan terlalu panjang.
+   - Paragraf 1: Hook & daya tarik utama produk berdasarkan nama, kategori, dan siluet/fit-nya.
+   - Paragraf 2: Keunggulan nyata dari Material / Fabric Spec, pilihan warna, serta kenyamanan ukuran/potongan.
+   - Paragraf 3: Ajakan styling harian yang relevan dan singkat untuk mendorong pembelian.
+3. DILARANG menggunakan tanda bintang (* atau **), pagar (#), backtick (\`), atau simbol markdown aneh. Tulis teks polos yang rapi.`;
+
+  const promptData = [
+    `Nama Produk: ${name}`,
+    `Kategori: ${payload.category || 'UNISEX'}`,
+    `Tag Katalog: ${(payload.filterTags || []).join(', ') || '-'}`,
+    `Harga: ${payload.price ? `Rp ${Number(payload.price).toLocaleString('id-ID')}` : '-'}`,
+    `Material / Fabric Spec: ${fabricSpec || '-'}`,
+    `Siluet / Fit: ${fitSilhouette || '-'}`,
+    `Warna Default: ${payload.colorway || '-'}`,
+    `Varian Warna: ${colorList}`,
+    `Ringkasan Size Chart: ${sizeInfo}`,
+  ].join('\n');
+
+  const ai = new GoogleGenAI({ apiKey });
+  let generatedText = '';
+  let usedModel = '';
+
+  for (const model of FREE_TIER_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: [{ role: 'user', parts: [{ text: `Buat deskripsi produk maksimal 3 paragraf dari data berikut:\n${promptData}` }] }],
+        config: {
+          systemInstruction,
+          temperature: 0.4,
+          maxOutputTokens: 420,
+        },
+      });
+      const candidate = response.text?.trim();
+      if (candidate) {
+        generatedText = limitToMaxParagraphs(candidate, 3);
+        usedModel = model;
+        break;
+      }
+    } catch {
+      // Try next free-tier model
+    }
+  }
+
+  if (!generatedText) {
+    return {
+      status: 502,
+      body: { error: 'Gagal menghasilkan deskripsi produk dari AI. Coba lagi sebentar.' },
+    };
+  }
+
+  return {
+    status: 200,
+    body: {
+      description: generatedText,
+      model: usedModel,
+    },
+  };
+}
+
 export async function handleNodeAiChatRequest(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const url = req.url || '';
+  if (url.startsWith('/api/ai-product-description')) {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'Method Not Allowed' });
+      return true;
+    }
+    try {
+      const raw = await readBody(req);
+      const parsed = (raw ? JSON.parse(raw) : {}) as ProductDescriptionPayload;
+      const result = await handleGenerateProductDescription(parsed);
+      sendJson(res, result.status, result.body);
+    } catch {
+      sendJson(res, 400, { error: 'Payload JSON tidak valid.' });
+    }
+    return true;
+  }
+
   if (!url.startsWith('/api/ai-chat')) {
     return false;
   }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ImagePlus, Upload } from 'lucide-react';
+import { ArrowLeft, ImagePlus, Loader2, Sparkles, Upload } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
   createProductAdmin,
@@ -62,6 +62,7 @@ export function AdminProductFormPage() {
     useState<Record<GarmentSize, SizeMeasurement>>(DEFAULT_MEASUREMENTS);
 
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [generatingDesc, setGeneratingDesc] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -124,6 +125,51 @@ export function AdminProductFormPage() {
       setError(err instanceof Error ? err.message : 'Gagal mengunggah gambar produk.');
     } finally {
       setUploadingImage(false);
+    }
+  };
+
+  const handleGenerateDescription = async () => {
+    setError(null);
+    if (!name.trim()) {
+      setError('Isi Nama Produk terlebih dahulu sebelum generate deskripsi AI.');
+      return;
+    }
+    setGeneratingDesc(true);
+    try {
+      const parsedColors = colorOptionsText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const res = await fetch('/api/ai-product-description', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          category,
+          filterTags,
+          price: Number(price) || 0,
+          fabricSpec: fabricSpec.trim(),
+          fitSilhouette: fitSilhouette.trim(),
+          colorway: colorway.trim(),
+          colorOptions: parsedColors,
+          measurements,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        description?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.description) {
+        setError(data.error || 'Gagal membuat deskripsi produk dengan AI.');
+        return;
+      }
+      setDescription(data.description);
+      showToast('Deskripsi produk berhasil dibuat AI (maks. 3 paragraf).');
+    } catch {
+      setError('Koneksi ke layanan AI gagal. Coba lagi sebentar.');
+    } finally {
+      setGeneratingDesc(false);
     }
   };
 
@@ -398,15 +444,35 @@ export function AdminProductFormPage() {
         </div>
 
         <div>
-          <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
-            Deskripsi Produk
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <label className="text-[11px] font-semibold uppercase text-text-muted">
+              Deskripsi Produk (Maks. 3 Paragraf)
+            </label>
+            <button
+              type="button"
+              disabled={generatingDesc}
+              onClick={handleGenerateDescription}
+              className="h-8 px-3 rounded-lg bg-primary text-volt-accent hover:bg-primary-container font-display text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              {generatingDesc ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Menyusun Deskripsi...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Generate Deskripsi AI</span>
+                </>
+              )}
+            </button>
+          </div>
           <textarea
-            rows={3}
+            rows={5}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Ceritakan detail potongan, bahan, dan gaya..."
-            className="w-full p-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm resize-none"
+            placeholder="Ceritakan detail potongan, bahan, dan gaya — atau klik Generate Deskripsi AI..."
+            className="w-full p-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm resize-y"
           />
         </div>
 

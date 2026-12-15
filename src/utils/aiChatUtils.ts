@@ -259,3 +259,17 @@ export function segmentChatTextWithProducts(
 
   return segments;
 }
+
+/**
+ * Cleans markdown artifacts and restricts output to at most N non-empty paragraphs.
+ */
+export function limitToMaxParagraphs(rawText: string, maxParagraphs: number = 3): string {
+  const cleaned = formatCleanChatReply(rawText);
+  if (!cleaned) return '';
+  const paragraphs = cleaned
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .slice(0, Math.max(1, maxParagraphs));
+  return paragraphs.join('\n\n');
+}

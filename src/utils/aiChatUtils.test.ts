@@ -8,6 +8,7 @@ import {
   evaluateQuotaWindow,
   extractHeightWeightFromMessage,
   formatCleanChatReply,
+  limitToMaxParagraphs,
   normalizeIndonesianWhatsApp,
   segmentChatTextWithProducts,
 } from './aiChatUtils.ts';
@@ -86,4 +87,11 @@ test('segmentChatTextWithProducts turns product names and /produk/slug links int
   assert.equal(productSegments.length, 2);
   assert.equal(productSegments[0].slug, 'heavyweight-boxy-tee-charcoal');
   assert.equal(productSegments[1].slug, 'cropped-utility-jacket-stone-grey');
+});
+
+test('limitToMaxParagraphs cleans asterisks and enforces max 3 paragraphs', () => {
+  const raw = '**Paragraf 1** bahan tebal.\n\nParagraf 2 nyaman.\n\nParagraf 3 cocok.\n\nParagraf 4 berlebih.';
+  const result = limitToMaxParagraphs(raw, 3);
+  assert.equal(result.includes('*'), false);
+  assert.equal(result.split(/\n{2,}/).length, 3);
 });
