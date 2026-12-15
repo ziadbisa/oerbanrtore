@@ -7,7 +7,6 @@ import {
   Loader2,
   MessageCircle,
   Phone,
-  RefreshCw,
   RotateCcw,
   Send,
   Sparkles,
@@ -155,22 +154,6 @@ export function AiCustomerServiceWidget() {
     setWaHandoffUrl(null);
   };
 
-  const handleResetTestSession = async () => {
-    handleClearChatView();
-    setQuotaRecord(null);
-    writeLocalQuota(quotaStorageKey, null);
-    setNowTick(Date.now());
-    try {
-      await fetch('/api/ai-chat/reset', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientKey }),
-      });
-    } catch {
-      // ignore offline error
-    }
-  };
-
   return () => window.clearInterval(timer);
   }, [isOpen]);
 
@@ -294,22 +277,6 @@ export function AiCustomerServiceWidget() {
     setWaHandoffUrl(null);
   };
 
-  const handleResetTestSession = async () => {
-    handleClearChatView();
-    setQuotaRecord(null);
-    writeLocalQuota(quotaStorageKey, null);
-    setNowTick(Date.now());
-    try {
-      await fetch('/api/ai-chat/reset', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientKey }),
-      });
-    } catch {
-      // ignore offline error
-    }
-  };
-
   return (
     <>
       {/* Floating Action Button */}
@@ -362,16 +329,6 @@ export function AiCustomerServiceWidget() {
             <div className="flex items-center gap-1 shrink-0 relative z-20">
               <button
                 type="button"
-                onClick={handleResetTestSession}
-                title="Refresh & Reset Kuota Chat (Test)"
-                aria-label="Refresh dan reset kuota chat untuk tes"
-                className="h-8 px-2 rounded-lg hover:bg-white/15 active:scale-95 flex items-center gap-1 text-[10px] font-mono font-bold text-volt-accent cursor-pointer transition-colors"
-              >
-                <RefreshCw className="w-3 h-3" />
-                <span>Reset</span>
-              </button>
-              <button
-                type="button"
                 onClick={handleClearChatView}
                 title="Bersihkan tampilan obrolan"
                 aria-label="Bersihkan tampilan obrolan"
@@ -400,22 +357,6 @@ export function AiCustomerServiceWidget() {
     setErrorMsg(null);
     setWaError(null);
     setWaHandoffUrl(null);
-  };
-
-  const handleResetTestSession = async () => {
-    handleClearChatView();
-    setQuotaRecord(null);
-    writeLocalQuota(quotaStorageKey, null);
-    setNowTick(Date.now());
-    try {
-      await fetch('/api/ai-chat/reset', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientKey }),
-      });
-    } catch {
-      // ignore offline error
-    }
   };
 
   return (
