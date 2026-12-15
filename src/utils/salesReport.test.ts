@@ -5,6 +5,7 @@ import {
   buildSalesReportCsv,
   computeSalesReportMetrics,
   filterOrdersByPeriod,
+  filterOrdersForProduct,
 } from './salesReport.ts';
 
 const SAMPLE_PRODUCTS: Product[] = [
@@ -138,4 +139,10 @@ test('buildSalesReportCsv generates BOM-prefixed CSV with order rows', () => {
   assert.equal(csv.startsWith('\uFEFF'), true);
   assert.match(csv, /OER-2026-0001/);
   assert.match(csv, /Jakarta Selatan/);
+});
+
+test('filterOrdersForProduct scopes orders and revenue to the selected product', () => {
+  const scoped = filterOrdersForProduct(SAMPLE_ORDERS, 'tee-1');
+  assert.equal(scoped.length, 1);
+  assert.equal(scoped[0].totalAmount, 400000);
 });

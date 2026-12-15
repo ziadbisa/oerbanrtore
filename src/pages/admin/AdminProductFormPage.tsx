@@ -295,11 +295,11 @@ export function AdminProductFormPage() {
         </div>
 
         <Link
-          to="/admin/laporan"
+          to={id ? `/admin/laporan?produk=${encodeURIComponent(id)}` : '/admin/laporan'}
           className="h-10 px-4 rounded-xl bg-surface-white border border-border-subtle font-display text-xs font-bold text-on-surface hover:bg-surface-container inline-flex items-center gap-1.5 shrink-0"
         >
           <BarChart3 className="w-4 h-4" />
-          <span>Laporan Penjualan</span>
+          <span>{isEditMode ? 'Laporan Penjualan Produk' : 'Laporan Penjualan'}</span>
         </Link>
       </div>
 

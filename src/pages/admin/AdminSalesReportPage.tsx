@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   BarChart3,
@@ -25,6 +25,7 @@ import {
   buildSalesReportCsv,
   computeSalesReportMetrics,
   filterOrdersByPeriod,
+  filterOrdersForProduct,
 } from '../../utils/salesReport';
 
 const PERIOD_OPTIONS: Array<{ id: ReportPeriod; label: string }> = [
@@ -37,6 +38,8 @@ const PERIOD_OPTIONS: Array<{ id: ReportPeriod; label: string }> = [
 ];
 
 export function AdminSalesReportPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedProductId = searchParams.get('produk') || '';
   const { showToast } = useStore();
   const [orders, setOrders] = useState<OrderReceipt[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -67,14 +70,24 @@ export function AdminSalesReportPage() {
     loadData();
   }, []);
 
-  const filteredOrders = useMemo(
-    () => filterOrdersByPeriod(orders, period, Date.now(), customStart, customEnd),
-    [orders, period, customStart, customEnd]
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.id === selectedProductId) || null,
+    [products, selectedProductId]
   );
 
+  const scopedProducts = useMemo(
+    () => (selectedProductId ? products.filter((p) => p.id === selectedProductId) : products),
+    [products, selectedProductId]
+  );
+
+  const filteredOrders = useMemo(() => {
+    const byPeriod = filterOrdersByPeriod(orders, period, Date.now(), customStart, customEnd);
+    return selectedProductId ? filterOrdersForProduct(byPeriod, selectedProductId) : byPeriod;
+  }, [orders, period, customStart, customEnd, selectedProductId]);
+
   const metrics = useMemo(
-    () => computeSalesReportMetrics(filteredOrders, products, lowStockThreshold),
-    [filteredOrders, products, lowStockThreshold]
+    () => computeSalesReportMetrics(filteredOrders, scopedProducts, lowStockThreshold),
+    [filteredOrders, scopedProducts, lowStockThreshold]
   );
 
   const maxDailyRevenue = useMemo(
@@ -178,7 +191,58 @@ export function AdminSalesReportPage() {
             />
           </div>
         )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Filter Produk Laporan"
+            value={selectedProductId}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val) {
+                setSearchParams({ produk: val });
+              } else {
+                setSearchParams({});
+              }
+            }}
+            className="h-9 px-3 rounded-xl bg-surface-container-low border border-border-subtle text-xs font-semibold text-on-surface"
+          >
+            <option value="">Semua Produk</option>
+            {products.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
+
+      {selectedProductId && (
+        <div className="p-4 rounded-2xl bg-primary text-on-primary flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs sm:text-sm">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-volt-accent block">
+              Filter Laporan Khusus Produk
+            </span>
+            <strong className="font-display">
+              {selectedProduct ? selectedProduct.name : selectedProductId}
+            </strong>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              to={`/admin/produk/${selectedProductId}/edit`}
+              className="h-8 px-3 rounded-lg bg-white/15 hover:bg-white/25 font-display text-xs font-bold inline-flex items-center"
+            >
+              Edit &amp; Stok Produk
+            </Link>
+            <button
+              type="button"
+              onClick={() => setSearchParams({})}
+              className="h-8 px-3 rounded-lg bg-volt-accent text-primary font-display text-xs font-bold cursor-pointer"
+            >
+              Semua Produk
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

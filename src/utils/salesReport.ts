@@ -126,6 +126,32 @@ export function filterOrdersByPeriod(
   });
 }
 
+/**
+ * Filters orders to those containing a specific product and scopes line items
+ * & order amount to that product for accurate per-product sales reporting.
+ */
+export function filterOrdersForProduct(
+  orders: OrderReceipt[],
+  productId: string
+): OrderReceipt[] {
+  if (!productId) return orders;
+  return orders
+    .map((order) => {
+      const matchingItems = order.items.filter((i) => i.productId === productId);
+      if (matchingItems.length === 0) return null;
+      const productTotal = matchingItems.reduce(
+        (sum, item) => sum + item.unitPrice * item.quantity,
+        0
+      );
+      return {
+        ...order,
+        items: matchingItems,
+        totalAmount: productTotal,
+      };
+    })
+    .filter((o): o is OrderReceipt => o !== null);
+}
+
 export function computeSalesReportMetrics(
   orders: OrderReceipt[],
   products: Product[],
