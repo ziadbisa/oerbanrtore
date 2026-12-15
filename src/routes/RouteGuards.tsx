@@ -1,6 +1,19 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Shield } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { OAUTH_FROM_STORAGE_KEY, useAuth } from '../context/AuthContext';
+
+function consumeStoredOAuthFrom(): string | null {
+  try {
+    const val = window.sessionStorage.getItem(OAUTH_FROM_STORAGE_KEY);
+    if (val) {
+      window.sessionStorage.removeItem(OAUTH_FROM_STORAGE_KEY);
+      return val;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
 
 function RouteAuthLoading() {
   return (
@@ -41,7 +54,8 @@ export function GuestOnlyRoute() {
   if (loading || (user && !profile)) return <RouteAuthLoading />;
 
   if (user) {
-    const from = (location.state as { from?: string } | null)?.from;
+    const stateFrom = (location.state as { from?: string } | null)?.from;
+    const from = stateFrom || consumeStoredOAuthFrom();
     const target = isAdmin
       ? from && from.startsWith('/admin')
         ? from

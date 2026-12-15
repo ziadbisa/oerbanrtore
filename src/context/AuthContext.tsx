@@ -10,27 +10,32 @@ interface AuthContextValue {
   loading: boolean;
   isAdmin: boolean;
   isConfigured: boolean;
-  signIn: (email: string, password: string) => Promise<UserProfile | null>;
-  signUp: (email: string, password: string, customerName: string) => Promise<{ needsConfirmation: boolean }>;
+  signInWithGoogle: (fromPath?: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+}
+
+export const OAUTH_FROM_STORAGE_KEY = 'oerbanstore_oauth_from_v1';
+
+export function resolveOAuthRedirectUrl(): string {
+  const isLocal =
+    window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+  const configuredSiteUrl = (import.meta.env.VITE_SITE_URL as string | undefined)
+    ?.trim()
+    .replace(/\/+$/, '');
+  const origin = isLocal || !configuredSiteUrl ? window.location.origin : configuredSiteUrl;
+  return `${origin}/login`;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function translateAuthError(message: string): string {
   const lower = message.toLowerCase();
+  if (lower.includes('provider is not enabled') || lower.includes('unsupported provider')) {
+    return 'Provider Google belum diaktifkan di Supabase Dashboard (Authentication -> Providers -> Google).';
+  }
   if (lower.includes('invalid login credentials')) {
     return 'Email atau password salah.';
-  }
-  if (lower.includes('email not confirmed')) {
-    return 'Email belum dikonfirmasi. Cek kotak masuk email Anda.';
-  }
-  if (lower.includes('user already registered')) {
-    return 'Email sudah terdaftar. Silakan masuk.';
-  }
-  if (lower.includes('password should be at least')) {
-    return 'Password minimal 6 karakter.';
   }
   return message;
 }
@@ -99,49 +104,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [loadProfileWithRetry]);
 
-  const signIn = async (email: string, password: string): Promise<UserProfile | null> => {
+  const signInWithGoogle = async (fromPath?: string) => {
     if (!supabase) {
       throw new Error('Konfigurasi Supabase tidak ditemukan di .env.');
     }
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-    if (error) {
-      throw new Error(translateAuthError(error.message));
+    try {
+      if (fromPath) {
+        window.sessionStorage.setItem(OAUTH_FROM_STORAGE_KEY, fromPath);
+      } else {
+        window.sessionStorage.removeItem(OAUTH_FROM_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage errors
     }
-    if (data.user) {
-      setLoading(true);
-      setUser(data.user);
-      const loaded = await loadProfileWithRetry(data.user);
-      setLoading(false);
-      return loaded;
-    }
-    return null;
-  };
 
-  const signUp = async (email: string, password: string, customerName: string) => {
-    if (!supabase) {
-      throw new Error('Konfigurasi Supabase tidak ditemukan di .env.');
-    }
-    const { data, error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
       options: {
-        data: {
-          customer_name: customerName.trim(),
+        redirectTo: resolveOAuthRedirectUrl(),
+        queryParams: {
+          access_type: 'offline',
+          prompt: 'select_account',
         },
       },
     });
     if (error) {
       throw new Error(translateAuthError(error.message));
     }
-    if (data.session?.user) {
-      setUser(data.session.user);
-      await loadProfileWithRetry(data.session.user);
-      return { needsConfirmation: false };
-    }
-    return { needsConfirmation: true };
   };
 
   const signOut = async () => {
@@ -159,8 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         isAdmin: profile?.role === 'admin',
         isConfigured: isSupabaseConfigured,
-        signIn,
-        signUp,
+        signInWithGoogle,
         signOut,
         refreshProfile,
       }}
