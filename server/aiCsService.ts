@@ -441,6 +441,7 @@ ATURAN MUTLAK:
 
 export interface SalesInsightPayload {
   periodLabel?: string;
+  focusTopic?: string;
   paidRevenue?: number;
   totalOrders?: number;
   paidOrdersCount?: number;
@@ -492,7 +493,7 @@ ATURAN MUTLAK:
             role: 'user',
             parts: [
               {
-                text: `Analisis data laporan penjualan berikut dan berikan insight strategis (maks 3 paragraf/poin):\n${summaryText}`,
+                text: `Analisis data laporan penjualan berikut (${payload.focusTopic || 'kondisi bisnis menyeluruh'}) dan berikan insight strategis dalam maks 3 paragraf/poin:\n${summaryText}`,
               },
             ],
           },

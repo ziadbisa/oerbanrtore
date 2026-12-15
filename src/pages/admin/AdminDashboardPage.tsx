@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
+  BarChart3,
   CheckCircle2,
   ClipboardList,
   Package,
@@ -10,6 +11,7 @@ import {
   Tag,
 } from 'lucide-react';
 import { AdminOrderVerifyActions } from '../../components/AdminOrderVerifyActions';
+import { AiBusinessInsightPanel } from '../../components/AiBusinessInsightPanel';
 import { formatIDR } from '../../data/catalog';
 import {
   fetchAllOrdersAdmin,
@@ -17,6 +19,8 @@ import {
   fetchPromoCodesAdmin,
 } from '../../services/supabaseApi';
 import { OrderReceipt, Product, PromoCodeRecord } from '../../types';
+import { loadAdminSettingsFromStorage } from '../../utils/adminSettings';
+import { computeSalesReportMetrics } from '../../utils/salesReport';
 
 export function AdminDashboardPage() {
   const [orders, setOrders] = useState<OrderReceipt[]>([]);
@@ -47,9 +51,15 @@ export function AdminDashboardPage() {
   const awaitingVerification = orders.filter((o) => o.paymentStatus === 'awaiting_verification');
   const paidOrders = orders.filter((o) => o.paymentStatus === 'paid');
   const totalRevenue = paidOrders.reduce((s, o) => s + o.totalAmount, 0);
+  const adminSettings = useMemo(() => loadAdminSettingsFromStorage(), []);
+  const lowStockThreshold = adminSettings.products.lowStockThreshold || 2;
   const lowStockCount = products.filter((p) =>
-    Object.values(p.stockBySize || {}).some((qty) => qty <= 2)
+    Object.values(p.stockBySize || {}).some((qty) => qty <= lowStockThreshold)
   ).length;
+  const reportMetrics = useMemo(
+    () => computeSalesReportMetrics(orders, products, lowStockThreshold),
+    [orders, products, lowStockThreshold]
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -130,6 +140,9 @@ export function AdminDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* AI Business Insight */}
+      <AiBusinessInsightPanel metrics={reportMetrics} periodLabel="Semua Waktu (Live)" />
 
       {/* Antrean Verifikasi Pembayaran */}
       <div className="bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-4">
@@ -215,16 +228,16 @@ export function AdminDashboardPage() {
         </Link>
 
         <Link
-          to="/admin/promo"
+          to="/admin/laporan"
           className="bg-surface-white rounded-2xl p-5 border border-border-subtle/60 hover:border-border-strong transition-colors flex items-center gap-3"
         >
-          <Tag className="w-5 h-5 text-on-surface shrink-0" />
+          <BarChart3 className="w-5 h-5 text-on-surface shrink-0" />
           <div>
             <span className="font-display text-sm font-bold text-on-surface block">
-              Promo & Voucher Diskon
+              Laporan Penjualan &amp; Insight
             </span>
             <span className="text-xs text-on-surface-variant">
-              Kelola potongan persentase & minimal subtotal
+              Grafik omzet, produk terlaris, export CSV &amp; AI
             </span>
           </div>
         </Link>

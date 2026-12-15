@@ -6,16 +6,15 @@ import {
   CreditCard,
   Download,
   Lightbulb,
-  Loader2,
   MapPin,
   Printer,
   RefreshCw,
   Ruler,
-  Sparkles,
   Tag,
   TrendingUp,
   Truck,
 } from 'lucide-react';
+import { AiBusinessInsightPanel } from '../../components/AiBusinessInsightPanel';
 import { useStore } from '../../context/StoreContext';
 import { formatIDR } from '../../data/catalog';
 import { fetchAllOrdersAdmin, fetchAllProductsAdmin } from '../../services/supabaseApi';
@@ -46,9 +45,6 @@ export function AdminSalesReportPage() {
   const [period, setPeriod] = useState<ReportPeriod>('30d');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
-
-  const [aiInsight, setAiInsight] = useState<string | null>(null);
-  const [aiLoading, setAiLoading] = useState(false);
 
   const adminSettings = useMemo(() => loadAdminSettingsFromStorage(), []);
   const lowStockThreshold = adminSettings.products.lowStockThreshold || 2;
@@ -100,49 +96,8 @@ export function AdminSalesReportPage() {
     showToast(`Laporan ${filteredOrders.length} transaksi diekspor ke CSV.`);
   };
 
-  const handleGenerateAiInsight = async () => {
-    setAiLoading(true);
-    try {
-      const periodLabel = PERIOD_OPTIONS.find((p) => p.id === period)?.label || period;
-      const res = await fetch('/api/ai-sales-insight', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          periodLabel,
-          paidRevenue: metrics.paidRevenue,
-          totalOrders: metrics.totalOrders,
-          paidOrdersCount: metrics.paidOrdersCount,
-          expiredOrCancelledCount: metrics.expiredOrCancelledCount,
-          paymentConversionRate: metrics.paymentConversionRate,
-          aov: metrics.aov,
-          pendingPotentialRevenue: metrics.pendingPotentialRevenue,
-          topProducts: metrics.topProducts.slice(0, 5),
-          sizeBreakdown: metrics.sizeBreakdown,
-          criticalBestSellers: metrics.criticalBestSellers.slice(0, 5).map((c) => ({
-            name: c.name,
-            lowSizes: c.lowSizes,
-          })),
-          slowMovingProducts: metrics.slowMovingProducts.slice(0, 5).map((s) => ({
-            name: s.name,
-            totalStock: s.totalStock,
-          })),
-          topCities: metrics.topCities.slice(0, 5),
-          paymentBreakdown: metrics.paymentBreakdown,
-          totalPromoDiscount: metrics.totalPromoDiscount,
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { insight?: string; error?: string };
-      if (!res.ok || !data.insight) {
-        showToast(data.error || 'Gagal membuat ringkasan AI.');
-        return;
-      }
-      setAiInsight(data.insight);
-    } catch {
-      showToast('Koneksi layanan AI gagal. Coba lagi sebentar.');
-    } finally {
-      setAiLoading(false);
-    }
-  };
+  const activePeriodLabel =
+    PERIOD_OPTIONS.find((p) => p.id === period)?.label || 'Periode Dipilih';
 
   return (
     <div className="flex flex-col gap-6 print:gap-4">
@@ -326,34 +281,13 @@ export function AdminSalesReportPage() {
           )}
         </div>
 
-        {/* Auto Insight & AI Business Executive Summary */}
+        {/* Auto Insight Card */}
         <div className="lg:col-span-5 bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Lightbulb className="w-4 h-4 text-on-surface" />
-              <h2 className="font-display text-base font-bold text-on-surface">
-                Insight Keadaan Toko
-              </h2>
-            </div>
-
-            <button
-              type="button"
-              disabled={aiLoading}
-              onClick={handleGenerateAiInsight}
-              className="h-8 px-3 rounded-lg bg-primary text-volt-accent hover:bg-primary-container font-display text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 print:hidden cursor-pointer"
-            >
-              {aiLoading ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Menganalisis...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Analisis AI</span>
-                </>
-              )}
-            </button>
+          <div className="flex items-center gap-2">
+            <Lightbulb className="w-4 h-4 text-on-surface" />
+            <h2 className="font-display text-base font-bold text-on-surface">
+              Ringkasan Data Otomatis
+            </h2>
           </div>
 
           <ul className="flex flex-col gap-2 text-xs text-on-surface-variant leading-relaxed">
@@ -366,17 +300,11 @@ export function AdminSalesReportPage() {
               </li>
             ))}
           </ul>
-
-          {aiInsight && (
-            <div className="p-3.5 rounded-xl bg-primary text-on-primary text-xs leading-relaxed whitespace-pre-line flex flex-col gap-1.5">
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-volt-accent">
-                Ringkasan Strategis AI
-              </span>
-              <span>{aiInsight}</span>
-            </div>
-          )}
         </div>
       </div>
+
+      {/* Dedicated AI Business Insight Section */}
+      <AiBusinessInsightPanel metrics={metrics} periodLabel={activePeriodLabel} />
 
       {/* Produk Terlaris, Distribusi Size & Kesehatan Stok */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
