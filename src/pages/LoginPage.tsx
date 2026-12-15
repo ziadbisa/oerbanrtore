@@ -7,7 +7,7 @@ import { useStore } from '../context/StoreContext';
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = (location.state as { from?: string } | null)?.from || '/';
+  const fromPath = (location.state as { from?: string } | null)?.from;
 
   const { isConfigured, signIn } = useAuth();
   const { showToast } = useStore();
@@ -36,7 +36,9 @@ export function LoginPage() {
     try {
       await signIn(trimmedEmail, password);
       showToast('Berhasil masuk ke akun Anda.');
-      navigate(redirectTo, { replace: true });
+      if (fromPath) {
+        navigate(fromPath, { replace: true });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal masuk ke akun.');
     } finally {
@@ -140,7 +142,7 @@ export function LoginPage() {
             Belum punya akun?{' '}
             <Link
               to="/register"
-              state={{ from: redirectTo }}
+              state={fromPath ? { from: fromPath } : undefined}
               className="font-bold text-primary hover:underline"
             >
               Daftar Akun Customer

@@ -139,6 +139,7 @@ export default function App() {
             <Route path="laporan" element={<AdminSalesReportPage />} />
             <Route path="promo" element={<AdminPromosPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
+            <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
           </Route>
         </Route>
 
