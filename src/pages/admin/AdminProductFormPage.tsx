@@ -1,11 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ImagePlus, Loader2, Sparkles, Upload } from 'lucide-react';
+import {
+  ArrowLeft,
+  BarChart3,
+  ImagePlus,
+  Loader2,
+  Package,
+  Plus,
+  Save,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
   createProductAdmin,
   fetchAllProductsAdmin,
   updateProductFullAdmin,
+  updateVariantStockAdmin,
 } from '../../services/supabaseApi';
 import { CatalogCategory, GarmentSize, Product, SizeMeasurement } from '../../types';
 import { uploadProductWebpImage } from '../../utils/imageUpload';
@@ -63,6 +74,7 @@ export function AdminProductFormPage() {
 
   const [uploadingImage, setUploadingImage] = useState(false);
   const [generatingDesc, setGeneratingDesc] = useState(false);
+  const [savingStock, setSavingStock] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -233,6 +245,26 @@ export function AdminProductFormPage() {
     }
   };
 
+  const handleQuickSaveStockOnly = async () => {
+    if (!id) return;
+    setSavingStock(true);
+    setError(null);
+    try {
+      await Promise.all(
+        SIZES.map((sz) => updateVariantStockAdmin(id, sz, Math.max(0, stockBySize[sz] ?? 0)))
+      );
+      await loadCatalog();
+      showToast(`Stok ${name || id} berhasil diperbarui.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan stok.');
+    } finally {
+      setSavingStock(false);
+    }
+  };
+
+  const totalStock = SIZES.reduce((sum, sz) => sum + Math.max(0, stockBySize[sz] || 0), 0);
+  const lowSizes = SIZES.filter((sz) => (stockBySize[sz] || 0) <= 2);
+
   if (loadingInitial) {
     return (
       <div className="bg-surface-white rounded-2xl p-10 text-center text-sm text-on-surface-variant">
@@ -243,22 +275,32 @@ export function AdminProductFormPage() {
 
   return (
     <div className="flex flex-col gap-6 max-w-4xl">
-      <div className="flex items-center gap-3">
-        <Link
-          to="/admin/produk"
-          aria-label="Kembali"
-          className="w-10 h-10 rounded-xl bg-surface-white border border-border-subtle flex items-center justify-center text-on-surface hover:bg-surface-container shrink-0"
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </Link>
-        <div>
-          <h1 className="font-display text-2xl font-bold text-on-surface tracking-tight">
-            {isEditMode ? `Edit Produk: ${name}` : 'Tambah Produk Baru'}
-          </h1>
-          <p className="text-xs sm:text-sm text-on-surface-variant">
-            Foto otomatis dikompres ke format WebP (maks. 5 MB) sebelum diunggah ke Storage.
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Link
+            to="/admin/produk"
+            aria-label="Kembali"
+            className="w-10 h-10 rounded-xl bg-surface-white border border-border-subtle flex items-center justify-center text-on-surface hover:bg-surface-container shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </Link>
+          <div>
+            <h1 className="font-display text-2xl font-bold text-on-surface tracking-tight">
+              {isEditMode ? `Edit Produk: ${name}` : 'Tambah Produk Baru'}
+            </h1>
+            <p className="text-xs sm:text-sm text-on-surface-variant">
+              Foto otomatis dikompres ke format WebP (maks. 5 MB) sebelum diunggah ke Storage.
+            </p>
+          </div>
         </div>
+
+        <Link
+          to="/admin/laporan"
+          className="h-10 px-4 rounded-xl bg-surface-white border border-border-subtle font-display text-xs font-bold text-on-surface hover:bg-surface-container inline-flex items-center gap-1.5 shrink-0"
+        >
+          <BarChart3 className="w-4 h-4" />
+          <span>Laporan Penjualan</span>
+        </Link>
       </div>
 
       <form
@@ -478,9 +520,53 @@ export function AdminProductFormPage() {
 
         {/* Stock & Size Chart */}
         <div className="flex flex-col gap-3">
-          <span className="text-[11px] font-semibold uppercase text-text-muted">
-            Stok & Size Chart (cm) per Ukuran
-          </span>
+          <div className="p-3.5 rounded-xl bg-surface-container-low border border-border-subtle flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Package className="w-4 h-4 text-on-surface shrink-0" />
+              <div className="text-xs">
+                <span className="font-display font-bold text-on-surface block">
+                  Info Stok Produk: {totalStock} pcs tersedia
+                </span>
+                <span className="text-on-surface-variant">
+                  {totalStock === 0
+                    ? 'Semua ukuran habis — perlu restock segera.'
+                    : lowSizes.length > 0
+                      ? `Stok menipis pada ukuran: ${lowSizes.join(', ')}`
+                      : 'Stok seluruh ukuran dalam kondisi aman.'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setStockBySize((prev) => ({
+                    S: (prev.S || 0) + 5,
+                    M: (prev.M || 0) + 5,
+                    L: (prev.L || 0) + 5,
+                    XL: (prev.XL || 0) + 5,
+                  }))
+                }
+                className="h-8 px-3 rounded-lg bg-surface-white border border-border-subtle font-display text-[11px] font-bold text-on-surface hover:bg-surface-container inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah Stok +5 Semua Size</span>
+              </button>
+              {isEditMode && (
+                <button
+                  type="button"
+                  disabled={savingStock}
+                  onClick={handleQuickSaveStockOnly}
+                  className="h-8 px-3 rounded-lg bg-emerald-primary text-white font-display text-[11px] font-bold inline-flex items-center gap-1 hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{savingStock ? 'Menyimpan...' : 'Simpan Stok'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {SIZES.map((sz) => (
               <div
@@ -489,19 +575,53 @@ export function AdminProductFormPage() {
               >
                 <div className="flex items-center justify-between">
                   <span className="font-display font-bold text-sm text-on-surface">Size {sz}</span>
-                  <span className="text-[10px] text-text-muted">Stok & cm</span>
+                  <span
+                    className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                      (stockBySize[sz] || 0) === 0
+                        ? 'bg-crimson-danger/10 text-crimson-danger'
+                        : (stockBySize[sz] || 0) <= 2
+                          ? 'bg-volt-accent text-on-surface'
+                          : 'bg-emerald-primary/15 text-emerald-primary'
+                    }`}
+                  >
+                    {stockBySize[sz] || 0} pcs
+                  </span>
                 </div>
-                <input
-                  type="number"
-                  min={0}
-                  value={stockBySize[sz]}
-                  onChange={(e) =>
-                    setStockBySize((prev) => ({ ...prev, [sz]: Number(e.target.value) }))
-                  }
-                  placeholder="Stok"
-                  aria-label={`Stok ${sz}`}
-                  className="h-9 px-2.5 rounded-lg bg-surface-white border border-border-subtle font-mono text-xs"
-                />
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={0}
+                    value={stockBySize[sz]}
+                    onChange={(e) =>
+                      setStockBySize((prev) => ({ ...prev, [sz]: Math.max(0, Number(e.target.value)) }))
+                    }
+                    placeholder="Stok"
+                    aria-label={`Stok ${sz}`}
+                    className="w-full h-9 px-2.5 rounded-lg bg-surface-white border border-border-subtle font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setStockBySize((prev) => ({ ...prev, [sz]: (prev[sz] || 0) + 1 }))
+                    }
+                    title={`Tambah 1 stok size ${sz}`}
+                    aria-label={`Tambah 1 stok size ${sz}`}
+                    className="h-9 px-2.5 rounded-lg bg-primary text-white font-mono text-xs font-bold hover:bg-primary-container shrink-0 cursor-pointer"
+                  >
+                    +1
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setStockBySize((prev) => ({ ...prev, [sz]: (prev[sz] || 0) + 5 }))
+                    }
+                    title={`Tambah 5 stok size ${sz}`}
+                    aria-label={`Tambah 5 stok size ${sz}`}
+                    className="h-9 px-2 rounded-lg bg-surface-white border border-border-subtle font-mono text-xs font-bold text-on-surface hover:bg-surface-container shrink-0 cursor-pointer"
+                  >
+                    +5
+                  </button>
+                </div>
                 <div className="grid grid-cols-2 gap-1.5 text-[10px]">
                   <label className="flex flex-col gap-0.5">
                     Dada
