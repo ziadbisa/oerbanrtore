@@ -9,6 +9,7 @@ import {
   extractHeightWeightFromMessage,
   formatCleanChatReply,
   normalizeIndonesianWhatsApp,
+  segmentChatTextWithProducts,
 } from './aiChatUtils.ts';
 
 test('formatCleanChatReply strips asterisks, headings, and markdown clutter cleanly', () => {
@@ -70,4 +71,19 @@ test('normalizeIndonesianWhatsApp validates and formats WA handoff links', () =>
   const url = buildWhatsAppHandoffUrl('6281234567890', '6289911223344', 'Cek stok L');
   assert.match(url, /^https:\/\/wa\.me\/6281234567890\?text=/);
   assert.match(decodeURIComponent(url), /6289911223344/);
+});
+
+test('segmentChatTextWithProducts turns product names and /produk/slug links into clickable segments', () => {
+  const prods = [
+    { name: 'Heavyweight Boxy Tee - Charcoal', slug: 'heavyweight-boxy-tee-charcoal' },
+    { name: 'Cropped Utility Jacket - Stone Grey', slug: 'cropped-utility-jacket-stone-grey' },
+  ];
+  const segments = segmentChatTextWithProducts(
+    'Coba cek Heavyweight Boxy Tee - Charcoal atau buka /produk/cropped-utility-jacket-stone-grey sekarang.',
+    prods
+  );
+  const productSegments = segments.filter((s) => s.type === 'product');
+  assert.equal(productSegments.length, 2);
+  assert.equal(productSegments[0].slug, 'heavyweight-boxy-tee-charcoal');
+  assert.equal(productSegments[1].slug, 'cropped-utility-jacket-stone-grey');
 });

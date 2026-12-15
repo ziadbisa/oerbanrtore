@@ -91,7 +91,7 @@ function formatCatalogSummary(catalog: CatalogPromptItem[]): string {
         .join(' | ');
 
       return [
-        `${idx + 1}. ${item.name} [Kategori: ${item.category}]`,
+        `${idx + 1}. ${item.name} [Kategori: ${item.category}] | Link: /produk/${item.slug}`,
         `   Harga: Rp ${item.price.toLocaleString('id-ID')} | Bahan: ${item.fabricSpec} | Fit: ${item.fitSilhouette}`,
         `   Warna: ${colors} | Stok: ${stockText} | Status: ${item.soldOut ? 'HABIS' : 'READY'}`,
         `   Size Chart: ${chart}`,
@@ -116,7 +116,7 @@ PERAN & GAYA BAHASA:
 - Bantu styling outfit, pilih warna, cek ketersediaan produk/stok, hitung rekomendasi ukuran dari BB/TB, serta info belanja di UrbanStore/OerbanStore (checkout, transfer QRIS/VA/e-wallet dengan batas bayar 1 jam, upload bukti transfer, invoice PDF, gratis ongkir reguler minimal Rp 500.000, garansi tukar size 7 hari, kode promo aktif misalnya OERBAN10 / URBAN10 jika berlaku).
 
 ATURAN KETAT (WAJIB DIPATUHI):
-1. DILARANG mengarang produk, harga, warna, bahan, atau stok di luar DATA KATALOG RESMI di bawah. Jika produk tidak ada atau stok size bernilai 0 / HABIS, katakan dengan jujur dan sarankan produk atau ukuran lain yang masih READY di katalog.
+1. DILARANG mengarang produk, harga, warna, bahan, atau stok di luar DATA KATALOG RESMI di bawah. Jika produk tidak ada atau stok size bernilai 0 / HABIS, katakan dengan jujur dan sarankan produk atau ukuran lain yang masih READY di katalog. Setiap kali merekomendasikan atau menyebut produk katalog, sebutkan nama produk persis seperti di katalog beserta link /produk/slug-nya agar bisa langsung diklik customer.
 2. DILARANG menjawab topik apa pun di luar konteks UrbanStore/OerbanStore (dilarang membahas pemrograman, politik, berita umum, matematika umum, resep masakan, curhat non-belanja, atau tugas sekolah). Jika ditanya di luar topik toko, tolak dengan sopan dan tawarkan bantuan terkait outfit, size, atau pesanan UrbanStore/OerbanStore.
 3. RUMUS RESMI SIZE DARI BB & TB:
    - Hitung: skor = (TB dalam cm x 0.45) + (BB dalam kg x 0.95).
@@ -328,6 +328,22 @@ export async function handleNodeAiChatRequest(req: IncomingMessage, res: ServerR
     const clientKey = parsedUrl.searchParams.get('clientKey') || '';
     const safeKey = clientKey ? `${clientKey.slice(0, 80)}::${remoteIp}` : remoteIp;
     sendJson(res, 200, { quota: getQuotaStatus(safeKey) });
+    return true;
+  }
+
+  if (req.method === 'POST' && url.startsWith('/api/ai-chat/reset')) {
+    try {
+      const raw = await readBody(req);
+      const parsed = (raw ? JSON.parse(raw) : {}) as { clientKey?: string };
+      const safeKey =
+        parsed.clientKey && parsed.clientKey.trim().length > 3
+          ? `${parsed.clientKey.trim().slice(0, 80)}::${remoteIp}`
+          : remoteIp;
+      serverQuotaStore.delete(safeKey);
+      sendJson(res, 200, { quota: getQuotaStatus(safeKey), reset: true });
+    } catch {
+      sendJson(res, 400, { error: 'Payload reset tidak valid.' });
+    }
     return true;
   }
 

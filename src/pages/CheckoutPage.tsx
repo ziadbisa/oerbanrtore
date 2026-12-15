@@ -9,6 +9,7 @@ import {
   ShoppingBag,
   Truck,
 } from 'lucide-react';
+import { IndonesianRegionFields } from '../components/IndonesianRegionFields';
 import { ResilientImage } from '../components/ResilientImage';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
@@ -435,37 +436,19 @@ export function CheckoutPage() {
                       placeholder="No. WhatsApp (08xxxxxxxx)"
                       className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
                     />
-                    <input
-                      type="text"
-                      value={province}
-                      onChange={(e) => setProvince(e.target.value)}
-                      placeholder="Provinsi (mis. DKI Jakarta)"
-                      className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
-                    />
-                    <input
-                      type="text"
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      placeholder="Kota / Kabupaten"
-                      className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
-                    />
-                    <input
-                      type="text"
-                      value={district}
-                      onChange={(e) => setDistrict(e.target.value)}
-                      placeholder="Kecamatan"
-                      className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
-                    />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={5}
-                      value={postalCode}
-                      onChange={(e) => setPostalCode(e.target.value)}
-                      placeholder="Kode Pos (5 digit)"
-                      className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
-                    />
                   </div>
+                  <IndonesianRegionFields
+                    province={province}
+                    city={city}
+                    district={district}
+                    postalCode={postalCode}
+                    onChange={(next) => {
+                      setProvince(next.province);
+                      setCity(next.city);
+                      setDistrict(next.district);
+                      setPostalCode(next.postalCode);
+                    }}
+                  />
                   <textarea
                     rows={2}
                     value={address}

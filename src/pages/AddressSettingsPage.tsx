@@ -9,6 +9,7 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
+import { IndonesianRegionFields } from '../components/IndonesianRegionFields';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 import { SavedAddress } from '../types';
@@ -330,61 +331,18 @@ export function AddressSettingsPage() {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5">
-                  Provinsi
-                </label>
-                <input
-                  type="text"
-                  value={province}
-                  onChange={(e) => setProvince(e.target.value)}
-                  placeholder="DKI Jakarta"
-                  className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5">
-                  Kota / Kabupaten
-                </label>
-                <input
-                  type="text"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder="Jakarta Selatan"
-                  className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5">
-                  Kecamatan
-                </label>
-                <input
-                  type="text"
-                  value={district}
-                  onChange={(e) => setDistrict(e.target.value)}
-                  placeholder="Kebayoran Baru"
-                  className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5">
-                  Kode Pos
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={5}
-                  value={postalCode}
-                  onChange={(e) => setPostalCode(e.target.value)}
-                  placeholder="12190"
-                  className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface"
-                />
-              </div>
-            </div>
+            <IndonesianRegionFields
+              province={province}
+              city={city}
+              district={district}
+              postalCode={postalCode}
+              onChange={(next) => {
+                setProvince(next.province);
+                setCity(next.city);
+                setDistrict(next.district);
+                setPostalCode(next.postalCode);
+              }}
+            />
 
             <div>
               <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5">

@@ -3,7 +3,7 @@
 --               Verifikasi Admin, & Proteksi Expiry Saat Sudah Upload Bukti
 -- ============================================================================
 
--- 1. Add payment verification columns to orders
+-- 1. Add payment verification columns to ordersr
 ALTER TABLE public.orders
   ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'unpaid',
   ADD COLUMN IF NOT EXISTS payment_proof_url text,

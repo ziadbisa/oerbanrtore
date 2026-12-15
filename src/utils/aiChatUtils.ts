@@ -203,3 +203,59 @@ export function buildWhatsAppHandoffUrl(
   }
   return `https://wa.me/${storeWaNumber}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
+
+export type ChatTextSegment =
+  | { type: 'text'; value: string }
+  | { type: 'product'; label: string; slug: string };
+
+/**
+ * Splits an AI reply into plain text and clickable product link segments
+ * by matching either `/produk/<slug>` paths or exact catalog product names.
+ */
+export function segmentChatTextWithProducts(
+  text: string,
+  products: Array<{ name: string; slug: string }>
+): ChatTextSegment[] {
+  if (!text) return [];
+  if (!products || products.length === 0) return [{ type: 'text', value: text }];
+
+  const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const sortedByLen = [...products].sort((a, b) => b.name.length - a.name.length);
+  const slugMap = new Map(products.map((p) => [p.slug.toLowerCase(), p]));
+  const nameMap = new Map(products.map((p) => [p.name.toLowerCase(), p]));
+
+  const patterns: string[] = [];
+  if (products.some((p) => p.slug)) {
+    patterns.push(`\\/produk\\/(?:${sortedByLen.map((p) => escapeRegex(p.slug)).join('|')})`);
+  }
+  sortedByLen.forEach((p) => {
+    if (p.name.trim()) patterns.push(escapeRegex(p.name));
+  });
+
+  if (patterns.length === 0) return [{ type: 'text', value: text }];
+
+  const regex = new RegExp(`(${patterns.join('|')})`, 'gi');
+  const parts = text.split(regex);
+  const segments: ChatTextSegment[] = [];
+
+  for (const part of parts) {
+    if (!part) continue;
+    const lower = part.toLowerCase();
+    if (lower.startsWith('/produk/')) {
+      const slugKey = lower.slice('/produk/'.length);
+      const matched = slugMap.get(slugKey);
+      if (matched) {
+        segments.push({ type: 'product', label: `Lihat ${matched.name}`, slug: matched.slug });
+        continue;
+      }
+    }
+    const matchedByName = nameMap.get(lower);
+    if (matchedByName) {
+      segments.push({ type: 'product', label: part, slug: matchedByName.slug });
+      continue;
+    }
+    segments.push({ type: 'text', value: part });
+  }
+
+  return segments;
+}

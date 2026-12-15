@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
+  ArrowUpRight,
   ExternalLink,
   Loader2,
   MessageCircle,
   Phone,
+  RefreshCw,
   RotateCcw,
   Send,
   Sparkles,
@@ -21,6 +24,7 @@ import {
   formatCleanChatReply,
   formatResetCountdown,
   normalizeIndonesianWhatsApp,
+  segmentChatTextWithProducts,
 } from '../utils/aiChatUtils';
 
 const STORE_WHATSAPP_NUMBER =
@@ -104,6 +108,7 @@ function formatTimeNow(): string {
 }
 
 export function AiCustomerServiceWidget() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { products, buyerProfile } = useStore();
 
@@ -143,7 +148,30 @@ export function AiCustomerServiceWidget() {
     if (!isOpen) return;
     setNowTick(Date.now());
     const timer = window.setInterval(() => setNowTick(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
+    const handleClearChatView = () => {
+    setMessages([INITIAL_WELCOME_MESSAGE]);
+    setErrorMsg(null);
+    setWaError(null);
+    setWaHandoffUrl(null);
+  };
+
+  const handleResetTestSession = async () => {
+    handleClearChatView();
+    setQuotaRecord(null);
+    writeLocalQuota(quotaStorageKey, null);
+    setNowTick(Date.now());
+    try {
+      await fetch('/api/ai-chat/reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientKey }),
+      });
+    } catch {
+      // ignore offline error
+    }
+  };
+
+  return () => window.clearInterval(timer);
   }, [isOpen]);
 
   useEffect(() => {
@@ -259,6 +287,29 @@ export function AiCustomerServiceWidget() {
     }
   };
 
+  const handleClearChatView = () => {
+    setMessages([INITIAL_WELCOME_MESSAGE]);
+    setErrorMsg(null);
+    setWaError(null);
+    setWaHandoffUrl(null);
+  };
+
+  const handleResetTestSession = async () => {
+    handleClearChatView();
+    setQuotaRecord(null);
+    writeLocalQuota(quotaStorageKey, null);
+    setNowTick(Date.now());
+    try {
+      await fetch('/api/ai-chat/reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientKey }),
+      });
+    } catch {
+      // ignore offline error
+    }
+  };
+
   return (
     <>
       {/* Floating Action Button */}
@@ -288,10 +339,10 @@ export function AiCustomerServiceWidget() {
       {isOpen && (
         <aside
           aria-label="Jendela Chat CS & Stylist UrbanStore"
-          className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[390px] h-[520px] max-h-[75vh] bg-surface-white rounded-2xl border border-border-subtle shadow-2xl flex flex-col overflow-hidden"
+          className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[390px] h-[520px] max-h-[calc(100vh-7rem)] bg-surface-white rounded-2xl border border-border-subtle shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Header */}
-          <div className="px-4 py-3 bg-primary text-on-primary flex items-center justify-between gap-2 shrink-0">
+          <div className="px-4 py-3 bg-primary text-on-primary flex items-center justify-between gap-2 shrink-0 relative z-10">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-full bg-volt-accent text-primary flex items-center justify-center shrink-0">
                 <Sparkles className="w-4 h-4" />
@@ -308,16 +359,23 @@ export function AiCustomerServiceWidget() {
               </div>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-1 shrink-0 relative z-20">
               <button
                 type="button"
-                onClick={() => {
-                  setMessages([INITIAL_WELCOME_MESSAGE]);
-                  setErrorMsg(null);
-                }}
+                onClick={handleResetTestSession}
+                title="Refresh & Reset Kuota Chat (Test)"
+                aria-label="Refresh dan reset kuota chat untuk tes"
+                className="h-8 px-2 rounded-lg hover:bg-white/15 active:scale-95 flex items-center gap-1 text-[10px] font-mono font-bold text-volt-accent cursor-pointer transition-colors"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Reset</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleClearChatView}
                 title="Bersihkan tampilan obrolan"
                 aria-label="Bersihkan tampilan obrolan"
-                className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-white/80 hover:text-white transition-colors"
+                className="w-8 h-8 rounded-lg hover:bg-white/15 active:scale-95 flex items-center justify-center text-white/90 hover:text-white cursor-pointer transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -326,7 +384,7 @@ export function AiCustomerServiceWidget() {
                 onClick={() => setIsOpen(false)}
                 title="Tutup chat"
                 aria-label="Tutup chat"
-                className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-white/80 hover:text-white transition-colors"
+                className="w-8 h-8 rounded-lg hover:bg-white/15 active:scale-95 flex items-center justify-center text-white/90 hover:text-white cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -337,7 +395,30 @@ export function AiCustomerServiceWidget() {
           <div className="flex-1 overflow-y-auto p-3.5 bg-surface-alabaster flex flex-col gap-3">
             {messages.map((msg) => {
               const isUser = msg.role === 'user';
-              return (
+              const handleClearChatView = () => {
+    setMessages([INITIAL_WELCOME_MESSAGE]);
+    setErrorMsg(null);
+    setWaError(null);
+    setWaHandoffUrl(null);
+  };
+
+  const handleResetTestSession = async () => {
+    handleClearChatView();
+    setQuotaRecord(null);
+    writeLocalQuota(quotaStorageKey, null);
+    setNowTick(Date.now());
+    try {
+      await fetch('/api/ai-chat/reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientKey }),
+      });
+    } catch {
+      // ignore offline error
+    }
+  };
+
+  return (
                 <div
                   key={msg.id}
                   className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
@@ -349,7 +430,23 @@ export function AiCustomerServiceWidget() {
                         : 'bg-surface-white text-on-surface border border-border-subtle/80 rounded-bl-sm shadow-2xs'
                     }`}
                   >
-                    {msg.text}
+                    {isUser
+                      ? msg.text
+                      : segmentChatTextWithProducts(msg.text, products).map((seg, idx) =>
+                          seg.type === 'product' ? (
+                            <button
+                              key={`${msg.id}-prod-${idx}`}
+                              type="button"
+                              onClick={() => navigate(`/produk/${seg.slug}`)}
+                              className="inline-flex items-center gap-0.5 font-semibold text-primary underline decoration-primary/40 hover:decoration-primary cursor-pointer mx-0.5"
+                            >
+                              <span>{seg.label}</span>
+                              <ArrowUpRight className="w-3 h-3 shrink-0" />
+                            </button>
+                          ) : (
+                            <span key={`${msg.id}-txt-${idx}`}>{seg.value}</span>
+                          )
+                        )}
                   </div>
                   <span className="font-mono text-[10px] text-text-muted mt-1 px-1">
                     {isUser ? 'Anda' : 'CS AI'} · {msg.timestamp}
