@@ -120,6 +120,7 @@ export interface OrderReceipt {
   userId?: string;
   orderNumber: string;
   createdAt: string;
+  createdAtIso?: string;
   paymentExpiresAt?: string;
   customerName: string;
   phone: string;

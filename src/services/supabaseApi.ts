@@ -489,6 +489,7 @@ function mapDbOrder(row: DbOrderRow): OrderReceipt {
       hour: '2-digit',
       minute: '2-digit',
     }),
+    createdAtIso: row.created_at,
     paymentExpiresAt: row.payment_expires_at || undefined,
     customerName: row.customer_name,
     phone: row.phone,

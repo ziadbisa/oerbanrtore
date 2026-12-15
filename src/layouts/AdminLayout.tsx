@@ -1,9 +1,9 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
+  BarChart3,
   LayoutDashboard,
   LogOut,
   Package,
-  PlusSquare,
   Settings,
   ShoppingBag,
   Store,
@@ -18,7 +18,7 @@ const ADMIN_NAV_ITEMS = [
   { to: '/admin/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
   { to: '/admin/pesanan', label: 'Pesanan', Icon: Package },
   { to: '/admin/produk', label: 'Produk & Stok', Icon: ShoppingBag },
-  { to: '/admin/produk/baru', label: 'Tambah Produk', Icon: PlusSquare },
+  { to: '/admin/laporan', label: 'Laporan Penjualan', Icon: BarChart3 },
   { to: '/admin/promo', label: 'Promo', Icon: Tag },
 ];
 

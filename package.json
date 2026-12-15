@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "node --test src/utils/checkout.test.ts src/utils/aiChatUtils.test.ts src/utils/notifications.test.ts src/utils/adminSettings.test.ts"
+    "test": "node --test src/utils/checkout.test.ts src/utils/aiChatUtils.test.ts src/utils/notifications.test.ts src/utils/adminSettings.test.ts src/utils/salesReport.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

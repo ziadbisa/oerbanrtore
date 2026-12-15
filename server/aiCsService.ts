@@ -439,8 +439,109 @@ ATURAN MUTLAK:
   };
 }
 
+export interface SalesInsightPayload {
+  periodLabel?: string;
+  paidRevenue?: number;
+  totalOrders?: number;
+  paidOrdersCount?: number;
+  expiredOrCancelledCount?: number;
+  paymentConversionRate?: number;
+  aov?: number;
+  pendingPotentialRevenue?: number;
+  topProducts?: Array<{ name: string; qtySold: number; revenue: number; remainingStock: number | null }>;
+  sizeBreakdown?: Array<{ size: string; qty: number; percent: number }>;
+  criticalBestSellers?: Array<{ name: string; lowSizes: string[] }>;
+  slowMovingProducts?: Array<{ name: string; totalStock: number }>;
+  topCities?: Array<{ city: string; ordersCount: number }>;
+  paymentBreakdown?: Array<{ label: string; count: number; percent: number }>;
+  totalPromoDiscount?: number;
+}
+
+export async function handleGenerateSalesInsight(
+  payload: SalesInsightPayload
+): Promise<{ status: number; body: { insight: string; model: string } | { error: string } }> {
+  const apiKey = resolveGeminiApiKey(['ADMIN_GEMINI_API_KEY', 'GEMINI_API_KEY']);
+  if (!apiKey) {
+    return {
+      status: 503,
+      body: { error: 'ADMIN_GEMINI_API_KEY belum terpasang di environment server (.env).' },
+    };
+  }
+
+  const systemInstruction = `Anda adalah Business & Retail Analyst untuk UrbanStore (OerbanStore), toko fashion streetwear Gen Z di Indonesia.
+
+TUGAS:
+Berikan ringkasan eksekutif kondisi toko saat ini dan 3 rekomendasi aksi konkret berdasarkan DATA LAPORAN PENJUALAN NYATA.
+
+ATURAN MUTLAK:
+1. Gunakan HANYA angka dan produk dari data input. DILARANG mengarang angka atau produk yang tidak ada.
+2. Maksimal 3 paragraf pendek (atau 1 ringkasan singkat + 3 poin rekomendasi bernomor).
+3. DILARANG memakai tanda bintang (* atau **), pagar (#), backtick (\`), atau simbol markdown aneh. Tulis polos & rapi dalam bahasa Indonesia profesional.`;
+
+  const summaryText = JSON.stringify(payload, null, 2);
+  const ai = new GoogleGenAI({ apiKey });
+  let insight = '';
+  let usedModel = '';
+
+  for (const model of FREE_TIER_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `Analisis data laporan penjualan berikut dan berikan insight strategis (maks 3 paragraf/poin):\n${summaryText}`,
+              },
+            ],
+          },
+        ],
+        config: {
+          systemInstruction,
+          temperature: 0.35,
+          maxOutputTokens: 450,
+        },
+      });
+      const candidate = response.text?.trim();
+      if (candidate) {
+        insight = limitToMaxParagraphs(candidate, 4);
+        usedModel = model;
+        break;
+      }
+    } catch {
+      // Try fallback model
+    }
+  }
+
+  if (!insight) {
+    return {
+      status: 502,
+      body: { error: 'Gagal menyusun insight bisnis AI. Coba lagi sebentar.' },
+    };
+  }
+
+  return { status: 200, body: { insight, model: usedModel } };
+}
+
 export async function handleNodeAiChatRequest(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const url = req.url || '';
+  if (url.startsWith('/api/ai-sales-insight')) {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'Method Not Allowed' });
+      return true;
+    }
+    try {
+      const raw = await readBody(req);
+      const parsed = (raw ? JSON.parse(raw) : {}) as SalesInsightPayload;
+      const result = await handleGenerateSalesInsight(parsed);
+      sendJson(res, result.status, result.body);
+    } catch {
+      sendJson(res, 400, { error: 'Payload JSON tidak valid.' });
+    }
+    return true;
+  }
+
   if (url.startsWith('/api/ai-product-description')) {
     if (req.method !== 'POST') {
       sendJson(res, 405, { error: 'Method Not Allowed' });
