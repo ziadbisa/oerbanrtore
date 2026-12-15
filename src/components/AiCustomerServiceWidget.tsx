@@ -21,6 +21,7 @@ import {
   consumeQuotaWindow,
   evaluateQuotaWindow,
   formatCleanChatReply,
+  formatCountdownClock,
   formatResetCountdown,
   normalizeIndonesianWhatsApp,
   segmentChatTextWithProducts,
@@ -146,15 +147,8 @@ export function AiCustomerServiceWidget() {
   useEffect(() => {
     if (!isOpen) return;
     setNowTick(Date.now());
-    const timer = window.setInterval(() => setNowTick(Date.now()), 30_000);
-    const handleClearChatView = () => {
-    setMessages([INITIAL_WELCOME_MESSAGE]);
-    setErrorMsg(null);
-    setWaError(null);
-    setWaHandoffUrl(null);
-  };
-
-  return () => window.clearInterval(timer);
+    const timer = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(timer);
   }, [isOpen]);
 
   useEffect(() => {
@@ -318,10 +312,12 @@ export function AiCustomerServiceWidget() {
                 <h2 className="font-display text-xs font-bold uppercase tracking-wider truncate">
                   CS &amp; Stylist UrbanStore
                 </h2>
-                <span className="font-mono text-[10px] text-white/80 block">
+                <span className="font-mono text-[10px] text-white/80 block tabular-nums">
                   {evaluatedQuota.exhausted
-                    ? `Kuota habis · Reset ${formatResetCountdown(evaluatedQuota.resetAt, nowTick)}`
-                    : `Sisa ${evaluatedQuota.remaining} dari ${AI_CHAT_MAX_MESSAGES} chat / 24 jam`}
+                    ? `Kuota habis · Reset ${formatCountdownClock(evaluatedQuota.resetAt, nowTick)}`
+                    : evaluatedQuota.count > 0
+                      ? `Sisa ${evaluatedQuota.remaining}/${AI_CHAT_MAX_MESSAGES} chat · Reset ${formatCountdownClock(evaluatedQuota.resetAt, nowTick)}`
+                      : `Sisa ${evaluatedQuota.remaining} dari ${AI_CHAT_MAX_MESSAGES} chat`}
                 </span>
               </div>
             </div>

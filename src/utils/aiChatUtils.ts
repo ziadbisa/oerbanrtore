@@ -84,6 +84,17 @@ export function formatResetCountdown(resetAtMs: number, nowMs: number = Date.now
 }
 
 /**
+ * Formats remaining time until quota reset as a live HH:MM:SS countdown clock.
+ */
+export function formatCountdownClock(resetAtMs: number, nowMs: number = Date.now()): string {
+  const totalSeconds = Math.max(0, Math.floor((resetAtMs - nowMs) / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return [hours, minutes, seconds].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
+/**
  * Removes asterisks (*), markdown headings, backticks, and noisy symbols from AI chat replies
  * so messages always render cleanly and professionally in plain structured text.
  */
