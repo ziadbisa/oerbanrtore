@@ -147,11 +147,14 @@ export function getQuotaStatus(clientKey: string) {
   };
 }
 
-function resolveGeminiApiKey(): string | undefined {
-  const isValidKey = (val?: string) => Boolean(val && val.trim() && val.trim() !== 'MY_GEMINI_API_KEY');
+function resolveGeminiApiKey(envVarNames: string[]): string | undefined {
+  const isValidKey = (val?: string) =>
+    Boolean(val && val.trim() && val.trim() !== 'MY_GEMINI_API_KEY');
 
-  if (isValidKey(process.env.GEMINI_API_KEY)) {
-    return process.env.GEMINI_API_KEY!.trim();
+  for (const varName of envVarNames) {
+    if (isValidKey(process.env[varName])) {
+      return process.env[varName]!.trim();
+    }
   }
 
   for (const filename of ['.env.local', '.env']) {
@@ -159,10 +162,12 @@ function resolveGeminiApiKey(): string | undefined {
     if (!fs.existsSync(filePath)) continue;
     try {
       const parsed = dotenv.parse(fs.readFileSync(filePath, 'utf8'));
-      const candidate = parsed.GEMINI_API_KEY?.trim();
-      if (isValidKey(candidate)) {
-        process.env.GEMINI_API_KEY = candidate;
-        return candidate;
+      for (const varName of envVarNames) {
+        const candidate = parsed[varName]?.trim();
+        if (isValidKey(candidate)) {
+          process.env[varName] = candidate;
+          return candidate;
+        }
       }
     } catch {
       // Ignore unreadable env file
@@ -209,13 +214,13 @@ export async function handleAiChatPayload(
     };
   }
 
-  const apiKey = resolveGeminiApiKey();
+  const apiKey = resolveGeminiApiKey(['CS_GEMINI_API_KEY', 'GEMINI_API_KEY']);
   if (!apiKey) {
     return {
       status: 503,
       body: {
         error:
-          'GEMINI_API_KEY belum terpasang di environment server (.env). Tambahkan GEMINI_API_KEY untuk mengaktifkan CS AI.',
+          'CS_GEMINI_API_KEY belum terpasang di environment server (.env). Tambahkan CS_GEMINI_API_KEY untuk mengaktifkan CS AI.',
       },
     };
   }
@@ -270,7 +275,7 @@ export async function handleAiChatPayload(
       status: 502,
       body: {
         error: errMsg.includes('API key')
-          ? 'GEMINI_API_KEY tidak valid atau belum aktif di Google AI Studio.'
+          ? 'CS_GEMINI_API_KEY tidak valid atau belum aktif di Google AI Studio.'
           : 'Asisten AI sedang sibuk. Silakan coba kirim ulang sebentar lagi.',
       },
     };
@@ -342,11 +347,13 @@ export async function handleGenerateProductDescription(
     };
   }
 
-  const apiKey = resolveGeminiApiKey();
+  const apiKey = resolveGeminiApiKey(['ADMIN_GEMINI_API_KEY', 'GEMINI_API_KEY']);
   if (!apiKey) {
     return {
       status: 503,
-      body: { error: 'GEMINI_API_KEY belum terpasang di environment server (.env).' },
+      body: {
+        error: 'ADMIN_GEMINI_API_KEY belum terpasang di environment server (.env).',
+      },
     };
   }
 
