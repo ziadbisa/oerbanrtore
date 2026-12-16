@@ -10,6 +10,8 @@ interface AuthContextValue {
   loading: boolean;
   isAdmin: boolean;
   isConfigured: boolean;
+  signIn: (email: string, password: string) => Promise<UserProfile | null>;
+  signUp: (email: string, password: string, customerName: string) => Promise<{ needsConfirmation: boolean }>;
   signInWithGoogle: (fromPath?: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -36,6 +38,15 @@ function translateAuthError(message: string): string {
   }
   if (lower.includes('invalid login credentials')) {
     return 'Email atau password salah.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Email belum dikonfirmasi. Cek kotak masuk email Anda.';
+  }
+  if (lower.includes('user already registered')) {
+    return 'Email sudah terdaftar. Silakan masuk.';
+  }
+  if (lower.includes('password should be at least')) {
+    return 'Password minimal 6 karakter.';
   }
   return message;
 }
@@ -104,6 +115,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [loadProfileWithRetry]);
 
+  const signIn = async (email: string, password: string): Promise<UserProfile | null> => {
+    if (!supabase) {
+      throw new Error('Konfigurasi Supabase tidak ditemukan di .env.');
+    }
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    if (error) {
+      throw new Error(translateAuthError(error.message));
+    }
+    if (data.user) {
+      setLoading(true);
+      setUser(data.user);
+      const loaded = await loadProfileWithRetry(data.user);
+      setLoading(false);
+      return loaded;
+    }
+    return null;
+  };
+
+  const signUp = async (email: string, password: string, customerName: string) => {
+    if (!supabase) {
+      throw new Error('Konfigurasi Supabase tidak ditemukan di .env.');
+    }
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        data: {
+          customer_name: customerName.trim(),
+        },
+      },
+    });
+    if (error) {
+      throw new Error(translateAuthError(error.message));
+    }
+    if (data.session?.user) {
+      setLoading(true);
+      setUser(data.session.user);
+      await loadProfileWithRetry(data.session.user);
+      setLoading(false);
+      return { needsConfirmation: false };
+    }
+    return { needsConfirmation: true };
+  };
+
   const signInWithGoogle = async (fromPath?: string) => {
     if (!supabase) {
       throw new Error('Konfigurasi Supabase tidak ditemukan di .env.');
@@ -148,6 +206,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         isAdmin: profile?.role === 'admin',
         isConfigured: isSupabaseConfigured,
+        signIn,
+        signUp,
         signInWithGoogle,
         signOut,
         refreshProfile,

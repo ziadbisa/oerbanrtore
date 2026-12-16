@@ -1,7 +1,18 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  LogIn,
+  Mail,
+  User,
+  UserPlus,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useStore } from '../context/StoreContext';
 
 interface GoogleAuthCardProps {
   mode: 'login' | 'register';
@@ -35,9 +46,21 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
   const location = useLocation();
   const fromPath = (location.state as { from?: string } | null)?.from;
 
-  const { isConfigured, signInWithGoogle } = useAuth();
-  const [submitting, setSubmitting] = useState(false);
+  const { isConfigured, signIn, signUp, signInWithGoogle } = useAuth();
+  const { showToast } = useStore();
+
+  const [customerName, setCustomerName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const [submittingGoogle, setSubmittingGoogle] = useState(false);
+  const [submittingManual, setSubmittingManual] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
+
+  const isRegister = mode === 'register';
+  const busy = submittingGoogle || submittingManual;
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -49,17 +72,73 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
 
   const handleGoogleContinue = async () => {
     setError(null);
-    setSubmitting(true);
+    setInfoMessage(null);
+    setSubmittingGoogle(true);
     try {
       await signInWithGoogle(fromPath);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memulai autentikasi Google.');
-      setSubmitting(false);
+      setSubmittingGoogle(false);
+    }
+  };
+
+  const handleManualSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setInfoMessage(null);
+
+    if (isRegister && customerName.trim().length < 2) {
+      setError('Masukkan nama lengkap Anda (minimal 2 karakter).');
+      return;
+    }
+
+    const trimmedEmail = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Masukkan alamat email yang valid.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password minimal 6 karakter.');
+      return;
+    }
+
+    setSubmittingManual(true);
+    try {
+      if (isRegister) {
+        const result = await signUp(trimmedEmail, password, customerName);
+        if (result.needsConfirmation) {
+          setInfoMessage('Pendaftaran berhasil! Cek email Anda untuk verifikasi sebelum masuk.');
+        } else {
+          showToast('Akun customer berhasil dibuat dan langsung masuk.');
+          navigate(fromPath && !fromPath.startsWith('/admin') ? fromPath : '/', { replace: true });
+        }
+      } else {
+        const loggedInProfile = await signIn(trimmedEmail, password);
+        showToast('Berhasil masuk ke akun Anda.');
+        if (loggedInProfile?.role === 'admin') {
+          const adminTarget =
+            fromPath && fromPath.startsWith('/admin') ? fromPath : '/admin/dashboard';
+          navigate(adminTarget, { replace: true });
+        } else {
+          const customerTarget = fromPath && !fromPath.startsWith('/admin') ? fromPath : '/';
+          navigate(customerTarget, { replace: true });
+        }
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : isRegister
+            ? 'Gagal mendaftarkan akun.'
+            : 'Gagal masuk ke akun.'
+      );
+    } finally {
+      setSubmittingManual(false);
     }
   };
 
   return (
-    <section className="w-full px-4 sm:px-6 lg:px-10 py-10 lg:py-16 bg-surface">
+    <section className="w-full px-4 sm:px-6 lg:px-10 py-8 lg:py-14 bg-surface">
       <div className="max-w-md mx-auto flex flex-col gap-5">
         <button
           type="button"
@@ -70,18 +149,18 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
           <ArrowLeft className="w-5 h-5" />
         </button>
 
-        <div className="bg-surface-white rounded-2xl p-6 sm:p-8 shadow-sm border border-border-subtle/60 flex flex-col gap-6">
+        <div className="bg-surface-white rounded-2xl p-6 sm:p-8 shadow-sm border border-border-subtle/60 flex flex-col gap-5">
           <div>
             <span className="font-mono text-[11px] uppercase tracking-wider text-secondary font-bold">
-              OERBANSTORE ACCOUNT
+              {isRegister ? 'CUSTOMER REGISTRATION' : 'OERBANSTORE ACCOUNT'}
             </span>
             <h1 className="font-display text-2xl font-bold text-on-surface mt-1">
-              {mode === 'register' ? 'Daftar atau Masuk Cepat' : 'Masuk ke OerbanStore'}
+              {isRegister ? 'Daftar Akun Baru' : 'Masuk ke OerbanStore'}
             </h1>
-            <p className="text-xs sm:text-sm text-on-surface-variant mt-1.5 leading-relaxed">
-              Satu klik dengan akun Google untuk masuk atau mendaftar otomatis. Role{' '}
-              <strong className="text-on-surface">Customer</strong> masuk ke Beranda, sedangkan{' '}
-              <strong className="text-on-surface">Admin</strong> diarahkan langsung ke Dashboard Admin.
+            <p className="text-xs sm:text-sm text-on-surface-variant mt-1">
+              {isRegister
+                ? 'Daftar cepat dengan Google atau isi email & password manual di bawah.'
+                : 'Masuk dengan Google atau gunakan email & password Anda.'}
             </p>
           </div>
 
@@ -97,13 +176,20 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
             </div>
           )}
 
+          {infoMessage && (
+            <div className="p-3.5 rounded-xl bg-emerald-primary/10 border border-emerald-primary/25 text-emerald-primary text-xs font-semibold">
+              {infoMessage}
+            </div>
+          )}
+
+          {/* Google OAuth CTA */}
           <button
             type="button"
-            disabled={!isConfigured || submitting}
+            disabled={!isConfigured || busy}
             onClick={handleGoogleContinue}
             className="w-full h-12 px-5 rounded-xl bg-surface-white hover:bg-surface-container-low border border-border-strong text-on-surface font-display text-sm font-bold inline-flex items-center justify-center gap-3 shadow-xs transition-all active:scale-[0.99] disabled:opacity-60 cursor-pointer"
           >
-            {submitting ? (
+            {submittingGoogle ? (
               <>
                 <Loader2 className="w-5 h-5 animate-spin text-primary" />
                 <span>Menghubungkan ke Google...</span>
@@ -116,12 +202,122 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
             )}
           </button>
 
-          <div className="p-3.5 rounded-xl bg-surface-container-low border border-border-subtle/60 flex items-start gap-2.5 text-[11px] text-on-surface-variant leading-relaxed">
-            <ShieldCheck className="w-4 h-4 text-emerald-primary shrink-0 mt-0.5" />
-            <span>
-              Autentikasi aman melalui Google OAuth 2.0 &amp; Supabase Auth. Akun baru otomatis mendapat hak akses Customer, sementara akun terdaftar dengan role Admin tetap terjaga.
+          {/* Divider */}
+          <div className="relative flex items-center justify-center">
+            <span className="h-px w-full bg-border-subtle" />
+            <span className="px-3 bg-surface-white font-mono text-[10px] uppercase tracking-wider text-text-muted whitespace-nowrap">
+              atau dengan email
             </span>
+            <span className="h-px w-full bg-border-subtle" />
           </div>
+
+          {/* Manual Email & Password Form */}
+          <form onSubmit={handleManualSubmit} className="flex flex-col gap-3.5">
+            {isRegister && (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="auth-name" className="font-mono text-[11px] uppercase text-text-muted">
+                  Nama Lengkap
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="auth-name"
+                    type="text"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    disabled={busy}
+                    placeholder="Nama lengkap Anda"
+                    className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="auth-email" className="font-mono text-[11px] uppercase text-text-muted">
+                Email
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  id="auth-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={busy}
+                  placeholder="nama@email.com"
+                  className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="auth-password" className="font-mono text-[11px] uppercase text-text-muted">
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={busy}
+                  placeholder="Minimal 6 karakter"
+                  className="w-full h-11 pl-10 pr-11 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-text-muted hover:text-on-surface absolute right-1.5 top-1/2 -translate-y-1/2"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={!isConfigured || busy}
+              className="w-full h-12 rounded-xl bg-primary text-on-primary hover:bg-primary-container font-display text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 mt-1 cursor-pointer"
+            >
+              {isRegister ? <UserPlus className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
+              <span>
+                {submittingManual
+                  ? 'Memproses...'
+                  : isRegister
+                    ? 'Daftar Sekarang'
+                    : 'Masuk dengan Email'}
+              </span>
+            </button>
+          </form>
+
+          <p className="text-xs text-center text-on-surface-variant pt-2 border-t border-border-subtle">
+            {isRegister ? (
+              <>
+                Sudah punya akun?{' '}
+                <Link
+                  to="/login"
+                  state={fromPath ? { from: fromPath } : undefined}
+                  className="font-bold text-primary hover:underline"
+                >
+                  Masuk ke Akun
+                </Link>
+              </>
+            ) : (
+              <>
+                Belum punya akun?{' '}
+                <Link
+                  to="/register"
+                  state={fromPath ? { from: fromPath } : undefined}
+                  className="font-bold text-primary hover:underline"
+                >
+                  Daftar Akun Customer
+                </Link>
+              </>
+            )}
+          </p>
         </div>
       </div>
     </section>
