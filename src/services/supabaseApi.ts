@@ -1,6 +1,7 @@
 import { CATALOG_PRODUCTS } from '../data/catalog';
 import { supabase } from '../lib/supabase';
 import {
+  AdminAccountRecord,
   BuyerProfile,
   CartItem,
   CatalogCategory,
@@ -157,6 +158,7 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile | nu
     id: data.id,
     email: data.email,
     role: data.role,
+    isOwner: Boolean(data.is_owner) || data.email?.toLowerCase() === 'ziadbisa@gmail.com',
     customerName: data.customer_name || undefined,
     phone: data.phone || undefined,
     address: data.address || undefined,
@@ -922,5 +924,39 @@ export async function saveStoreSettingsDb(settings: unknown): Promise<void> {
   });
   if (error && !error.message.toLowerCase().includes('store_settings')) {
     throw new Error(error.message);
+  }
+}
+
+// ============================================================================
+// Owner (Super Admin) — Admin Account Management RPCs
+// ============================================================================
+
+export async function fetchAdminAccountsOwnerRpc(): Promise<AdminAccountRecord[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc('owner_list_admin_accounts');
+  if (error) {
+    throw new Error(error.message || 'Gagal memuat daftar admin.');
+  }
+  return Array.isArray(data) ? (data as AdminAccountRecord[]) : [];
+}
+
+export async function addAdminByEmailOwnerRpc(email: string): Promise<AdminAccountRecord> {
+  if (!supabase) throw new Error('Supabase tidak aktif.');
+  const { data, error } = await supabase.rpc('owner_add_admin_by_email', {
+    p_email: email.trim(),
+  });
+  if (error) {
+    throw new Error(error.message || 'Gagal menambahkan akun admin.');
+  }
+  return data as AdminAccountRecord;
+}
+
+export async function removeAdminOwnerRpc(userId: string): Promise<void> {
+  if (!supabase) throw new Error('Supabase tidak aktif.');
+  const { error } = await supabase.rpc('owner_remove_admin', {
+    p_user_id: userId,
+  });
+  if (error) {
+    throw new Error(error.message || 'Gagal menghapus akses admin.');
   }
 }

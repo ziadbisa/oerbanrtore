@@ -99,6 +99,7 @@ export interface UserProfile {
   id: string;
   email: string;
   role: UserRole;
+  isOwner?: boolean;
   customerName?: string;
   phone?: string;
   address?: string;
@@ -107,6 +108,15 @@ export interface UserProfile {
   district?: string;
   postalCode?: string;
   notes?: string;
+}
+
+export interface AdminAccountRecord {
+  id: string;
+  email: string;
+  customerName?: string;
+  role: UserRole;
+  isOwner: boolean;
+  createdAt?: string;
 }
 
 export type CheckoutMode = 'cart' | 'direct';

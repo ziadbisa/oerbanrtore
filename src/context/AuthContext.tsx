@@ -9,24 +9,30 @@ interface AuthContextValue {
   profile: UserProfile | null;
   loading: boolean;
   isAdmin: boolean;
+  isOwner: boolean;
   isConfigured: boolean;
   signIn: (email: string, password: string) => Promise<UserProfile | null>;
   signUp: (email: string, password: string, customerName: string) => Promise<{ needsConfirmation: boolean }>;
   signInWithGoogle: (fromPath?: string) => Promise<void>;
+  sendPasswordResetEmail: (email: string) => Promise<void>;
+  updatePassword: (newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
 
 export const OAUTH_FROM_STORAGE_KEY = 'oerbanstore_oauth_from_v1';
 
-export function resolveOAuthRedirectUrl(): string {
+export function resolveSiteOrigin(): string {
   const isLocal =
     window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
   const configuredSiteUrl = (import.meta.env.VITE_SITE_URL as string | undefined)
     ?.trim()
     .replace(/\/+$/, '');
-  const origin = isLocal || !configuredSiteUrl ? window.location.origin : configuredSiteUrl;
-  return `${origin}/login`;
+  return isLocal || !configuredSiteUrl ? window.location.origin : configuredSiteUrl;
+}
+
+export function resolveOAuthRedirectUrl(): string {
+  return `${resolveSiteOrigin()}/login`;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -191,6 +197,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const sendPasswordResetEmail = async (email: string) => {
+    if (!supabase) {
+      throw new Error('Konfigurasi Supabase tidak ditemukan di .env.');
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${resolveSiteOrigin()}/reset-password`,
+    });
+    if (error) {
+      throw new Error(translateAuthError(error.message));
+    }
+  };
+
+  const updatePassword = async (newPassword: string) => {
+    if (!supabase) {
+      throw new Error('Konfigurasi Supabase tidak ditemukan di .env.');
+    }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      throw new Error(translateAuthError(error.message));
+    }
+  };
+
   const signOut = async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
@@ -204,11 +232,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         profile,
         loading,
-        isAdmin: profile?.role === 'admin',
+        isAdmin: profile?.role === 'admin' || Boolean(profile?.isOwner),
+        isOwner: Boolean(profile?.isOwner) || profile?.email?.toLowerCase() === 'ziadbisa@gmail.com',
         isConfigured: isSupabaseConfigured,
         signIn,
         signUp,
         signInWithGoogle,
+        sendPasswordResetEmail,
+        updatePassword,
         signOut,
         refreshProfile,
       }}

@@ -252,9 +252,19 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="auth-password" className="font-mono text-[11px] uppercase text-text-muted">
-                Password
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="auth-password" className="font-mono text-[11px] uppercase text-text-muted">
+                  Password
+                </label>
+                {!isRegister && (
+                  <Link
+                    to="/lupa-password"
+                    className="text-xs font-medium text-on-surface underline hover:opacity-75"
+                  >
+                    Lupa password?
+                  </Link>
+                )}
+              </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input

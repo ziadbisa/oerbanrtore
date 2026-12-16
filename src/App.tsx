@@ -25,6 +25,12 @@ const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default:
 const RegisterPage = lazy(() =>
   import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage }))
 );
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage }))
+);
+const ResetPasswordPage = lazy(() =>
+  import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage }))
+);
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
@@ -103,10 +109,14 @@ export default function App() {
           <Route path="/lacak-pesanan" element={<TrackOrderPage />} />
           <Route path="/lacak-pesanan/:orderNumber" element={<TrackOrderPage />} />
 
+          {/* Recovery Link Route (outside GuestOnlyRoute so PASSWORD_RECOVERY session stays accessible) */}
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+
           {/* Guest-Only Auth Routes */}
           <Route element={<GuestOnlyRoute />}>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/lupa-password" element={<ForgotPasswordPage />} />
           </Route>
 
           {/* Protected User Routes */}
