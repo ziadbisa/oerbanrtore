@@ -220,3 +220,6 @@ GRANT EXECUTE ON FUNCTION public.is_owner() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.owner_list_admin_accounts() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.owner_add_admin_by_email(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.owner_remove_admin(uuid) TO authenticated;
+
+-- Reload PostgREST schema cache so RPCs are immediately callable
+NOTIFY pgrst, 'reload schema';

@@ -931,11 +931,20 @@ export async function saveStoreSettingsDb(settings: unknown): Promise<void> {
 // Owner (Super Admin) — Admin Account Management RPCs
 // ============================================================================
 
+function formatOwnerRpcError(message: string | undefined, fallback: string): string {
+  const msg = message || fallback;
+  const lower = msg.toLowerCase();
+  if (lower.includes('schema cache') || lower.includes('could not find the function')) {
+    return 'Migrasi Owner belum dijalankan di Supabase. Jalankan supabase/migrations/010_owner_super_admin.sql di Supabase SQL Editor lalu refresh.';
+  }
+  return msg;
+}
+
 export async function fetchAdminAccountsOwnerRpc(): Promise<AdminAccountRecord[]> {
   if (!supabase) return [];
   const { data, error } = await supabase.rpc('owner_list_admin_accounts');
   if (error) {
-    throw new Error(error.message || 'Gagal memuat daftar admin.');
+    throw new Error(formatOwnerRpcError(error.message, 'Gagal memuat daftar admin.'));
   }
   return Array.isArray(data) ? (data as AdminAccountRecord[]) : [];
 }
@@ -946,7 +955,7 @@ export async function addAdminByEmailOwnerRpc(email: string): Promise<AdminAccou
     p_email: email.trim(),
   });
   if (error) {
-    throw new Error(error.message || 'Gagal menambahkan akun admin.');
+    throw new Error(formatOwnerRpcError(error.message, 'Gagal menambahkan akun admin.'));
   }
   return data as AdminAccountRecord;
 }
@@ -957,6 +966,6 @@ export async function removeAdminOwnerRpc(userId: string): Promise<void> {
     p_user_id: userId,
   });
   if (error) {
-    throw new Error(error.message || 'Gagal menghapus akses admin.');
+    throw new Error(formatOwnerRpcError(error.message, 'Gagal menghapus akses admin.'));
   }
 }
