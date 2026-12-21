@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Download, FileText, Printer } from 'lucide-react';
+import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
-import { formatIDR } from '../data/catalog';
 import { PAYMENT_DESTINATIONS } from '../data/paymentAccounts';
 import { trackOrderByNumberDb } from '../services/supabaseApi';
 import { OrderReceipt } from '../types';
+import { formatIDR } from '../utils/formatters';
 
 function computeSubtotal(order: OrderReceipt): number {
   if (typeof order.subtotalAmount === 'number') return order.subtotalAmount;
@@ -79,6 +80,7 @@ export function OrderInvoicePage() {
 
   return (
     <div className="min-h-screen bg-surface-container-low py-6 px-4 sm:px-6 print:bg-white print:p-0">
+      <SeoHead title={`Invoice #INV-${order.orderNumber} — OerbanStore`} noindex />
       {/* Toolbar (hidden when printing PDF) */}
       <div className="max-w-3xl mx-auto mb-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <button
@@ -111,9 +113,9 @@ export function OrderInvoicePage() {
             <p className="text-xs text-text-muted mt-1">
               Editorial Streetwear Indonesia · Garansi Tukar Size 7 Hari
             </p>
-            <div className="mt-3 font-mono text-sm font-bold text-on-surface">
+            <h1 className="mt-3 font-mono text-sm font-bold text-on-surface">
               INVOICE #INV-{order.orderNumber}
-            </div>
+            </h1>
             <div className="text-xs text-on-surface-variant">Tanggal: {order.createdAt}</div>
           </div>
 

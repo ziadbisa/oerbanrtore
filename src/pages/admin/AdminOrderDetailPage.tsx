@@ -9,14 +9,15 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { formatIDR } from '../../data/catalog';
 import {
   adminVerifyPaymentRpc,
   deleteOrderAdmin,
-  fetchAllOrdersAdmin,
+  trackOrderByNumberDb,
   updateOrderStatusAdmin,
 } from '../../services/supabaseApi';
 import { OrderReceipt, OrderStatus } from '../../types';
+import { formatIDR } from '../../utils/formatters';
+import { sanitizeSafeAssetUrl } from '../../utils/security';
 
 const ORDER_STATUS_OPTIONS: Array<{ status: OrderStatus; step: number; label: string }> = [
   { status: 'pending_payment', step: 0, label: 'Menunggu Pembayaran' },
@@ -40,9 +41,7 @@ export function AdminOrderDetailPage() {
   const loadOrder = async () => {
     setLoading(true);
     try {
-      const all = await fetchAllOrdersAdmin();
-      const found =
-        all.find((o) => o.orderNumber.toUpperCase() === orderNumber?.toUpperCase()) || null;
+      const found = orderNumber ? await trackOrderByNumberDb(orderNumber) : null;
       setOrder(found);
     } finally {
       setLoading(false);
@@ -188,39 +187,45 @@ export function AdminOrderDetailPage() {
               </span>
             </div>
 
-            {order.paymentProofUrl ? (
-              <div className="flex flex-col gap-3">
-                <a
-                  href={order.paymentProofUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block rounded-xl overflow-hidden border border-border-subtle max-w-sm bg-surface-container-low"
-                >
-                  <img
-                    src={order.paymentProofUrl}
-                    alt={`Bukti transfer ${order.orderNumber}`}
-                    className="w-full h-56 object-contain"
-                  />
-                </a>
-                <a
-                  href={order.paymentProofUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs font-bold text-on-surface inline-flex items-center gap-1 hover:underline"
-                >
-                  Buka Gambar Ukuran Penuh <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
-            ) : (
-              <div className="p-4 rounded-xl bg-surface-container-low text-xs text-on-surface-variant">
-                Pembeli belum mengunggah foto bukti transfer.
-              </div>
-            )}
+            {(() => {
+              const safeProofUrl = sanitizeSafeAssetUrl(order.paymentProofUrl);
+              return safeProofUrl ? (
+                <div className="flex flex-col gap-3">
+                  <a
+                    href={safeProofUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block rounded-xl overflow-hidden border border-border-subtle max-w-sm bg-surface-container-low"
+                  >
+                    <img
+                      src={safeProofUrl}
+                      alt={`Bukti transfer ${order.orderNumber}`}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-56 object-contain"
+                    />
+                  </a>
+                  <a
+                    href={safeProofUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-bold text-on-surface inline-flex items-center gap-1 hover:underline"
+                  >
+                    Buka Gambar Ukuran Penuh <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              ) : (
+                <div className="p-4 rounded-xl bg-surface-container-low text-xs text-on-surface-variant">
+                  Pembeli belum mengunggah foto bukti transfer.
+                </div>
+              );
+            })()}
 
             {order.paymentStatus !== 'paid' && (
               <div className="pt-3 border-t border-border-subtle/60 flex flex-col gap-3">
                 <input
                   type="text"
+                  aria-label="Alasan penolakan bukti pembayaran (opsional)"
                   value={rejectReason}
                   onChange={(e) => setRejectReason(e.target.value)}
                   placeholder="Alasan penolakan (wajib jika menolak bukti)"

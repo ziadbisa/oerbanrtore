@@ -1,5 +1,7 @@
+import { memo } from 'react';
+import { Link } from 'react-router-dom';
 import { Bell, BellRing, Heart, Plus, Star } from 'lucide-react';
-import { formatIDR } from '../data/catalog';
+import { formatIDR } from '../utils/formatters';
 import { GarmentSize, Product } from '../types';
 import { ResilientImage } from './ResilientImage';
 
@@ -8,14 +10,14 @@ interface ProductCardProps {
   selectedSize: GarmentSize;
   isFavorite: boolean;
   hasRestockAlert: boolean;
-  onInspect: (product: Product, preferredSize: GarmentSize) => void;
+  onInspect?: (product: Product, preferredSize: GarmentSize) => void;
   onToggleWishlist: (productId: string) => void;
   onQuickAdd: (product: Product, size: GarmentSize) => void;
   onToggleRestockAlert: (productId: string) => void;
   showBatchLabel?: boolean;
 }
 
-export function ProductCard({
+export const ProductCard = memo(function ProductCard({
   product,
   selectedSize,
   isFavorite,
@@ -26,6 +28,22 @@ export function ProductCard({
   onToggleRestockAlert,
   showBatchLabel = false,
 }: ProductCardProps) {
+  const productHref = `/produk/${product.slug}?size=${selectedSize}`;
+
+  const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (
+      onInspect &&
+      e.button === 0 &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.shiftKey &&
+      !e.altKey
+    ) {
+      e.preventDefault();
+      onInspect(product, selectedSize);
+    }
+  };
+
   return (
     <article
       className={`group flex flex-col bg-surface-white rounded-xl overflow-hidden shadow-sm border border-border-subtle/50 transition-transform duration-150 hover:-translate-y-0.5 ${
@@ -34,22 +52,24 @@ export function ProductCard({
     >
       {/* Product Media Container */}
       <div className="relative w-full aspect-[3/4] bg-surface-container overflow-hidden">
-        <button
-          type="button"
-          onClick={() => onInspect(product, selectedSize)}
+        <Link
+          to={productHref}
+          onClick={handleLinkClick}
           className="w-full h-full block text-left focus-visible:outline-2 focus-visible:outline-primary"
           aria-label={`Lihat detail ${product.name}`}
         >
           <ResilientImage
             src={product.image}
             alt={product.imageAlt}
+            width={600}
+            height={800}
             loading="lazy"
             className={`w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03] ${
               product.soldOut ? 'grayscale opacity-65' : ''
             }`}
             fallbackLabel={product.name}
           />
-        </button>
+        </Link>
 
         {/* Single Restrained Corner Tag */}
         {product.shortTag && (
@@ -80,6 +100,7 @@ export function ProductCard({
             className="absolute top-2 right-2 w-9 h-9 rounded-full bg-surface-white/90 backdrop-blur-sm flex items-center justify-center text-on-surface shadow-sm hover:bg-surface-white active:scale-90 transition-all"
           >
             <Heart
+              aria-hidden="true"
               className={`w-4 h-4 ${
                 isFavorite ? 'fill-crimson-danger text-crimson-danger' : 'text-on-surface'
               }`}
@@ -101,7 +122,7 @@ export function ProductCard({
             <span className="uppercase">{product.category}</span>
             {product.rating !== null ? (
               <span className="flex items-center gap-1 text-on-surface tabular-nums">
-                <Star className="w-3 h-3 fill-volt-accent text-primary" />
+                <Star className="w-3 h-3 fill-volt-accent text-primary" aria-hidden="true" />
                 {product.rating.toFixed(1)}
               </span>
             ) : (
@@ -109,10 +130,10 @@ export function ProductCard({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => onInspect(product, selectedSize)}
-            className="text-left w-full mt-1"
+          <Link
+            to={productHref}
+            onClick={handleLinkClick}
+            className="text-left w-full mt-1 block"
           >
             <h3
               className={`font-display text-sm leading-snug font-semibold line-clamp-2 hover:underline ${
@@ -121,7 +142,7 @@ export function ProductCard({
             >
               {product.name}
             </h3>
-          </button>
+          </Link>
         </div>
 
         <div className="pt-2 border-t border-border-subtle/50 flex items-center justify-between gap-2">
@@ -149,13 +170,19 @@ export function ProductCard({
               aria-label={`Tambah ${product.name} size ${selectedSize} ke keranjang`}
               className="h-9 px-2.5 rounded-lg bg-surface-container hover:bg-primary hover:text-on-primary text-on-surface font-display text-[11px] font-bold flex items-center gap-1 transition-colors active:scale-95 shrink-0 whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{selectedSize}</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={() => onToggleRestockAlert(product.id)}
+              aria-pressed={hasRestockAlert}
+              aria-label={
+                hasRestockAlert
+                  ? `Batalkan pengingat stok ${product.name}`
+                  : `Ingatkan saat ${product.name} tersedia kembali`
+              }
               className={`h-9 px-2.5 rounded-lg font-display text-[11px] font-bold flex items-center gap-1 transition-colors shrink-0 whitespace-nowrap ${
                 hasRestockAlert
                   ? 'bg-volt-accent text-primary'
@@ -164,12 +191,12 @@ export function ProductCard({
             >
               {hasRestockAlert ? (
                 <>
-                  <BellRing className="w-3.5 h-3.5" />
+                  <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Terdaftar</span>
                 </>
               ) : (
                 <>
-                  <Bell className="w-3.5 h-3.5" />
+                  <Bell className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Ingatkan</span>
                 </>
               )}
@@ -179,4 +206,4 @@ export function ProductCard({
       </div>
     </article>
   );
-}
+});

@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { CartView } from '../components/CartView';
+import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 import { validatePromoViaRpc } from '../services/supabaseApi';
@@ -21,7 +22,9 @@ export function CartPage() {
   } = useStore();
 
   return (
-    <CartView
+    <>
+      <SeoHead title="Keranjang Belanja — OerbanStore" noindex />
+      <CartView
       products={products}
       items={cartItems}
       promoCode={promoCode}
@@ -38,6 +41,7 @@ export function CartPage() {
       }}
       onBrowseCatalog={() => navigate('/koleksi')}
       onBack={() => navigate(-1)}
-    />
+      />
+    </>
   );
 }

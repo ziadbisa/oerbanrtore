@@ -2,18 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileText, RefreshCw, Search } from 'lucide-react';
 import { AdminOrderVerifyActions } from '../../components/AdminOrderVerifyActions';
-import { formatIDR } from '../../data/catalog';
 import { fetchAllOrdersAdmin } from '../../services/supabaseApi';
 import { OrderReceipt } from '../../types';
-
-const STATUS_BADGE: Record<string, string> = {
-  pending_payment: 'Menunggu Bayar',
-  packed: 'Dikemas',
-  shipped: 'Dikirim',
-  completed: 'Selesai',
-  cancelled: 'Dibatalkan',
-  expired: 'Kedaluwarsa',
-};
+import { formatIDR } from '../../utils/formatters';
+import { getOrderStatusMeta, getPaymentStatusMeta } from '../../utils/orderStatus';
 
 export function AdminOrdersPage() {
   const [orders, setOrders] = useState<OrderReceipt[]>([]);
@@ -75,6 +67,7 @@ export function AdminOrdersPage() {
           <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="search"
+            aria-label="Cari pesanan berdasarkan nomor order, nama pembeli, atau telepon"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari no. order, nama pembeli, atau no. HP..."
@@ -82,7 +75,7 @@ export function AdminOrdersPage() {
           />
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5" role="group" aria-label="Filter status pembayaran">
           {(
             [
               { id: 'all', label: 'Semua' },
@@ -94,6 +87,7 @@ export function AdminOrdersPage() {
             <button
               key={tab.id}
               type="button"
+              aria-pressed={filterPayment === tab.id}
               onClick={() => setFilterPayment(tab.id)}
               className={`h-10 px-3.5 rounded-xl font-display text-xs font-bold transition-colors ${
                 filterPayment === tab.id
@@ -127,26 +121,24 @@ export function AdminOrdersPage() {
                     >
                       {order.orderNumber}
                     </Link>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                        order.paymentStatus === 'paid'
-                          ? 'bg-emerald-primary/15 text-emerald-primary'
-                          : order.paymentStatus === 'awaiting_verification'
-                            ? 'bg-volt-accent text-on-surface'
-                            : 'bg-crimson-danger/10 text-crimson-danger'
-                      }`}
-                    >
-                      {order.paymentStatus === 'paid'
-                        ? 'Lunas'
-                        : order.paymentStatus === 'awaiting_verification'
-                          ? 'Menunggu Verifikasi'
-                          : order.paymentStatus === 'rejected'
-                            ? 'Ditolak'
-                            : 'Belum Bayar'}
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-surface-container text-on-surface">
-                      {STATUS_BADGE[order.status || 'pending_payment'] || 'Pending'}
-                    </span>
+                    {(() => {
+                      const payMeta = getPaymentStatusMeta(order.paymentStatus);
+                      const ordMeta = getOrderStatusMeta(order.status);
+                      return (
+                        <>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold uppercase tracking-wider ${payMeta.badgeClass}`}
+                          >
+                            {payMeta.label}
+                          </span>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold uppercase tracking-wider ${ordMeta.badgeClass}`}
+                          >
+                            {ordMeta.shortLabel}
+                          </span>
+                        </>
+                      );
+                    })()}
                   </div>
                   <p className="text-xs text-on-surface-variant mt-1">
                     {order.customerName} ({order.phone}) · {order.city} · {order.createdAt}

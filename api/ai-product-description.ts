@@ -1,33 +1,33 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
-  ProductDescriptionPayload,
+  type ProductDescriptionPayload,
   handleGenerateProductDescription,
+  readJsonBodyWithLimit,
+  sendJson,
+  verifyAdminApiRequest,
 } from '../server/aiCsService.ts';
 
-interface VercelLikeRequest extends IncomingMessage {
-  body?: ProductDescriptionPayload;
-}
-
-export default async function handler(req: VercelLikeRequest, res: ServerResponse) {
+export default async function handler(
+  req: IncomingMessage & { body?: unknown },
+  res: ServerResponse
+) {
   if (req.method !== 'POST') {
-    res.statusCode = 405;
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify({ error: 'Method Not Allowed' }));
+    sendJson(res, 405, { error: 'Method Not Allowed' });
     return;
   }
 
-  let payload: ProductDescriptionPayload = req.body || {};
-  if (!req.body) {
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) {
-      chunks.push(Buffer.from(chunk));
-    }
-    const raw = Buffer.concat(chunks).toString('utf8');
-    payload = (raw ? JSON.parse(raw) : {}) as ProductDescriptionPayload;
+  const authCheck = await verifyAdminApiRequest(req);
+  if (authCheck.ok === false) {
+    sendJson(res, authCheck.status, { error: authCheck.error });
+    return;
   }
 
-  const result = await handleGenerateProductDescription(payload);
-  res.statusCode = result.status;
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.end(JSON.stringify(result.body));
+  const bodyResult = await readJsonBodyWithLimit<ProductDescriptionPayload>(req);
+  if (bodyResult.ok === false) {
+    sendJson(res, bodyResult.status, { error: bodyResult.error });
+    return;
+  }
+
+  const result = await handleGenerateProductDescription(bodyResult.data);
+  sendJson(res, result.status, result.body);
 }

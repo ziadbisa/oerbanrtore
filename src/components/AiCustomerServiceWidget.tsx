@@ -144,11 +144,26 @@ export function AiCustomerServiceWidget() {
     }
   }, [buyerProfile?.phone, waInput]);
 
+  const hasActiveQuotaCountdown = Boolean(quotaRecord && quotaRecord.count > 0);
+  const launcherRef = useRef<HTMLButtonElement | null>(null);
+
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !hasActiveQuotaCountdown) return;
     setNowTick(Date.now());
     const timer = window.setInterval(() => setNowTick(Date.now()), 1000);
     return () => window.clearInterval(timer);
+  }, [isOpen, hasActiveQuotaCountdown]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+        window.setTimeout(() => launcherRef.current?.focus(), 0);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
   useEffect(() => {
@@ -276,8 +291,12 @@ export function AiCustomerServiceWidget() {
       {/* Floating Action Button */}
       {!isOpen && (
         <button
+          ref={launcherRef}
           type="button"
           onClick={() => setIsOpen(true)}
+          aria-expanded={isOpen}
+          aria-haspopup="dialog"
+          aria-controls="ai-cs-dialog"
           aria-label="Buka Chat Customer Service & Stylist AI"
           className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-40 h-12 px-4 rounded-full bg-primary text-on-primary shadow-xl border border-white/15 hover:bg-primary-container active:scale-95 transition-all flex items-center gap-2.5"
         >
@@ -298,18 +317,23 @@ export function AiCustomerServiceWidget() {
 
       {/* Floating Chat Window */}
       {isOpen && (
-        <aside
-          aria-label="Jendela Chat CS & Stylist UrbanStore"
+        <div
+          id="ai-cs-dialog"
+          role="dialog"
+          aria-labelledby="ai-cs-dialog-title"
           className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[390px] h-[520px] max-h-[calc(100vh-7rem)] bg-surface-white rounded-2xl border border-border-subtle shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Header */}
           <div className="px-4 py-3 bg-primary text-on-primary flex items-center justify-between gap-2 shrink-0 relative z-10">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-full bg-volt-accent text-primary flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4" />
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <h2 className="font-display text-xs font-bold uppercase tracking-wider truncate">
+                <h2
+                  id="ai-cs-dialog-title"
+                  className="font-display text-xs font-bold uppercase tracking-wider truncate"
+                >
                   CS &amp; Stylist UrbanStore
                 </h2>
                 <span className="font-mono text-[10px] text-white/80 block tabular-nums">
@@ -334,28 +358,30 @@ export function AiCustomerServiceWidget() {
               </button>
               <button
                 type="button"
-                onClick={() => setIsOpen(false)}
+                onClick={() => {
+                  setIsOpen(false);
+                  window.setTimeout(() => launcherRef.current?.focus(), 0);
+                }}
                 title="Tutup chat"
                 aria-label="Tutup chat"
                 className="w-8 h-8 rounded-lg hover:bg-white/15 active:scale-95 flex items-center justify-center text-white/90 hover:text-white cursor-pointer transition-colors"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
 
           {/* Messages List */}
-          <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 bg-surface-alabaster flex flex-col gap-3">
+          <div
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions"
+            className="flex-1 overflow-y-auto overscroll-contain p-3.5 bg-surface-alabaster flex flex-col gap-3"
+          >
             {messages.map((msg) => {
               const isUser = msg.role === 'user';
-              const handleClearChatView = () => {
-    setMessages([INITIAL_WELCOME_MESSAGE]);
-    setErrorMsg(null);
-    setWaError(null);
-    setWaHandoffUrl(null);
-  };
 
-  return (
+              return (
                 <div
                   key={msg.id}
                   className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
@@ -422,8 +448,11 @@ export function AiCustomerServiceWidget() {
 
           {/* Error Banner (when not exhausted) */}
           {errorMsg && !evaluatedQuota.exhausted && (
-            <div className="px-3.5 py-2 bg-crimson-danger/10 border-t border-crimson-danger/20 text-crimson-danger text-[11px] font-medium flex items-start gap-2">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <div
+              role="alert"
+              className="px-3.5 py-2 bg-crimson-danger/10 border-t border-crimson-danger/20 text-crimson-danger text-[11px] font-medium flex items-start gap-2"
+            >
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{errorMsg}</span>
             </div>
           )}
@@ -458,6 +487,7 @@ export function AiCustomerServiceWidget() {
                   <Phone className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="tel"
+                    aria-label="Nomor WhatsApp"
                     value={waInput}
                     onChange={(e) => setWaInput(e.target.value)}
                     placeholder="No. WhatsApp (08xxxxxxxxxx)"
@@ -474,7 +504,9 @@ export function AiCustomerServiceWidget() {
               </div>
 
               {waError && (
-                <p className="text-[11px] font-semibold text-crimson-danger">{waError}</p>
+                <p role="alert" className="text-[11px] font-semibold text-crimson-danger">
+                  {waError}
+                </p>
               )}
 
               {waHandoffUrl && (
@@ -498,6 +530,7 @@ export function AiCustomerServiceWidget() {
             >
               <input
                 type="text"
+                aria-label="Pesan untuk CS & Stylist AI"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 disabled={sending}
@@ -511,11 +544,11 @@ export function AiCustomerServiceWidget() {
                 aria-label="Kirim pesan"
                 className="w-10 h-10 rounded-xl bg-primary text-on-primary hover:bg-primary-container flex items-center justify-center shrink-0 transition-colors disabled:opacity-45"
               >
-                <Send className="w-4 h-4" />
+                <Send className="w-4 h-4" aria-hidden="true" />
               </button>
             </form>
           )}
-        </aside>
+        </div>
       )}
     </>
   );

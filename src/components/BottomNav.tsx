@@ -1,32 +1,32 @@
+import { Link } from 'react-router-dom';
 import { LayoutGrid, Shirt } from 'lucide-react';
 import { ActiveTab } from '../types';
 import { BuildingCrestLogo } from './BuildingCrestLogo';
 
 interface BottomNavProps {
   activeTab: ActiveTab;
-  onSelectTab: (tab: ActiveTab) => void;
+  onSelectTab?: (tab: ActiveTab) => void;
   isAdmin: boolean;
-  onOpenAdmin: () => void;
+  onOpenAdmin?: () => void;
 }
 
-export function BottomNav({ activeTab, onSelectTab, isAdmin, onOpenAdmin }: BottomNavProps) {
-  const renderTab = (id: ActiveTab, label: string, Icon: typeof LayoutGrid) => {
+export function BottomNav({ activeTab, isAdmin }: BottomNavProps) {
+  const renderTab = (id: ActiveTab, to: string, label: string, Icon: typeof LayoutGrid) => {
     const isActive = activeTab === id;
     return (
-      <button
+      <Link
         key={id}
-        type="button"
-        onClick={() => onSelectTab(id)}
+        to={to}
         aria-current={isActive ? 'page' : undefined}
         className={`relative flex flex-col items-center justify-center min-h-[44px] transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
           isActive ? 'text-primary font-bold' : 'text-on-surface-variant hover:text-primary'
         }`}
       >
-        <Icon className="w-5 h-5" strokeWidth={isActive ? 2.2 : 1.7} />
+        <Icon className="w-5 h-5" strokeWidth={isActive ? 2.2 : 1.7} aria-hidden="true" />
         <span className="font-display text-[10px] uppercase tracking-wider mt-0.5 whitespace-nowrap">
           {label}
         </span>
-      </button>
+      </Link>
     );
   };
 
@@ -36,30 +36,29 @@ export function BottomNav({ activeTab, onSelectTab, isAdmin, onOpenAdmin }: Bott
       aria-label="Navigasi Mobile"
     >
       <div className="grid grid-cols-[1fr_auto_1fr] items-center h-16 px-4 gap-4">
-        {renderTab('lookbook', 'Home', LayoutGrid)}
+        {renderTab('lookbook', '/', 'Home', LayoutGrid)}
 
         {isAdmin ? (
-          <button
-            type="button"
-            onClick={onOpenAdmin}
+          <Link
+            to="/admin/dashboard"
             aria-label="Dashboard Admin"
             title="Dashboard Admin"
             aria-current={activeTab === 'admin' ? 'page' : undefined}
-            className={`flex items-center justify-center rounded-xl transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
+            className={`flex items-center justify-center min-h-[40px] rounded-xl transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
               activeTab === 'admin'
                 ? 'px-3 py-1 bg-primary/5 backdrop-blur-xs shadow-sm ring-1 ring-primary/15'
                 : 'px-3'
             }`}
           >
             <BuildingCrestLogo className="w-[24px] h-[30px]" />
-          </button>
+          </Link>
         ) : (
           <div aria-hidden="true" className="flex items-center justify-center px-3">
             <BuildingCrestLogo className="w-[24px] h-[30px]" />
           </div>
         )}
 
-        {renderTab('garment', 'Koleksi', Shirt)}
+        {renderTab('garment', '/koleksi', 'Koleksi', Shirt)}
       </div>
     </nav>
   );

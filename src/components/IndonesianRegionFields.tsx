@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import {
   INDONESIA_REGIONS,
   getCitiesByProvince,
@@ -27,6 +28,12 @@ export function IndonesianRegionFields({
   postalCode,
   onChange,
 }: IndonesianRegionFieldsProps) {
+  const idPrefix = useId();
+  const provinceId = `${idPrefix}-province`;
+  const cityId = `${idPrefix}-city`;
+  const districtId = `${idPrefix}-district`;
+  const postalId = `${idPrefix}-postal`;
+
   const provinceNames = INDONESIA_REGIONS.map((p) => p.name);
   const isProvinceListed = province === '' || provinceNames.includes(province);
 
@@ -45,10 +52,14 @@ export function IndonesianRegionFields({
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
       {/* Provinsi */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+        <label
+          htmlFor={provinceId}
+          className="text-[11px] font-semibold uppercase tracking-wider text-text-muted"
+        >
           Provinsi
         </label>
         <select
+          id={provinceId}
           value={isProvinceListed ? province : CUSTOM_VALUE}
           onChange={(e) => {
             const val = e.target.value;
@@ -71,6 +82,7 @@ export function IndonesianRegionFields({
         {!isProvinceListed && (
           <input
             type="text"
+            aria-label="Ketik nama provinsi manual"
             value={province.trimStart()}
             onChange={(e) =>
               onChange({ province: e.target.value, city: '', district: '', postalCode: '' })
@@ -83,12 +95,16 @@ export function IndonesianRegionFields({
 
       {/* Kota / Kabupaten */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+        <label
+          htmlFor={cityId}
+          className="text-[11px] font-semibold uppercase tracking-wider text-text-muted"
+        >
           Kota / Kabupaten
         </label>
         {cityOptions.length > 0 ? (
           <>
             <select
+              id={cityId}
               value={isCityListed ? city : CUSTOM_VALUE}
               disabled={!province.trim()}
               onChange={(e) => {
@@ -112,6 +128,7 @@ export function IndonesianRegionFields({
             {!isCityListed && (
               <input
                 type="text"
+                aria-label="Ketik nama kota atau kabupaten manual"
                 value={city.trimStart()}
                 onChange={(e) =>
                   onChange({ province, city: e.target.value, district: '', postalCode: '' })
@@ -123,6 +140,7 @@ export function IndonesianRegionFields({
           </>
         ) : (
           <input
+            id={cityId}
             type="text"
             value={city}
             disabled={!province.trim()}
@@ -137,12 +155,16 @@ export function IndonesianRegionFields({
 
       {/* Kecamatan */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+        <label
+          htmlFor={districtId}
+          className="text-[11px] font-semibold uppercase tracking-wider text-text-muted"
+        >
           Kecamatan
         </label>
         {districtOptions.length > 0 ? (
           <>
             <select
+              id={districtId}
               value={isDistrictListed ? district : CUSTOM_VALUE}
               disabled={!city.trim()}
               onChange={(e) => {
@@ -172,6 +194,7 @@ export function IndonesianRegionFields({
             {!isDistrictListed && (
               <input
                 type="text"
+                aria-label="Ketik nama kecamatan manual"
                 value={district.trimStart()}
                 onChange={(e) =>
                   onChange({ province, city, district: e.target.value, postalCode: '' })
@@ -183,6 +206,7 @@ export function IndonesianRegionFields({
           </>
         ) : (
           <input
+            id={districtId}
             type="text"
             value={district}
             disabled={!city.trim()}
@@ -195,12 +219,16 @@ export function IndonesianRegionFields({
 
       {/* Kode Pos */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+        <label
+          htmlFor={postalId}
+          className="text-[11px] font-semibold uppercase tracking-wider text-text-muted"
+        >
           Kode Pos
         </label>
         {postalOptions.length > 0 ? (
           <>
             <select
+              id={postalId}
               value={isPostalListed ? postalCode : CUSTOM_VALUE}
               disabled={!district.trim()}
               onChange={(e) => {
@@ -224,6 +252,7 @@ export function IndonesianRegionFields({
             {!isPostalListed && (
               <input
                 type="text"
+                aria-label="Ketik 5 digit kode pos manual"
                 inputMode="numeric"
                 maxLength={5}
                 value={postalCode.trimStart()}
@@ -237,6 +266,7 @@ export function IndonesianRegionFields({
           </>
         ) : (
           <input
+            id={postalId}
             type="text"
             inputMode="numeric"
             maxLength={5}

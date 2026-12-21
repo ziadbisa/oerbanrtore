@@ -569,6 +569,18 @@ export async function fetchAllProductsAdmin(): Promise<Product[]> {
   return (data as DbProductRow[]).map(mapDbProduct);
 }
 
+export async function fetchProductByIdAdmin(productId: string): Promise<Product | null> {
+  if (!supabase || !productId.trim()) return null;
+  const { data, error } = await supabase
+    .from('products')
+    .select('*, product_variants(*)')
+    .eq('id', productId.trim())
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return mapDbProduct(data as DbProductRow);
+}
+
 export async function updateVariantStockAdmin(
   productId: string,
   size: GarmentSize,
@@ -682,16 +694,13 @@ export interface ProductUpsertPayload {
   measurements: Record<GarmentSize, SizeMeasurement>;
 }
 
-export async function createProductAdmin(payload: ProductUpsertPayload): Promise<void> {
-  if (!supabase) throw new Error('Supabase tidak aktif.');
-
+function buildProductRecordFields(payload: ProductUpsertPayload) {
   const colorOptions =
     payload.colorOptions && payload.colorOptions.length > 0
       ? payload.colorOptions
       : [payload.colorway];
 
-  const { error: prodErr } = await supabase.from('products').insert({
-    id: payload.id,
+  return {
     slug: payload.slug,
     name: payload.name,
     short_tag: payload.shortTag?.trim() || null,
@@ -699,8 +708,6 @@ export async function createProductAdmin(payload: ProductUpsertPayload): Promise
     category: payload.category,
     filter_tags: payload.filterTags,
     price: payload.price,
-    rating: 5.0,
-    sold_count: 0,
     batch_label: payload.batchLabel?.trim() || null,
     image_url: payload.image,
     image_alt: payload.imageAlt || payload.name,
@@ -710,13 +717,11 @@ export async function createProductAdmin(payload: ProductUpsertPayload): Promise
     colorway: payload.colorway,
     color_options: colorOptions,
     is_active: payload.isActive,
-  });
+  };
+}
 
-  if (prodErr) {
-    throw new Error(prodErr.message);
-  }
-
-  const variants = SIZES.map((sz) => ({
+function buildProductVariantRows(payload: ProductUpsertPayload) {
+  return SIZES.map((sz) => ({
     product_id: payload.id,
     size: sz,
     stock: Math.max(0, payload.stockBySize[sz] ?? 0),
@@ -725,8 +730,25 @@ export async function createProductAdmin(payload: ProductUpsertPayload): Promise
     shoulder: payload.measurements[sz].shoulder,
     sleeve: payload.measurements[sz].sleeve,
   }));
+}
 
-  const { error: varErr } = await supabase.from('product_variants').insert(variants);
+export async function createProductAdmin(payload: ProductUpsertPayload): Promise<void> {
+  if (!supabase) throw new Error('Supabase tidak aktif.');
+
+  const { error: prodErr } = await supabase.from('products').insert({
+    id: payload.id,
+    ...buildProductRecordFields(payload),
+    rating: 5.0,
+    sold_count: 0,
+  });
+
+  if (prodErr) {
+    throw new Error(prodErr.message);
+  }
+
+  const { error: varErr } = await supabase
+    .from('product_variants')
+    .insert(buildProductVariantRows(payload));
   if (varErr) {
     throw new Error(varErr.message);
   }
@@ -735,53 +757,18 @@ export async function createProductAdmin(payload: ProductUpsertPayload): Promise
 export async function updateProductFullAdmin(payload: ProductUpsertPayload): Promise<void> {
   if (!supabase) throw new Error('Supabase tidak aktif.');
 
-  const colorOptions =
-    payload.colorOptions && payload.colorOptions.length > 0
-      ? payload.colorOptions
-      : [payload.colorway];
+  const [prodRes, varRes] = await Promise.all([
+    supabase.from('products').update(buildProductRecordFields(payload)).eq('id', payload.id),
+    supabase
+      .from('product_variants')
+      .upsert(buildProductVariantRows(payload), { onConflict: 'product_id,size' }),
+  ]);
 
-  const { error: prodErr } = await supabase
-    .from('products')
-    .update({
-      slug: payload.slug,
-      name: payload.name,
-      short_tag: payload.shortTag?.trim() || null,
-      tag_variant: payload.tagVariant,
-      category: payload.category,
-      filter_tags: payload.filterTags,
-      price: payload.price,
-      batch_label: payload.batchLabel?.trim() || null,
-      image_url: payload.image,
-      image_alt: payload.imageAlt || payload.name,
-      fabric_spec: payload.fabricSpec,
-      fit_silhouette: payload.fitSilhouette,
-      description: payload.description,
-      colorway: payload.colorway,
-      color_options: colorOptions,
-      is_active: payload.isActive,
-    })
-    .eq('id', payload.id);
-
-  if (prodErr) {
-    throw new Error(prodErr.message);
+  if (prodRes.error) {
+    throw new Error(prodRes.error.message);
   }
-
-  const variants = SIZES.map((sz) => ({
-    product_id: payload.id,
-    size: sz,
-    stock: Math.max(0, payload.stockBySize[sz] ?? 0),
-    chest: payload.measurements[sz].chest,
-    length: payload.measurements[sz].length,
-    shoulder: payload.measurements[sz].shoulder,
-    sleeve: payload.measurements[sz].sleeve,
-  }));
-
-  const { error: varErr } = await supabase
-    .from('product_variants')
-    .upsert(variants, { onConflict: 'product_id,size' });
-
-  if (varErr) {
-    throw new Error(varErr.message);
+  if (varRes.error) {
+    throw new Error(varRes.error.message);
   }
 }
 

@@ -30,6 +30,10 @@ test('validatePasswordChange enforces minimum length and matching confirmation',
     valid: false,
     error: 'Kata sandi baru minimal 8 karakter.',
   });
+  assert.deepEqual(validatePasswordChange('         ', '         '), {
+    valid: false,
+    error: 'Kata sandi baru minimal 8 karakter.',
+  });
   assert.deepEqual(validatePasswordChange('StrongPass123', 'Mismatch123'), {
     valid: false,
     error: 'Konfirmasi kata sandi tidak cocok.',

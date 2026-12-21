@@ -172,10 +172,4 @@ export interface PromoCodeRecord {
   isActive: boolean;
 }
 
-export type UtilityModalType =
-  | 'search'
-  | 'profile'
-  | 'size-guide'
-  | 'returns'
-  | 'track-order'
-  | null;
+export const GARMENT_SIZES: readonly GarmentSize[] = ['S', 'M', 'L', 'XL'];

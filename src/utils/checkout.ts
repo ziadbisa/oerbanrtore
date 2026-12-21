@@ -1,8 +1,8 @@
 import type { BuyerProfile } from '../types';
 
-export const FREE_SHIPPING_THRESHOLD = 300000;
-export const REGULER_SHIPPING_COST = 18000;
-export const INSTANT_SHIPPING_COST = 25000;
+export const FREE_SHIPPING_THRESHOLD = 500000;
+export const REGULER_SHIPPING_COST = 20000;
+export const INSTANT_SHIPPING_COST = 35000;
 
 const VALID_PROMO_CODES = new Set(['OERBAN10', 'URBAN10']);
 
@@ -17,8 +17,13 @@ export function calculatePromoDiscount(subtotal: number, promoCode: string): num
   return Math.round(subtotal * 0.1);
 }
 
-export function calculateRegulerShippingCost(subtotal: number): number {
-  return subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : REGULER_SHIPPING_COST;
+export function calculateRegulerShippingCost(
+  subtotal: number,
+  config?: { regulerCost?: number; freeShippingMinSubtotal?: number }
+): number {
+  const threshold = config?.freeShippingMinSubtotal ?? FREE_SHIPPING_THRESHOLD;
+  const cost = config?.regulerCost ?? REGULER_SHIPPING_COST;
+  return subtotal >= threshold ? 0 : cost;
 }
 
 export function validateBuyerProfileInput(input: {

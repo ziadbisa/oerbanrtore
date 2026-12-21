@@ -11,9 +11,9 @@ import {
 } from 'lucide-react';
 import { IndonesianRegionFields } from '../components/IndonesianRegionFields';
 import { ResilientImage } from '../components/ResilientImage';
+import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
-import { formatIDR } from '../data/catalog';
 import {
   BuyerProfile,
   CartItem,
@@ -28,6 +28,7 @@ import {
   calculateRegulerShippingCost,
   validateBuyerProfileInput,
 } from '../utils/checkout';
+import { formatIDR } from '../utils/formatters';
 
 const getItemKey = (productId: string, size: GarmentSize, selectedColor?: string) =>
   `${productId}::${size}::${selectedColor || ''}`;
@@ -334,9 +335,13 @@ export function CheckoutPage() {
             </p>
           </div>
         </div>
+        <SeoHead title="Checkout — OerbanStore" noindex />
 
         {formError && (
-          <div className="p-4 rounded-xl bg-crimson-danger/10 border border-crimson-danger/30 text-crimson-danger text-xs sm:text-sm font-semibold">
+          <div
+            role="alert"
+            className="p-4 rounded-xl bg-crimson-danger/10 border border-crimson-danger/30 text-crimson-danger text-xs sm:text-sm font-semibold"
+          >
             {formError}
           </div>
         )}
@@ -374,13 +379,14 @@ export function CheckoutPage() {
               </div>
 
               {savedAddresses.length > 0 && (
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Pilih alamat tersimpan">
                   {savedAddresses.map((addr) => {
                     const isSelected = addr.id === selectedAddressId;
                     return (
                       <button
                         key={addr.id}
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => {
                           setSelectedAddressId(addr.id);
                           setIsEditingAddress(false);
@@ -422,20 +428,32 @@ export function CheckoutPage() {
               ) : (
                 <div className="flex flex-col gap-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                      type="text"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Nama Lengkap Penerima"
-                      className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
-                    />
-                    <input
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="No. WhatsApp (08xxxxxxxx)"
-                      className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
-                    />
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                        Nama Penerima
+                      </span>
+                      <input
+                        type="text"
+                        autoComplete="name"
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        placeholder="Nama Lengkap Penerima"
+                        className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                        No. WhatsApp
+                      </span>
+                      <input
+                        type="tel"
+                        autoComplete="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="No. WhatsApp (08xxxxxxxx)"
+                        className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+                      />
+                    </label>
                   </div>
                   <IndonesianRegionFields
                     province={province}
@@ -449,20 +467,31 @@ export function CheckoutPage() {
                       setPostalCode(next.postalCode);
                     }}
                   />
-                  <textarea
-                    rows={2}
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder="Alamat lengkap (nama jalan, no rumah, gedung/apartemen)"
-                    className="p-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm resize-none"
-                  />
-                  <input
-                    type="text"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Catatan pengiriman untuk kurir (opsional)"
-                    className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
-                  />
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                      Alamat Lengkap
+                    </span>
+                    <textarea
+                      rows={2}
+                      autoComplete="street-address"
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      placeholder="Alamat lengkap (nama jalan, no rumah, gedung/apartemen)"
+                      className="p-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm resize-none"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                      Catatan Kurir (Opsional)
+                    </span>
+                    <input
+                      type="text"
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Catatan pengiriman untuk kurir (opsional)"
+                      className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+                    />
+                  </label>
                   <div className="flex justify-end">
                     <button
                       type="button"
@@ -485,9 +514,10 @@ export function CheckoutPage() {
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="group" aria-label="Pilih metode pengiriman">
                 <button
                   type="button"
+                  aria-pressed={shippingMethod === 'reguler'}
                   onClick={() => setShippingMethod('reguler')}
                   className={`p-4 rounded-xl border text-left transition-all ${
                     shippingMethod === 'reguler'
@@ -510,6 +540,7 @@ export function CheckoutPage() {
 
                 <button
                   type="button"
+                  aria-pressed={shippingMethod === 'instant'}
                   onClick={() => setShippingMethod('instant')}
                   className={`p-4 rounded-xl border text-left transition-all ${
                     shippingMethod === 'instant'
@@ -541,13 +572,14 @@ export function CheckoutPage() {
                 </h2>
               </div>
 
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2" role="group" aria-label="Pilih metode pembayaran">
                 {PAYMENT_METHODS.map((pm) => {
                   const selected = paymentMethod === pm.id;
                   return (
                     <button
                       key={pm.id}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => setPaymentMethod(pm.id)}
                       className={`p-3.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-all ${
                         selected
@@ -586,8 +618,10 @@ export function CheckoutPage() {
               {enrichedCartItems.length > 0 && (
                 <button
                   type="button"
+                  aria-expanded={showCartPicker}
+                  aria-controls="checkout-cart-picker"
                   onClick={() => setShowCartPicker((prev) => !prev)}
-                  className="text-xs font-semibold text-on-surface hover:underline"
+                  className="text-xs font-semibold text-on-surface hover:underline min-h-6"
                 >
                   {showCartPicker ? 'Tutup Picker' : '+ Item Keranjang'}
                 </button>
@@ -595,7 +629,10 @@ export function CheckoutPage() {
             </div>
 
             {showCartPicker && (
-              <div className="p-3 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-2 max-h-48 overflow-y-auto">
+              <div
+                id="checkout-cart-picker"
+                className="p-3 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-2 max-h-48 overflow-y-auto"
+              >
                 {enrichedCartItems.map((c) => {
                   const key = getItemKey(c.productId, c.size, c.selectedColor || c.product.colorway);
                   const isAdded =
@@ -604,6 +641,7 @@ export function CheckoutPage() {
                     <button
                       key={key}
                       type="button"
+                      aria-pressed={isAdded}
                       onClick={() => {
                         if (checkoutMode === 'direct') {
                           setDirectAddedCartKeys((prev) =>
@@ -637,6 +675,7 @@ export function CheckoutPage() {
                     <ResilientImage
                       src={item.product.image}
                       alt={item.product.imageAlt}
+                      loading="lazy"
                       className="w-full h-full object-cover"
                     />
                   </div>

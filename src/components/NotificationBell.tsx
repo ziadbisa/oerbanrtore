@@ -42,6 +42,7 @@ export function NotificationBell() {
 
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -50,17 +51,30 @@ export function NotificationBell() {
         setOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [open]);
 
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-label={`Pusat Notifikasi (${unreadNotificationCount} belum dibaca)`}
         aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls="notification-popover"
         title="Notifikasi"
         className={`relative w-10 h-11 sm:w-11 flex items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
           open ? 'bg-primary text-on-primary' : 'text-on-surface hover:bg-surface-container'
@@ -78,15 +92,19 @@ export function NotificationBell() {
 
       {open && (
         <div
-          role="region"
-          aria-label="Pusat Notifikasi"
+          id="notification-popover"
+          role="dialog"
+          aria-labelledby="notification-popover-title"
           className="fixed sm:absolute right-3 sm:right-0 top-16 sm:top-full sm:mt-2 w-[calc(100vw-1.5rem)] sm:w-[360px] max-h-[72vh] bg-surface-white rounded-2xl border border-border-subtle shadow-2xl z-50 flex flex-col overflow-hidden"
         >
           <div className="px-4 py-3 border-b border-border-subtle/80 flex items-center justify-between gap-2 bg-surface-alabaster">
             <div>
-              <h3 className="font-display text-xs font-bold uppercase tracking-wider text-on-surface">
+              <h2
+                id="notification-popover-title"
+                className="font-display text-xs font-bold uppercase tracking-wider text-on-surface"
+              >
                 Pusat Notifikasi
-              </h3>
+              </h2>
               <span className="font-mono text-[10px] text-text-muted">
                 {unreadNotificationCount > 0
                   ? `${unreadNotificationCount} notifikasi belum dibaca`

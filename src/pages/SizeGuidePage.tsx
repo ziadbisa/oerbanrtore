@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Ruler } from 'lucide-react';
+import { SeoHead } from '../components/SeoHead';
 import { SizeSpotlight } from '../components/SizeSpotlight';
 import { useStore } from '../context/StoreContext';
 import { SIZE_SPOTLIGHT_CHART } from '../data/catalog';
@@ -11,6 +12,11 @@ export function SizeGuidePage() {
 
   return (
     <div className="w-full bg-surface">
+      <SeoHead
+        title="Panduan Ukuran & Kalkulator Fit BB/TB — OerbanStore"
+        description="Cek tabel ukuran flatlay sentimeter (Lebar Dada, Panjang, Bahu, Lengan) dan hitung rekomendasi size streetwear otomatis dari tinggi & berat badan."
+        canonicalPath="/panduan-ukuran"
+      />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 pt-6 flex items-center gap-3">
         <button
           type="button"

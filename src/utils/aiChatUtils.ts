@@ -19,7 +19,8 @@ export interface EvaluatedQuota {
  */
 export function evaluateQuotaWindow(
   record: QuotaWindowRecord | null | undefined,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  maxMessages: number = AI_CHAT_MAX_MESSAGES
 ): EvaluatedQuota {
   if (
     !record ||
@@ -31,19 +32,19 @@ export function evaluateQuotaWindow(
     return {
       windowStart: nowMs,
       count: 0,
-      remaining: AI_CHAT_MAX_MESSAGES,
+      remaining: maxMessages,
       resetAt: nowMs + AI_CHAT_WINDOW_MS,
       exhausted: false,
     };
   }
 
-  const safeCount = Math.max(0, Math.min(AI_CHAT_MAX_MESSAGES, Math.floor(record.count)));
+  const safeCount = Math.max(0, Math.min(maxMessages, Math.floor(record.count)));
   return {
     windowStart: record.windowStart,
     count: safeCount,
-    remaining: Math.max(0, AI_CHAT_MAX_MESSAGES - safeCount),
+    remaining: Math.max(0, maxMessages - safeCount),
     resetAt: record.windowStart + AI_CHAT_WINDOW_MS,
-    exhausted: safeCount >= AI_CHAT_MAX_MESSAGES,
+    exhausted: safeCount >= maxMessages,
   };
 }
 
@@ -52,9 +53,10 @@ export function evaluateQuotaWindow(
  */
 export function consumeQuotaWindow(
   record: QuotaWindowRecord | null | undefined,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  maxMessages: number = AI_CHAT_MAX_MESSAGES
 ): EvaluatedQuota {
-  const current = evaluateQuotaWindow(record, nowMs);
+  const current = evaluateQuotaWindow(record, nowMs, maxMessages);
   if (current.exhausted) {
     return current;
   }
@@ -63,9 +65,9 @@ export function consumeQuotaWindow(
   return {
     windowStart: current.windowStart,
     count: nextCount,
-    remaining: Math.max(0, AI_CHAT_MAX_MESSAGES - nextCount),
+    remaining: Math.max(0, maxMessages - nextCount),
     resetAt: current.windowStart + AI_CHAT_WINDOW_MS,
-    exhausted: nextCount >= AI_CHAT_MAX_MESSAGES,
+    exhausted: nextCount >= maxMessages,
   };
 }
 

@@ -1,6 +1,8 @@
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Shield } from 'lucide-react';
+import { SeoHead } from '../components/SeoHead';
 import { OAUTH_FROM_STORAGE_KEY, useAuth } from '../context/AuthContext';
+import { resolveSafePostAuthRedirect } from '../utils/security';
 
 function consumeStoredOAuthFrom(): string | null {
   try {
@@ -44,7 +46,12 @@ export function ProtectedRoute() {
     );
   }
 
-  return <Outlet />;
+  return (
+    <>
+      <SeoHead title="Akun Pelanggan — OerbanStore" noindex />
+      <Outlet />
+    </>
+  );
 }
 
 export function GuestOnlyRoute() {
@@ -56,17 +63,16 @@ export function GuestOnlyRoute() {
   if (user) {
     const stateFrom = (location.state as { from?: string } | null)?.from;
     const from = stateFrom || consumeStoredOAuthFrom();
-    const target = isAdmin
-      ? from && from.startsWith('/admin')
-        ? from
-        : '/admin/dashboard'
-      : from && !from.startsWith('/admin')
-        ? from
-        : '/';
+    const target = resolveSafePostAuthRedirect(from, isAdmin);
     return <Navigate to={target} replace />;
   }
 
-  return <Outlet />;
+  return (
+    <>
+      <SeoHead title="Akun Pelanggan — OerbanStore" noindex />
+      <Outlet />
+    </>
+  );
 }
 
 export function AdminRoute() {
@@ -100,16 +106,21 @@ export function AdminRoute() {
             <span className="font-mono">{profile?.email}</span>) memiliki role{' '}
             <span className="font-mono">{profile?.role || 'customer'}</span>.
           </p>
-          <a
-            href="/"
+          <Link
+            to="/"
             className="h-11 px-6 rounded-xl bg-primary text-on-primary font-display text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center"
           >
             Kembali ke Toko
-          </a>
+          </Link>
         </div>
       </section>
     );
   }
 
-  return <Outlet />;
+  return (
+    <>
+      <SeoHead title="Akun Pelanggan — OerbanStore" noindex />
+      <Outlet />
+    </>
+  );
 }

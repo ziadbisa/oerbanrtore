@@ -1,4 +1,5 @@
 import type { GarmentSize, OrderReceipt, PaymentMethodId, Product } from '../types.ts';
+import { neutralizeCsvFormula } from './security.ts';
 
 export type ReportPeriod = 'today' | '7d' | '30d' | 'month' | 'all' | 'custom';
 
@@ -380,9 +381,9 @@ export function computeSalesReportMetrics(
   };
 }
 
-function escapeCsvCell(value: string | number): string {
-  const str = String(value ?? '');
-  if (/[",\n]/.test(str)) {
+export function escapeCsvCell(value: string | number): string {
+  const str = neutralizeCsvFormula(value);
+  if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;

@@ -1,8 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { GarmentView } from '../components/GarmentView';
+import { SeoHead } from '../components/SeoHead';
 import { useStore } from '../context/StoreContext';
 import { GarmentSize } from '../types';
+import { buildProductJsonLd } from '../utils/seo';
 
 const VALID_SIZES: GarmentSize[] = ['S', 'M', 'L', 'XL'];
 
@@ -31,10 +33,19 @@ export function ProductDetailPage() {
   }, [sizeParam, selectedSize, setSelectedSize]);
 
   const product = products.find((p) => p.slug === slug || p.id === slug);
+  const productJsonLd = useMemo(
+    () => (product ? buildProductJsonLd(product) : null),
+    [product]
+  );
 
   if (!product) {
     return (
       <section className="w-full px-4 sm:px-6 lg:px-10 py-14 bg-surface">
+        <SeoHead
+          title="Produk Tidak Ditemukan — OerbanStore"
+          description="Produk yang Anda cari tidak tersedia atau sudah habis. Jelajahi koleksi streetwear terbaru OerbanStore."
+          noindex
+        />
         <div className="max-w-lg mx-auto bg-surface-white rounded-3xl p-8 text-center border border-border-subtle/60 flex flex-col items-center gap-4">
           <h1 className="font-display text-xl font-bold text-on-surface">
             Produk Tidak Ditemukan
@@ -54,7 +65,16 @@ export function ProductDetailPage() {
   }
 
   return (
-    <GarmentView
+    <>
+      <SeoHead
+        title={`${product.name} — OerbanStore`}
+        description={`${product.description} Material ${product.fabricSpec}, potongan ${product.fitSilhouette}, ukuran presisi S-XL dengan garansi tukar size 7 hari.`}
+        canonicalPath={`/produk/${product.slug}`}
+        ogType="product"
+        ogImage={product.image}
+        jsonLd={productJsonLd}
+      />
+      <GarmentView
       products={products}
       product={product}
       selectedSize={selectedSize}
@@ -73,6 +93,7 @@ export function ProductDetailPage() {
         navigate('/checkout');
       }}
       onBackToLookbook={() => navigate('/koleksi')}
-    />
+      />
+    </>
   );
 }

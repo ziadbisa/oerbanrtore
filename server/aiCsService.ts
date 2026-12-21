@@ -1,11 +1,12 @@
 import { GoogleGenAI } from '@google/genai';
+import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import {
   AI_CHAT_MAX_MESSAGES,
-  QuotaWindowRecord,
+  type QuotaWindowRecord,
   consumeQuotaWindow,
   evaluateQuotaWindow,
   extractHeightWeightFromMessage,
@@ -18,7 +19,29 @@ import type { GarmentSize, Product } from '../src/types.ts';
 dotenv.config();
 
 const FREE_TIER_MODELS = ['gemini-3.5-flash-lite', 'gemini-flash-latest'] as const;
+const MAX_QUOTA_STORE_ENTRIES = 5000;
+const IP_CHAT_MULTIPLIER = 3;
+const ADMIN_AI_WINDOW_MS = 15 * 60 * 1000;
+const ADMIN_AI_MAX_REQUESTS = 20;
+export const MAX_JSON_BODY_BYTES = 64 * 1024;
+
 const serverQuotaStore = new Map<string, QuotaWindowRecord>();
+const adminRateStore = new Map<string, { windowStart: number; count: number }>();
+
+function pruneQuotaStore(now: number) {
+  if (serverQuotaStore.size < MAX_QUOTA_STORE_ENTRIES) return;
+  for (const [key, rec] of serverQuotaStore.entries()) {
+    const evaluated = evaluateQuotaWindow(rec, now);
+    if (evaluated.count === 0) {
+      serverQuotaStore.delete(key);
+    }
+  }
+  while (serverQuotaStore.size >= MAX_QUOTA_STORE_ENTRIES) {
+    const oldestKey = serverQuotaStore.keys().next().value;
+    if (!oldestKey) break;
+    serverQuotaStore.delete(oldestKey);
+  }
+}
 
 export interface AiChatHistoryItem {
   role: 'user' | 'assistant';
@@ -147,12 +170,12 @@ export function getQuotaStatus(clientKey: string) {
   };
 }
 
-function resolveGeminiApiKey(envVarNames: string[]): string | undefined {
-  const isValidKey = (val?: string) =>
+function resolveEnvValue(envVarNames: string[]): string | undefined {
+  const isValidVal = (val?: string) =>
     Boolean(val && val.trim() && val.trim() !== 'MY_GEMINI_API_KEY');
 
   for (const varName of envVarNames) {
-    if (isValidKey(process.env[varName])) {
+    if (isValidVal(process.env[varName])) {
       return process.env[varName]!.trim();
     }
   }
@@ -164,7 +187,7 @@ function resolveGeminiApiKey(envVarNames: string[]): string | undefined {
       const parsed = dotenv.parse(fs.readFileSync(filePath, 'utf8'));
       for (const varName of envVarNames) {
         const candidate = parsed[varName]?.trim();
-        if (isValidKey(candidate)) {
+        if (isValidVal(candidate)) {
           process.env[varName] = candidate;
           return candidate;
         }
@@ -175,6 +198,206 @@ function resolveGeminiApiKey(envVarNames: string[]): string | undefined {
   }
 
   return undefined;
+}
+
+function resolveGeminiApiKey(envVarNames: string[]): string | undefined {
+  return resolveEnvValue(envVarNames);
+}
+
+export function extractClientIp(req: IncomingMessage, fallback = 'local'): string {
+  const xff = req.headers['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.trim()) {
+    return xff.split(',')[0].trim().slice(0, 64);
+  }
+  return (req.socket?.remoteAddress || fallback).slice(0, 64);
+}
+
+export async function readJsonBodyWithLimit<T extends object>(
+  req: IncomingMessage & { body?: unknown },
+  maxBytes: number = MAX_JSON_BODY_BYTES
+): Promise<{ ok: true; data: T } | { ok: false; status: 400 | 413; error: string }> {
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'string') {
+      if (Buffer.byteLength(req.body, 'utf8') > maxBytes) {
+        return { ok: false, status: 413, error: 'Ukuran payload melebihi batas maksimal (64 KB).' };
+      }
+      try {
+        const parsed = req.body ? JSON.parse(req.body) : {};
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return { ok: false, status: 400, error: 'Payload JSON harus berupa objek.' };
+        }
+        return { ok: true, data: parsed as T };
+      } catch {
+        return { ok: false, status: 400, error: 'Payload JSON tidak valid.' };
+      }
+    }
+    if (typeof req.body === 'object' && !Array.isArray(req.body)) {
+      const serialized = JSON.stringify(req.body);
+      if (Buffer.byteLength(serialized, 'utf8') > maxBytes) {
+        return { ok: false, status: 413, error: 'Ukuran payload melebihi batas maksimal (64 KB).' };
+      }
+      return { ok: true, data: req.body as T };
+    }
+    return { ok: false, status: 400, error: 'Payload JSON tidak valid.' };
+  }
+
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    let settled = false;
+
+    const finish = (
+      result: { ok: true; data: T } | { ok: false; status: 400 | 413; error: string }
+    ) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+
+    req.on('data', (chunk: Buffer | string) => {
+      if (settled) return;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      totalBytes += buf.length;
+      if (totalBytes > maxBytes) {
+        req.pause();
+        finish({
+          ok: false,
+          status: 413,
+          error: 'Ukuran payload melebihi batas maksimal (64 KB).',
+        });
+        return;
+      }
+      chunks.push(buf);
+    });
+
+    req.on('end', () => {
+      if (settled) return;
+      const raw = Buffer.concat(chunks).toString('utf8').trim();
+      if (!raw) {
+        finish({ ok: true, data: {} as T });
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          finish({ ok: false, status: 400, error: 'Payload JSON harus berupa objek.' });
+          return;
+        }
+        finish({ ok: true, data: parsed as T });
+      } catch {
+        finish({ ok: false, status: 400, error: 'Payload JSON tidak valid.' });
+      }
+    });
+
+    req.on('error', () => {
+      finish({ ok: false, status: 400, error: 'Gagal membaca request payload.' });
+    });
+  });
+}
+
+function checkAdminAiRateLimit(actorKey: string): boolean {
+  const now = Date.now();
+  const existing = adminRateStore.get(actorKey);
+  if (!existing || now - existing.windowStart >= ADMIN_AI_WINDOW_MS) {
+    if (adminRateStore.size >= 1000) {
+      const oldest = adminRateStore.keys().next().value;
+      if (oldest) adminRateStore.delete(oldest);
+    }
+    adminRateStore.set(actorKey, { windowStart: now, count: 1 });
+    return true;
+  }
+  if (existing.count >= ADMIN_AI_MAX_REQUESTS) {
+    return false;
+  }
+  existing.count += 1;
+  return true;
+}
+
+export async function verifyAdminApiRequest(
+  req: IncomingMessage
+): Promise<{ ok: true; actorId: string } | { ok: false; status: 401 | 403 | 429; error: string }> {
+  const remoteIp = extractClientIp(req, 'admin-local');
+  const supabaseUrl = resolveEnvValue(['supabase_project_url', 'VITE_SUPABASE_URL']);
+  const supabaseKey = resolveEnvValue([
+    'supabase_publishable_key',
+    'VITE_SUPABASE_PUBLISHABLE_KEY',
+    'VITE_SUPABASE_ANON_KEY',
+  ]);
+
+  if (!supabaseUrl || !supabaseKey) {
+    if (!checkAdminAiRateLimit(`local::${remoteIp}`)) {
+      return {
+        ok: false,
+        status: 429,
+        error: 'Terlalu banyak permintaan AI Admin. Silakan tunggu beberapa menit.',
+      };
+    }
+    return { ok: true, actorId: `local::${remoteIp}` };
+  }
+
+  const rawAuth = req.headers.authorization;
+  const authHeader = Array.isArray(rawAuth) ? rawAuth[0] : rawAuth;
+  const match = authHeader?.match(/^Bearer\s+(.+)$/i);
+  const accessToken = match?.[1]?.trim();
+
+  if (!accessToken) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Sesi login Admin tidak ditemukan. Silakan muat ulang atau login kembali.',
+    };
+  }
+
+  try {
+    const client = createClient(supabaseUrl, supabaseKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    });
+
+    const { data: userRes, error: userErr } = await client.auth.getUser(accessToken);
+    if (userErr || !userRes?.user) {
+      return {
+        ok: false,
+        status: 401,
+        error: 'Sesi Admin tidak valid atau telah kedaluwarsa. Silakan login kembali.',
+      };
+    }
+
+    const { data: profile } = await client
+      .from('profiles')
+      .select('id, role, is_owner, email')
+      .eq('id', userRes.user.id)
+      .maybeSingle();
+
+    const isOwnerEmail = (userRes.user.email || '').toLowerCase() === 'ziadbisa@gmail.com';
+    const isAdminRole =
+      profile?.role === 'admin' || Boolean(profile?.is_owner) || isOwnerEmail;
+
+    if (!isAdminRole) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Akses ditolak: hanya akun ber-role Admin yang dapat menggunakan fitur AI Admin.',
+      };
+    }
+
+    const actorKey = `admin::${userRes.user.id}`;
+    if (!checkAdminAiRateLimit(actorKey)) {
+      return {
+        ok: false,
+        status: 429,
+        error: 'Batas penggunaan AI Admin sementara tercapai (maks. 20x / 15 menit). Coba sesaat lagi.',
+      };
+    }
+
+    return { ok: true, actorId: userRes.user.id };
+  } catch {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Gagal memverifikasi sesi Admin ke Supabase.',
+    };
+  }
 }
 
 export async function handleAiChatPayload(
@@ -193,22 +416,31 @@ export async function handleAiChatPayload(
     payload.clientKey && payload.clientKey.trim().length > 3
       ? `${payload.clientKey.trim().slice(0, 80)}::${fallbackIpKey}`
       : fallbackIpKey;
+  const ipCeilingKey = `ip-cap::${fallbackIpKey}`;
 
   const now = Date.now();
+  pruneQuotaStore(now);
   const currentQuota = evaluateQuotaWindow(serverQuotaStore.get(safeClientKey), now);
+  const ipQuota = evaluateQuotaWindow(
+    serverQuotaStore.get(ipCeilingKey),
+    now,
+    AI_CHAT_MAX_MESSAGES * IP_CHAT_MULTIPLIER
+  );
 
-  if (currentQuota.exhausted) {
-    const countdown = formatResetCountdown(currentQuota.resetAt, now);
+  if (currentQuota.exhausted || ipQuota.exhausted) {
+    const resetTarget = currentQuota.exhausted ? currentQuota.resetAt : ipQuota.resetAt;
+    const windowTarget = currentQuota.exhausted ? currentQuota.windowStart : ipQuota.windowStart;
+    const countdown = formatResetCountdown(resetTarget, now);
     return {
       status: 429,
       body: {
         error: `Batas ${AI_CHAT_MAX_MESSAGES} chat per 24 jam sudah tercapai. Silakan lanjutkan chat melalui WhatsApp CS atau tunggu reset ${countdown}.`,
         quota: {
-          used: currentQuota.count,
+          used: AI_CHAT_MAX_MESSAGES,
           max: AI_CHAT_MAX_MESSAGES,
           remaining: 0,
-          windowStart: currentQuota.windowStart,
-          resetAt: currentQuota.resetAt,
+          windowStart: windowTarget,
+          resetAt: resetTarget,
         },
       },
     };
@@ -286,6 +518,11 @@ export async function handleAiChatPayload(
     windowStart: nextQuota.windowStart,
     count: nextQuota.count,
   });
+  const nextIpQuota = consumeQuotaWindow(ipQuota, now, AI_CHAT_MAX_MESSAGES * IP_CHAT_MULTIPLIER);
+  serverQuotaStore.set(ipCeilingKey, {
+    windowStart: nextIpQuota.windowStart,
+    count: nextIpQuota.count,
+  });
 
   return {
     status: 200,
@@ -303,19 +540,11 @@ export async function handleAiChatPayload(
   };
 }
 
-function sendJson(res: ServerResponse, statusCode: number, data: unknown) {
+export function sendJson(res: ServerResponse, statusCode: number, data: unknown) {
   res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
   res.end(JSON.stringify(data));
-}
-
-function readBody(req: IncomingMessage): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
-  });
 }
 
 export interface ProductDescriptionPayload {
@@ -458,6 +687,66 @@ export interface SalesInsightPayload {
   totalPromoDiscount?: number;
 }
 
+function sanitizeSalesInsightPayload(payload: SalesInsightPayload) {
+  const cleanStr = (v: unknown, max = 120) => String(v ?? '').trim().slice(0, max);
+  const cleanNum = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
+  return {
+    periodLabel: cleanStr(payload.periodLabel, 60),
+    focusTopic: cleanStr(payload.focusTopic, 80),
+    paidRevenue: cleanNum(payload.paidRevenue),
+    totalOrders: cleanNum(payload.totalOrders),
+    paidOrdersCount: cleanNum(payload.paidOrdersCount),
+    expiredOrCancelledCount: cleanNum(payload.expiredOrCancelledCount),
+    paymentConversionRate: cleanNum(payload.paymentConversionRate),
+    aov: cleanNum(payload.aov),
+    pendingPotentialRevenue: cleanNum(payload.pendingPotentialRevenue),
+    totalPromoDiscount: cleanNum(payload.totalPromoDiscount),
+    topProducts: Array.isArray(payload.topProducts)
+      ? payload.topProducts.slice(0, 10).map((p) => ({
+          name: cleanStr(p?.name),
+          qtySold: cleanNum(p?.qtySold),
+          revenue: cleanNum(p?.revenue),
+          remainingStock: p?.remainingStock == null ? null : cleanNum(p.remainingStock),
+        }))
+      : [],
+    sizeBreakdown: Array.isArray(payload.sizeBreakdown)
+      ? payload.sizeBreakdown.slice(0, 8).map((s) => ({
+          size: cleanStr(s?.size, 12),
+          qty: cleanNum(s?.qty),
+          percent: cleanNum(s?.percent),
+        }))
+      : [],
+    criticalBestSellers: Array.isArray(payload.criticalBestSellers)
+      ? payload.criticalBestSellers.slice(0, 10).map((c) => ({
+          name: cleanStr(c?.name),
+          lowSizes: Array.isArray(c?.lowSizes)
+            ? c.lowSizes.slice(0, 6).map((sz) => cleanStr(sz, 12))
+            : [],
+        }))
+      : [],
+    slowMovingProducts: Array.isArray(payload.slowMovingProducts)
+      ? payload.slowMovingProducts.slice(0, 10).map((s) => ({
+          name: cleanStr(s?.name),
+          totalStock: cleanNum(s?.totalStock),
+        }))
+      : [],
+    topCities: Array.isArray(payload.topCities)
+      ? payload.topCities.slice(0, 10).map((c) => ({
+          city: cleanStr(c?.city, 80),
+          ordersCount: cleanNum(c?.ordersCount),
+        }))
+      : [],
+    paymentBreakdown: Array.isArray(payload.paymentBreakdown)
+      ? payload.paymentBreakdown.slice(0, 8).map((p) => ({
+          label: cleanStr(p?.label, 40),
+          count: cleanNum(p?.count),
+          percent: cleanNum(p?.percent),
+        }))
+      : [],
+  };
+}
+
 export async function handleGenerateSalesInsight(
   payload: SalesInsightPayload
 ): Promise<{ status: number; body: { insight: string; model: string } | { error: string } }> {
@@ -469,6 +758,8 @@ export async function handleGenerateSalesInsight(
     };
   }
 
+  const safePayload = sanitizeSalesInsightPayload(payload);
+
   const systemInstruction = `Anda adalah Business & Retail Analyst untuk UrbanStore (OerbanStore), toko fashion streetwear Gen Z di Indonesia.
 
 TUGAS:
@@ -479,11 +770,12 @@ ATURAN MUTLAK:
 2. Maksimal 3 paragraf pendek (atau 1 ringkasan singkat + 3 poin rekomendasi bernomor).
 3. DILARANG memakai tanda bintang (* atau **), pagar (#), backtick (\`), atau simbol markdown aneh. Tulis polos & rapi dalam bahasa Indonesia profesional.`;
 
-  const summaryText = JSON.stringify(payload, null, 2);
+  const summaryText = JSON.stringify(safePayload, null, 2);
   const ai = new GoogleGenAI({ apiKey });
   let insight = '';
   let usedModel = '';
 
+  const focusLabel = safePayload.focusTopic || 'kondisi bisnis menyeluruh';
   for (const model of FREE_TIER_MODELS) {
     try {
       const response = await ai.models.generateContent({
@@ -493,7 +785,7 @@ ATURAN MUTLAK:
             role: 'user',
             parts: [
               {
-                text: `Analisis data laporan penjualan berikut (${payload.focusTopic || 'kondisi bisnis menyeluruh'}) dan berikan insight strategis dalam maks 3 paragraf/poin:\n${summaryText}`,
+                text: `Analisis data laporan penjualan berikut (${focusLabel}) dan berikan insight strategis dalam maks 3 paragraf/poin:\n${summaryText}`,
               },
             ],
           },
@@ -532,14 +824,18 @@ export async function handleNodeAiChatRequest(req: IncomingMessage, res: ServerR
       sendJson(res, 405, { error: 'Method Not Allowed' });
       return true;
     }
-    try {
-      const raw = await readBody(req);
-      const parsed = (raw ? JSON.parse(raw) : {}) as SalesInsightPayload;
-      const result = await handleGenerateSalesInsight(parsed);
-      sendJson(res, result.status, result.body);
-    } catch {
-      sendJson(res, 400, { error: 'Payload JSON tidak valid.' });
+    const authCheck = await verifyAdminApiRequest(req);
+    if (authCheck.ok === false) {
+      sendJson(res, authCheck.status, { error: authCheck.error });
+      return true;
     }
+    const bodyResult = await readJsonBodyWithLimit<SalesInsightPayload>(req);
+    if (bodyResult.ok === false) {
+      sendJson(res, bodyResult.status, { error: bodyResult.error });
+      return true;
+    }
+    const result = await handleGenerateSalesInsight(bodyResult.data);
+    sendJson(res, result.status, result.body);
     return true;
   }
 
@@ -548,14 +844,18 @@ export async function handleNodeAiChatRequest(req: IncomingMessage, res: ServerR
       sendJson(res, 405, { error: 'Method Not Allowed' });
       return true;
     }
-    try {
-      const raw = await readBody(req);
-      const parsed = (raw ? JSON.parse(raw) : {}) as ProductDescriptionPayload;
-      const result = await handleGenerateProductDescription(parsed);
-      sendJson(res, result.status, result.body);
-    } catch {
-      sendJson(res, 400, { error: 'Payload JSON tidak valid.' });
+    const authCheck = await verifyAdminApiRequest(req);
+    if (authCheck.ok === false) {
+      sendJson(res, authCheck.status, { error: authCheck.error });
+      return true;
     }
+    const bodyResult = await readJsonBodyWithLimit<ProductDescriptionPayload>(req);
+    if (bodyResult.ok === false) {
+      sendJson(res, bodyResult.status, { error: bodyResult.error });
+      return true;
+    }
+    const result = await handleGenerateProductDescription(bodyResult.data);
+    sendJson(res, result.status, result.body);
     return true;
   }
 
@@ -563,10 +863,7 @@ export async function handleNodeAiChatRequest(req: IncomingMessage, res: ServerR
     return false;
   }
 
-  const remoteIp =
-    (typeof req.headers['x-forwarded-for'] === 'string'
-      ? req.headers['x-forwarded-for'].split(',')[0].trim()
-      : req.socket.remoteAddress) || 'local';
+  const remoteIp = extractClientIp(req, 'local');
 
   if (req.method === 'GET' && url.startsWith('/api/ai-chat/quota')) {
     const parsedUrl = new URL(url, 'http://localhost');
@@ -576,34 +873,17 @@ export async function handleNodeAiChatRequest(req: IncomingMessage, res: ServerR
     return true;
   }
 
-  if (req.method === 'POST' && url.startsWith('/api/ai-chat/reset')) {
-    try {
-      const raw = await readBody(req);
-      const parsed = (raw ? JSON.parse(raw) : {}) as { clientKey?: string };
-      const safeKey =
-        parsed.clientKey && parsed.clientKey.trim().length > 3
-          ? `${parsed.clientKey.trim().slice(0, 80)}::${remoteIp}`
-          : remoteIp;
-      serverQuotaStore.delete(safeKey);
-      sendJson(res, 200, { quota: getQuotaStatus(safeKey), reset: true });
-    } catch {
-      sendJson(res, 400, { error: 'Payload reset tidak valid.' });
-    }
-    return true;
-  }
-
-  if (req.method !== 'POST') {
+  if (req.method !== 'POST' || url.startsWith('/api/ai-chat/reset')) {
     sendJson(res, 405, { error: 'Method Not Allowed' });
     return true;
   }
 
-  try {
-    const raw = await readBody(req);
-    const parsed = (raw ? JSON.parse(raw) : {}) as AiChatRequestPayload;
-    const result = await handleAiChatPayload(parsed, remoteIp);
-    sendJson(res, result.status, result.body);
-  } catch {
-    sendJson(res, 400, { error: 'Payload JSON tidak valid.' });
+  const bodyResult = await readJsonBodyWithLimit<AiChatRequestPayload>(req);
+  if (bodyResult.ok === false) {
+    sendJson(res, bodyResult.status, { error: bodyResult.error });
+    return true;
   }
+  const result = await handleAiChatPayload(bodyResult.data, remoteIp);
+  sendJson(res, result.status, result.body);
   return true;
 }

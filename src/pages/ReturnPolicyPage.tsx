@@ -1,11 +1,17 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { SeoHead } from '../components/SeoHead';
 
 export function ReturnPolicyPage() {
   const navigate = useNavigate();
 
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-8 lg:py-12 bg-surface">
+      <SeoHead
+        title="Garansi Tukar Ukuran Gratis 7 Hari — OerbanStore"
+        description="Belanja tanpa ragu salah ukuran di OerbanStore. Garansi tukar size gratis ongkir pulang-pergi selama 7 hari sejak paket diterima."
+        canonicalPath="/kebijakan-retur"
+      />
       <div className="max-w-3xl mx-auto flex flex-col gap-5">
         <button
           type="button"
@@ -49,13 +55,12 @@ export function ReturnPolicyPage() {
             ))}
           </ul>
 
-          <button
-            type="button"
-            onClick={() => navigate('/koleksi')}
-            className="self-start h-11 px-6 rounded-xl bg-primary text-on-primary font-display text-xs font-bold uppercase tracking-wider hover:bg-primary-container"
+          <Link
+            to="/koleksi"
+            className="self-start h-11 px-6 rounded-xl bg-primary text-on-primary font-display text-xs font-bold uppercase tracking-wider hover:bg-primary-container inline-flex items-center"
           >
             Jelajahi Koleksi
-          </button>
+          </Link>
         </div>
       </div>
     </section>

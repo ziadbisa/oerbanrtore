@@ -2,20 +2,13 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Package, Search } from 'lucide-react';
 import { PaymentCountdown } from '../components/PaymentCountdown';
+import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
-import { formatIDR } from '../data/catalog';
 import { trackOrderByNumberDb } from '../services/supabaseApi';
 import { OrderReceipt } from '../types';
-
-const STATUS_LABELS: Record<string, string> = {
-  pending_payment: 'MENUNGGU PEMBAYARAN',
-  packed: 'DIKEMAS DI GUDANG JKT',
-  shipped: 'DALAM PENGIRIMAN',
-  completed: 'SELESAI',
-  cancelled: 'DIBATALKAN',
-  expired: 'KEDALUWARSA',
-};
+import { formatIDR } from '../utils/formatters';
+import { getOrderStatusMeta } from '../utils/orderStatus';
 
 export function TrackOrderPage() {
   const { orderNumber } = useParams<{ orderNumber?: string }>();
@@ -62,7 +55,7 @@ export function TrackOrderPage() {
     return () => {
       cancelled = true;
     };
-  }, [orderNumber, user, userOrders, latestOrder]);
+  }, [orderNumber, user?.id]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,6 +66,7 @@ export function TrackOrderPage() {
 
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-8 lg:py-12 bg-surface">
+      <SeoHead title="Lacak Status Pesanan — OerbanStore" noindex />
       <div className="max-w-2xl mx-auto flex flex-col gap-5">
         <button
           type="button"
@@ -103,6 +97,7 @@ export function TrackOrderPage() {
               <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
+                aria-label="Nomor pesanan"
                 value={inputNumber}
                 onChange={(e) => setInputNumber(e.target.value)}
                 placeholder="OER-2026-XXXX"
@@ -133,17 +128,18 @@ export function TrackOrderPage() {
             </div>
           )}
 
-          {searched &&
-            (lookedUpOrder ? (
-              <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-sm font-bold text-primary">
-                    #{lookedUpOrder.orderNumber}
-                  </span>
-                  <span className="font-mono text-[11px] font-bold text-secondary">
-                    {(lookedUpOrder.status && STATUS_LABELS[lookedUpOrder.status]) || 'TERCATAT'}
-                  </span>
-                </div>
+          <div aria-live="polite">
+            {searched &&
+              (lookedUpOrder ? (
+                <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-sm font-bold text-primary">
+                      #{lookedUpOrder.orderNumber}
+                    </span>
+                    <span className="font-mono text-[11px] font-bold uppercase text-secondary">
+                      {getOrderStatusMeta(lookedUpOrder.status).label}
+                    </span>
+                  </div>
                 <p className="text-xs text-on-surface-variant">
                   Penerima: <strong className="text-on-surface">{lookedUpOrder.customerName}</strong>{' '}
                   ({lookedUpOrder.city}) · Total{' '}
@@ -170,12 +166,13 @@ export function TrackOrderPage() {
                   </Link>
                 </div>
               </div>
-            ) : (
-              <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle text-xs text-on-surface-variant">
-                Nomor order <strong className="font-mono text-on-surface">{orderNumber}</strong>{' '}
-                tidak ditemukan. Pastikan Anda sudah masuk menggunakan akun pemesan.
-              </div>
-            ))}
+              ) : (
+                <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle text-xs text-on-surface-variant">
+                  Nomor order <strong className="font-mono text-on-surface">{orderNumber}</strong>{' '}
+                  tidak ditemukan. Pastikan Anda sudah masuk menggunakan akun pemesan.
+                </div>
+              ))}
+          </div>
         </div>
       </div>
     </section>

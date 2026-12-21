@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, Copy, Loader2, Sparkles } from 'lucide-react';
+import { getSupabaseAccessToken } from '../lib/supabase';
 import { SalesReportMetrics } from '../utils/salesReport';
 
 export type BusinessInsightFocus = 'all' | 'restock' | 'conversion';
@@ -35,9 +36,14 @@ export function AiBusinessInsightPanel({ metrics, periodLabel }: AiBusinessInsig
     setLoading(true);
     try {
       const selectedFocus = FOCUS_OPTIONS.find((f) => f.id === focus);
+      const accessToken = await getSupabaseAccessToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
       const res = await fetch('/api/ai-sales-insight', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           periodLabel,
           focusTopic: selectedFocus?.promptFocus,

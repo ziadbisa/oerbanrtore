@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /checkout
+Disallow: /keranjang
+Disallow: /pesanan
+Disallow: /settings
+Disallow: /lacak-pesanan
+Disallow: /login
+Disallow: /register
+Disallow: /lupa-password
+Disallow: /reset-password
+
+Sitemap: https://oerbanrtore.vercel.app/sitemap.xml

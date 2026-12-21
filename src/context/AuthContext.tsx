@@ -101,8 +101,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (active) setLoading(false);
     });
 
-    const { data: subscription } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (!active) return;
+    const { data: subscription } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (!active || event === 'INITIAL_SESSION') return;
       const sessionUser = session?.user ?? null;
       if (sessionUser) {
         setLoading(true);

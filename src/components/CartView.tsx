@@ -190,14 +190,14 @@ export function CartView(props: CartViewProps) {
                     type="checkbox"
                     checked={allSelected}
                     onChange={onToggleSelectAll}
-                    className="sr-only"
+                    className="sr-only peer"
                   />
                   <span
                     aria-hidden="true"
-                    className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors ${
+                    className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary ${
                       allSelected
                         ? 'bg-primary border-primary text-volt-accent'
-                        : 'bg-surface-white border-border-subtle hover:border-primary'
+                        : 'bg-surface-white border-on-surface-variant hover:border-primary'
                     }`}
                   >
                     {allSelected && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
@@ -209,6 +209,7 @@ export function CartView(props: CartViewProps) {
               </div>
 
               {/* Item List with Checkboxes */}
+              <h2 className="sr-only">Daftar Item Keranjang</h2>
               <div className="flex flex-col divide-y divide-border-subtle bg-surface-white rounded-xl border border-border-subtle/60 overflow-hidden">
                 {enrichedItems.map(({ product, size, selectedColor, quantity, selected }) => {
                   const colorLabel = selectedColor || product.colorway;
@@ -235,14 +236,14 @@ export function CartView(props: CartViewProps) {
                         type="checkbox"
                         checked={selected}
                         onChange={() => onToggleSelect(product.id, size, selectedColor)}
-                        className="sr-only"
+                        className="sr-only peer"
                       />
                       <span
                         aria-hidden="true"
-                        className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors ${
+                        className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary ${
                           selected
                             ? 'bg-primary border-primary text-volt-accent'
-                            : 'bg-surface-white border-border-subtle hover:border-primary'
+                            : 'bg-surface-white border-on-surface-variant hover:border-primary'
                         }`}
                       >
                         {selected && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
@@ -333,11 +334,15 @@ export function CartView(props: CartViewProps) {
 
             {/* Summary & Promo Block */}
             <div className="flex flex-col gap-4 bg-surface-white p-4 sm:p-5 rounded-xl border border-border-subtle/60 lg:col-span-5 lg:sticky lg:top-24 shadow-sm">
+              <h2 className="font-display text-sm font-bold text-on-surface">
+                Ringkasan Belanja
+              </h2>
               <form onSubmit={handlePromoSubmit} className="flex gap-2">
                 <div className="relative flex-1">
-                  <Tag className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Tag className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
                   <input
                     type="text"
+                    aria-label="Kode promo"
                     value={promoInput}
                     onChange={(e) => setPromoInput(e.target.value)}
                     placeholder="Masukkan kode promo"
@@ -352,7 +357,11 @@ export function CartView(props: CartViewProps) {
                 </button>
               </form>
               {promoFeedback && (
-                <p className={`text-xs font-medium ${hasPromo ? 'text-secondary' : 'text-text-muted'}`}>
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className={`text-xs font-medium ${hasPromo ? 'text-secondary' : 'text-text-muted'}`}
+                >
                   {promoFeedback}
                 </p>
               )}
@@ -375,7 +384,10 @@ export function CartView(props: CartViewProps) {
               </div>
 
               {selectedHasOutOfStock && (
-                <p className="text-xs font-semibold text-crimson-danger bg-crimson-danger/10 p-2.5 rounded-lg">
+                <p
+                  role="alert"
+                  className="text-xs font-semibold text-crimson-danger bg-crimson-danger/10 p-2.5 rounded-lg"
+                >
                   Ada item terpilih yang stoknya habis. Hapus atau batalkan centang item tersebut untuk lanjut.
                 </p>
               )}

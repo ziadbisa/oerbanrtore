@@ -13,7 +13,7 @@
   --color-on-primary: #ffffff;
   --color-on-surface: #1c1b1b;
   --color-on-surface-variant: #444748;
-  --color-text-muted: #71717a;
+  --color-text-muted: #595962;
   --color-border-subtle: #e5e5e5;
   --color-border-strong: #d4d4d8;
   --color-volt-accent: #d9f99d;
@@ -21,7 +21,7 @@
   --color-emerald-primary: #006e2d;
   --color-secondary-container: #7cf994;
   --color-on-secondary-container: #007230;
-  --color-crimson-danger: #dc2626;
+  --color-crimson-danger: #b91c1c;
 
   --font-display: "Space Grotesk", sans-serif;
   --font-sans: "Plus Jakarta Sans", sans-serif;
@@ -29,6 +29,11 @@
 }
 
 @layer base {
+  html {
+    scroll-padding-top: 5rem;
+    scroll-padding-bottom: 5.5rem;
+  }
+
   html,
   body {
     font-family: var(--font-sans);
@@ -37,6 +42,11 @@
     margin: 0;
     padding: 0;
     overflow-x: clip;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
   }
 
   h1,

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowRight,
@@ -45,7 +45,12 @@ export function LookbookView({
 }: LookbookViewProps) {
   const [activeFilter, setActiveFilter] = useState<CatalogCategory>('Semua');
 
-  const filteredProducts = products.filter((p) => p.filterTags.includes(activeFilter));
+  const wishlistSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);
+  const restockSet = useMemo(() => new Set(restockAlertIds), [restockAlertIds]);
+  const filteredProducts = useMemo(
+    () => products.filter((p) => p.filterTags.includes(activeFilter)),
+    [products, activeFilter]
+  );
 
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
@@ -64,23 +69,26 @@ export function LookbookView({
             <ResilientImage
               src={HERO_LOOKBOOK_IMAGE}
               alt="Model streetwear mengenakan kaos boxy charcoal dan celana kargo OerbanStore"
+              width={1200}
+              height={1500}
               fetchPriority="high"
               className="absolute inset-0 w-full h-full object-cover object-center"
               fallbackLabel="OerbanStore"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-primary via-primary/55 to-transparent lg:bg-gradient-to-r lg:from-primary/70 lg:via-transparent lg:to-transparent" />
 
-            {/* Mobile-only Hero Copy inside image frame */}
-            <div className="relative z-10 flex flex-col gap-3 lg:hidden">
-              <h1 className="font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-surface-white leading-[0.95] text-balance">
+            {/* Mobile-only Hero Overlay Copy (aria-hidden so DOM has exactly one semantic H1) */}
+            <div aria-hidden="true" className="relative z-10 flex flex-col gap-3 lg:hidden">
+              <p className="font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-surface-white leading-[0.95] text-balance">
                 REBUT GAYA LO.
-              </h1>
+              </p>
               <p className="text-sm text-surface-container-highest/90 line-clamp-2 max-w-md">
                 Streetwear heavyweight dengan ukuran presisi dan cutting nyaman untuk aktivitas harian.
               </p>
               <div className="flex items-center gap-2.5 pt-2">
                 <button
                   type="button"
+                  tabIndex={-1}
                   onClick={() => scrollToSection('katalog-section')}
                   className="flex-1 h-12 px-4 bg-surface-white text-primary rounded-xl font-display text-sm font-bold flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-transform whitespace-nowrap"
                 >
@@ -89,6 +97,7 @@ export function LookbookView({
                 </button>
                 <button
                   type="button"
+                  tabIndex={-1}
                   onClick={() => scrollToSection('size-spotlight')}
                   className="h-12 px-4 bg-surface-white/15 backdrop-blur-md text-surface-white rounded-xl font-display text-sm font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition-transform whitespace-nowrap shrink-0"
                 >
@@ -99,10 +108,11 @@ export function LookbookView({
             </div>
           </div>
 
-          {/* Desktop Editorial Copy Panel */}
-          <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-12 bg-primary text-on-primary order-1">
+          {/* Primary Semantic Hero Copy Panel (single H1 in DOM) */}
+          <div className="sr-only lg:not-sr-only lg:flex lg:col-span-5 flex-col justify-between p-12 bg-primary text-on-primary order-1">
             <div className="flex flex-col gap-5 my-auto py-8">
               <h1 className="font-display text-5xl xl:text-6xl font-bold uppercase tracking-tight text-surface-white leading-[0.95] text-balance">
+                <span className="sr-only">OerbanStore Streetwear Heavyweight Indonesia — </span>
                 REBUT GAYA LO.
               </h1>
               <p className="text-base text-surface-container-highest/85 leading-relaxed max-w-md">
@@ -213,20 +223,19 @@ export function LookbookView({
             <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-on-surface">
               Koleksi <span className="italic font-normal">terpilih.</span>
             </h2>
-            <button
-              type="button"
-              onClick={() => setActiveFilter('Semua')}
-              className="font-display text-xs font-bold uppercase tracking-wider text-primary inline-flex items-center gap-1 hover:translate-x-0.5 transition-transform whitespace-nowrap shrink-0"
+            <Link
+              to="/koleksi"
+              className="font-display text-xs font-bold uppercase tracking-wider text-primary inline-flex items-center gap-1 min-h-8 hover:translate-x-0.5 transition-transform whitespace-nowrap shrink-0"
             >
               <span>Semua ({products.length})</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </Link>
           </div>
 
           {/* Interactive Filter Controls */}
           <div
             className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
-            role="tablist"
+            role="group"
             aria-label="Filter Kategori Produk"
           >
             {FILTER_OPTIONS.map((category) => {
@@ -235,8 +244,7 @@ export function LookbookView({
                 <button
                   key={category}
                   type="button"
-                  role="tab"
-                  aria-selected={isSelected}
+                  aria-pressed={isSelected}
                   onClick={() => setActiveFilter(category)}
                   className={`px-4 h-10 rounded-lg font-display text-xs font-bold uppercase tracking-wider shrink-0 transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary ${
                     isSelected
@@ -257,8 +265,8 @@ export function LookbookView({
                 key={product.id}
                 product={product}
                 selectedSize={selectedSize}
-                isFavorite={wishlistIds.includes(product.id)}
-                hasRestockAlert={restockAlertIds.includes(product.id)}
+                isFavorite={wishlistSet.has(product.id)}
+                hasRestockAlert={restockSet.has(product.id)}
                 onInspect={onInspectProduct}
                 onToggleWishlist={onToggleWishlist}
                 onQuickAdd={onQuickAdd}

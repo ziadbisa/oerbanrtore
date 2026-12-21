@@ -8,6 +8,9 @@ interface ResilientImageProps {
   fallbackLabel?: string;
   loading?: 'eager' | 'lazy';
   fetchPriority?: 'high' | 'low' | 'auto';
+  decoding?: 'sync' | 'async' | 'auto';
+  width?: number;
+  height?: number;
 }
 
 export function ResilientImage({
@@ -17,6 +20,9 @@ export function ResilientImage({
   fallbackLabel,
   loading = 'eager',
   fetchPriority,
+  decoding,
+  width,
+  height,
 }: ResilientImageProps) {
   const [failed, setFailed] = useState(false);
 
@@ -31,7 +37,7 @@ export function ResilientImage({
         role="img"
         aria-label={alt}
       >
-        <Shirt className="w-8 h-8 mb-2 opacity-60" strokeWidth={1.5} />
+        <Shirt className="w-8 h-8 mb-2 opacity-60" strokeWidth={1.5} aria-hidden="true" />
         <span className="font-mono text-[11px] uppercase tracking-wider text-text-muted">
           {fallbackLabel || 'OerbanStore'}
         </span>
@@ -43,8 +49,10 @@ export function ResilientImage({
     <img
       src={src}
       alt={alt}
+      width={width}
+      height={height}
       loading={loading}
-      decoding="async"
+      decoding={decoding ?? (fetchPriority === 'high' ? 'sync' : 'async')}
       fetchPriority={fetchPriority}
       onError={() => setFailed(true)}
       className={className}

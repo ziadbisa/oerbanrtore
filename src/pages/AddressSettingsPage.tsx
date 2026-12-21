@@ -256,20 +256,31 @@ export function AddressSettingsPage() {
             </div>
 
             {error && (
-              <div className="p-3.5 rounded-xl bg-crimson-danger/10 border border-crimson-danger/30 text-crimson-danger text-xs font-semibold">
+              <div
+                role="alert"
+                className="p-3.5 rounded-xl bg-crimson-danger/10 border border-crimson-danger/30 text-crimson-danger text-xs font-semibold"
+              >
                 {error}
               </div>
             )}
 
             <div>
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5">
+              <label
+                htmlFor="addr-label"
+                className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5"
+              >
                 Label Alamat
               </label>
-              <div className="flex flex-wrap items-center gap-2 mb-2">
+              <div
+                className="flex flex-wrap items-center gap-2 mb-2"
+                role="group"
+                aria-label="Saran label alamat"
+              >
                 {LABEL_SUGGESTIONS.map((preset) => (
                   <button
                     key={preset}
                     type="button"
+                    aria-pressed={label === preset}
                     onClick={() => setLabel(preset)}
                     className={`h-7 px-3 rounded-full text-xs font-bold transition-colors ${
                       label === preset
@@ -282,6 +293,7 @@ export function AddressSettingsPage() {
                 ))}
               </div>
               <input
+                id="addr-label"
                 type="text"
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
@@ -292,11 +304,16 @@ export function AddressSettingsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5">
+                <label
+                  htmlFor="addr-name"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5"
+                >
                   Nama Penerima
                 </label>
                 <input
+                  id="addr-name"
                   type="text"
+                  autoComplete="name"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   placeholder="Nama lengkap penerima"
@@ -305,11 +322,16 @@ export function AddressSettingsPage() {
               </div>
 
               <div>
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5">
+                <label
+                  htmlFor="addr-phone"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5"
+                >
                   WhatsApp / Telepon
                 </label>
                 <input
+                  id="addr-phone"
                   type="tel"
+                  autoComplete="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="0812xxxxxxxx"
@@ -319,11 +341,16 @@ export function AddressSettingsPage() {
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5">
+              <label
+                htmlFor="addr-email"
+                className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5"
+              >
                 Email Invoice (Opsional)
               </label>
               <input
+                id="addr-email"
                 type="email"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="nama@email.com"
@@ -345,11 +372,16 @@ export function AddressSettingsPage() {
             />
 
             <div>
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5">
+              <label
+                htmlFor="addr-street"
+                className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5"
+              >
                 Alamat Lengkap
               </label>
               <textarea
+                id="addr-street"
                 rows={2}
+                autoComplete="street-address"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="Nama jalan, nomor rumah, gedung/apartemen, patokan"
@@ -358,10 +390,14 @@ export function AddressSettingsPage() {
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5">
+              <label
+                htmlFor="addr-notes"
+                className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block mb-1.5"
+              >
                 Catatan Kurir (Opsional)
               </label>
               <input
+                id="addr-notes"
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
@@ -370,7 +406,7 @@ export function AddressSettingsPage() {
               />
             </div>
 
-            <label className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-on-surface cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-on-surface min-h-8 py-1 cursor-pointer">
               <input
                 type="checkbox"
                 checked={isDefault}

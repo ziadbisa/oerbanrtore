@@ -1,10 +1,16 @@
+import { Suspense, lazy } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { AiCustomerServiceWidget } from '../components/AiCustomerServiceWidget';
 import { BottomNav } from '../components/BottomNav';
 import { Header } from '../components/Header';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 import { ActiveTab } from '../types';
+
+const AiCustomerServiceWidget = lazy(() =>
+  import('../components/AiCustomerServiceWidget').then((m) => ({
+    default: m.AiCustomerServiceWidget,
+  }))
+);
 
 function getActiveTabFromPath(pathname: string): ActiveTab {
   if (pathname.startsWith('/koleksi') || pathname.startsWith('/produk')) return 'garment';
@@ -39,6 +45,13 @@ export function StorefrontLayout() {
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-primary focus:text-on-primary focus:font-display focus:text-xs focus:font-bold focus:shadow-xl"
+      >
+        Lewati ke konten utama
+      </a>
+
       <Header
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
@@ -51,7 +64,11 @@ export function StorefrontLayout() {
         onOpenAdmin={() => navigate('/admin/dashboard')}
       />
 
-      <main className="flex-1 flex flex-col w-full pt-16 pb-24 md:pb-10">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 flex flex-col w-full pt-16 pb-24 md:pb-10 outline-none"
+      >
         <Outlet />
       </main>
 
@@ -62,7 +79,9 @@ export function StorefrontLayout() {
         onOpenAdmin={() => navigate('/admin/dashboard')}
       />
 
-      <AiCustomerServiceWidget />
+      <Suspense fallback={null}>
+        <AiCustomerServiceWidget />
+      </Suspense>
 
       {toastMessage && (
         <div

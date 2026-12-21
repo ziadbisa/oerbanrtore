@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   ChevronRight,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { BuildingCrestLogo } from '../components/BuildingCrestLogo';
 import { NotificationBell } from '../components/NotificationBell';
+import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 
@@ -34,6 +35,14 @@ export function AdminLayout() {
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
+      <SeoHead title="Admin Console — OerbanStore" noindex />
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-primary focus:text-on-primary focus:font-display focus:text-xs focus:font-bold focus:shadow-xl"
+      >
+        Lewati ke konten utama
+      </a>
+
       {/* Clean Single-Row Admin Topbar */}
       <header className="sticky top-0 z-40 h-16 bg-surface-white/95 backdrop-blur-xl border-b border-border-subtle">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-4">
@@ -41,16 +50,21 @@ export function AdminLayout() {
             <button
               type="button"
               onClick={() => setSidebarOpen((prev) => !prev)}
+              aria-expanded={sidebarOpen}
+              aria-controls="admin-sidebar-drawer"
               aria-label={sidebarOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
               className="w-9 h-9 rounded-lg bg-surface-container hover:bg-surface-container-high flex items-center justify-center text-on-surface transition-colors cursor-pointer"
             >
-              {sidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              {sidebarOpen ? (
+                <X className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Menu className="w-4 h-4" aria-hidden="true" />
+              )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => navigate('/admin/dashboard')}
-              className="flex items-center gap-2.5 px-2.5 py-1 rounded-xl bg-primary/5 ring-1 ring-primary/15 hover:bg-primary/10 transition-colors cursor-pointer"
+            <Link
+              to="/admin/dashboard"
+              className="flex items-center gap-2.5 px-2.5 py-1 rounded-xl bg-primary/5 ring-1 ring-primary/15 hover:bg-primary/10 transition-colors"
               aria-label="OerbanStore Admin Dashboard"
             >
               <BuildingCrestLogo className="w-[20px] h-[26px]" />
@@ -62,7 +76,7 @@ export function AdminLayout() {
                   ADMIN
                 </span>
               </div>
-            </button>
+            </Link>
           </div>
 
           <div className="flex items-center justify-end gap-1.5 shrink-0">
@@ -72,26 +86,24 @@ export function AdminLayout() {
 
             <NotificationBell />
 
-            <button
-              type="button"
-              onClick={() => navigate('/')}
+            <Link
+              to="/"
               title="Lihat Toko"
               aria-label="Lihat Toko"
-              className="h-9 px-3 rounded-lg bg-surface-container hover:bg-surface-container-high font-display text-xs font-bold inline-flex items-center gap-1.5 text-on-surface transition-colors cursor-pointer"
+              className="h-9 px-3 rounded-lg bg-surface-container hover:bg-surface-container-high font-display text-xs font-bold inline-flex items-center gap-1.5 text-on-surface transition-colors"
             >
-              <Store className="w-3.5 h-3.5" />
+              <Store className="w-3.5 h-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Toko</span>
-            </button>
+            </Link>
 
-            <button
-              type="button"
-              onClick={() => navigate('/admin/settings')}
+            <Link
+              to="/admin/settings"
               aria-label="Pengaturan Admin & Toko"
               title="Pengaturan Admin & Toko"
-              className="w-9 h-9 rounded-lg bg-surface-container hover:bg-surface-container-high flex items-center justify-center text-on-surface transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-lg bg-surface-container hover:bg-surface-container-high flex items-center justify-center text-on-surface transition-colors"
             >
-              <Settings className="w-4 h-4" />
-            </button>
+              <Settings className="w-4 h-4" aria-hidden="true" />
+            </Link>
 
             <button
               type="button"
@@ -104,16 +116,27 @@ export function AdminLayout() {
               title="Keluar"
               className="w-9 h-9 rounded-lg bg-surface-container hover:bg-crimson-danger/10 text-crimson-danger flex items-center justify-center transition-colors cursor-pointer"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>
       </header>
 
-      {/* Auto-Hide Left Vertical Sidebar (Reveals on Left-Edge Hover or Menu Click) */}
+      {/* Auto-Hide Left Vertical Sidebar (Reveals on Left-Edge Hover, Keyboard Focus, or Menu Click) */}
       <div
         onMouseEnter={() => setSidebarOpen(true)}
         onMouseLeave={() => setSidebarOpen(false)}
+        onFocus={() => setSidebarOpen(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            setSidebarOpen(false);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            setSidebarOpen(false);
+          }
+        }}
         className="fixed top-16 left-0 bottom-0 z-30 pointer-events-none"
       >
         {/* Invisible Left-Edge Hover Sensor Strip + Subtle Handle */}
@@ -130,8 +153,9 @@ export function AdminLayout() {
 
         {/* Vertical Slide-Out Navigation Panel */}
         <aside
+          id="admin-sidebar-drawer"
           aria-label="Navigasi Admin"
-          className={`pointer-events-auto h-full w-60 bg-surface-white/96 backdrop-blur-xl border-r border-border-subtle shadow-xl p-3 flex flex-col gap-1.5 transition-transform duration-200 ease-out ${
+          className={`pointer-events-auto h-full w-60 bg-surface-white/96 backdrop-blur-xl border-r border-border-subtle shadow-xl p-3 flex flex-col gap-1.5 transition-transform duration-200 ease-out focus-within:translate-x-0 ${
             sidebarOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
@@ -139,7 +163,7 @@ export function AdminLayout() {
             Menu Admin
           </span>
 
-          <nav className="flex flex-col gap-1">
+          <nav aria-label="Menu Admin" className="flex flex-col gap-1">
             {ADMIN_NAV_ITEMS.map(({ to, label, Icon }) => (
               <NavLink
                 key={to}
@@ -153,7 +177,7 @@ export function AdminLayout() {
                   }`
                 }
               >
-                <Icon className="w-4 h-4 shrink-0" />
+                <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{label}</span>
               </NavLink>
             ))}
@@ -161,7 +185,11 @@ export function AdminLayout() {
         </aside>
       </div>
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-10 pb-12">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-10 pb-12 outline-none"
+      >
         <Outlet />
       </main>
 

@@ -173,7 +173,7 @@ export function validatePasswordChange(
   newPassword: string,
   confirmPassword: string
 ): { valid: true } | { valid: false; error: string } {
-  if (newPassword.length < 8) {
+  if (newPassword.trim().length < 8) {
     return { valid: false, error: 'Kata sandi baru minimal 8 karakter.' };
   }
   if (newPassword !== confirmPassword) {

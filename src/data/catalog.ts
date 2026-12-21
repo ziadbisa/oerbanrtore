@@ -155,25 +155,4 @@ export const SIZE_SPOTLIGHT_CHART = {
   XL: { chest: 62, length: 77, sleeve: 25, shoulder: 59, fitLabel: 'Loose Street Fit' },
 } as const;
 
-export function formatIDR(amount: number): string {
-  return 'Rp ' + amount.toLocaleString('id-ID');
-}
-
-export function calculateRecommendedSize(heightCm: number, weightKg: number): {
-  size: 'S' | 'M' | 'L' | 'XL';
-  accuracy: number;
-  silhouette: string;
-} {
-  // Balanced BMI + frame index tuned for Indonesian streetwear sizing
-  const score = heightCm * 0.45 + weightKg * 0.95;
-  if (score < 126) {
-    return { size: 'S', accuracy: 97, silhouette: 'Boxy Tailored' };
-  }
-  if (score < 138) {
-    return { size: 'M', accuracy: 98, silhouette: 'Boxy Standard' };
-  }
-  if (score < 152) {
-    return { size: 'L', accuracy: 98, silhouette: 'Boxy Oversized' };
-  }
-  return { size: 'XL', accuracy: 96, silhouette: 'Loose Street Fit' };
-}
+export { calculateRecommendedSize, formatIDR } from '../utils/formatters';

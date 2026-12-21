@@ -120,6 +120,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const prevUserIdRef = useRef<string | undefined>(user?.id);
 
   const [products, setProducts] = useState<Product[]>(CATALOG_PRODUCTS);
+  const productsRef = useRef<Product[]>(products);
+  productsRef.current = products;
   const [catalogSource, setCatalogSource] = useState<'supabase' | 'fallback'>('fallback');
   const [selectedSize, setSelectedSize] = useState<GarmentSize>('L');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -263,10 +265,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ]);
       if (cancelled) return;
 
+      const currentProducts = productsRef.current;
       setCartItems(
         dbCart.filter(
           (item) =>
-            item.quantity > 0 && products.some((p) => p.id === item.productId && p.isActive !== false)
+            item.quantity > 0 &&
+            currentProducts.some((p) => p.id === item.productId && p.isActive !== false)
         )
       );
 
@@ -284,7 +288,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [user, products]);
+  }, [user?.id]);
 
   useEffect(() => {
     if (!isAdmin) {
@@ -298,7 +302,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => {
       mounted = false;
     };
-  }, [isAdmin, userOrders]);
+  }, [isAdmin]);
 
   useEffect(() => {
     try {
@@ -452,12 +456,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return baseList.map((a) => ({ ...a, isDefault: a.id === id }));
     });
 
+    const writeTasks: Promise<unknown>[] = [];
     if (shouldBeDefault) {
-      await saveBuyerProfile(nextItem);
+      writeTasks.push(saveBuyerProfile(nextItem));
     }
     if (user) {
-      upsertUserAddressDb(user.id, nextItem).catch(() => {});
+      writeTasks.push(upsertUserAddressDb(user.id, nextItem).catch(() => {}));
     }
+    await Promise.all(writeTasks);
     return nextItem;
   };
 

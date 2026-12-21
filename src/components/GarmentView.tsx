@@ -178,6 +178,9 @@ export function GarmentView({
               <ResilientImage
                 src={product.image}
                 alt={product.imageAlt}
+                width={900}
+                height={1200}
+                fetchPriority="high"
                 className={`w-full h-full object-cover object-center ${
                   product.soldOut ? 'grayscale opacity-70' : ''
                 }`}

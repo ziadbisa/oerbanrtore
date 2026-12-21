@@ -8,11 +8,9 @@ import {
   ClipboardList,
   Package,
   RefreshCw,
-  Tag,
 } from 'lucide-react';
 import { AdminOrderVerifyActions } from '../../components/AdminOrderVerifyActions';
 import { AiBusinessInsightPanel } from '../../components/AiBusinessInsightPanel';
-import { formatIDR } from '../../data/catalog';
 import {
   fetchAllOrdersAdmin,
   fetchAllProductsAdmin,
@@ -20,6 +18,7 @@ import {
 } from '../../services/supabaseApi';
 import { OrderReceipt, Product, PromoCodeRecord } from '../../types';
 import { loadAdminSettingsFromStorage } from '../../utils/adminSettings';
+import { formatIDR } from '../../utils/formatters';
 import { computeSalesReportMetrics } from '../../utils/salesReport';
 
 export function AdminDashboardPage() {
@@ -121,7 +120,7 @@ export function AdminDashboardPage() {
             {products.length} SKU
           </div>
           <span className="text-xs text-crimson-danger font-medium mt-2 block">
-            {lowStockCount} produk stok menipis (≤ 2)
+            {lowStockCount} produk stok menipis (≤ {adminSettings.products.lowStockThreshold})
           </span>
         </div>
 

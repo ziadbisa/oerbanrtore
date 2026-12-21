@@ -1,12 +1,22 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AdminLayout } from './layouts/AdminLayout';
 import { PrintLayout } from './layouts/PrintLayout';
 import { StorefrontLayout } from './layouts/StorefrontLayout';
-import { CatalogPage } from './pages/CatalogPage';
 import { LookbookPage } from './pages/LookbookPage';
-import { ProductDetailPage } from './pages/ProductDetailPage';
 import { AdminRoute, GuestOnlyRoute, ProtectedRoute } from './routes/RouteGuards';
+
+const AdminLayout = lazy(() =>
+  import('./layouts/AdminLayout').then((m) => ({ default: m.AdminLayout }))
+);
+const CatalogPage = lazy(() =>
+  import('./pages/CatalogPage').then((m) => ({ default: m.CatalogPage }))
+);
+const ProductDetailPage = lazy(() =>
+  import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
+);
+const NotFoundPage = lazy(() =>
+  import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
+);
 
 const CartPage = lazy(() => import('./pages/CartPage').then((m) => ({ default: m.CartPage })));
 const CheckoutPage = lazy(() =>
@@ -127,6 +137,8 @@ export default function App() {
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/settings/alamat" element={<AddressSettingsPage />} />
           </Route>
+
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
 
         {/* Printable Invoice Route (Clean PrintLayout) */}
@@ -154,7 +166,9 @@ export default function App() {
         </Route>
 
         {/* Fallback */}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<StorefrontLayout />}>
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
       </Routes>
     </Suspense>
   );

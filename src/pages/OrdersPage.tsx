@@ -2,17 +2,10 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, FileText, Package, RefreshCw, ShoppingBag } from 'lucide-react';
 import { PaymentCountdown } from '../components/PaymentCountdown';
+import { SeoHead } from '../components/SeoHead';
 import { useStore } from '../context/StoreContext';
-import { formatIDR } from '../data/catalog';
-
-const ORDER_STATUS_TEXT: Record<string, string> = {
-  pending_payment: 'Menunggu Pembayaran',
-  packed: 'Dikemas Gudang JKT',
-  shipped: 'Dalam Pengiriman',
-  completed: 'Selesai',
-  cancelled: 'Dibatalkan',
-  expired: 'Kedaluwarsa',
-};
+import { formatIDR } from '../utils/formatters';
+import { getOrderStatusMeta, getPaymentStatusMeta } from '../utils/orderStatus';
 
 export function OrdersPage() {
   const navigate = useNavigate();
@@ -30,6 +23,7 @@ export function OrdersPage() {
 
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-12 bg-surface">
+      <SeoHead title="Pesanan Saya — OerbanStore" noindex />
       <div className="max-w-4xl mx-auto flex flex-col gap-6">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -100,18 +94,24 @@ export function OrdersPage() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span
-                      className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${
-                        order.paymentStatus === 'paid'
-                          ? 'bg-emerald-primary/15 text-emerald-primary'
-                          : 'bg-crimson-danger/10 text-crimson-danger'
-                      }`}
-                    >
-                      {order.paymentStatus === 'paid' ? 'Lunas' : 'Belum Lunas'}
-                    </span>
-                    <span className="px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-surface-container text-on-surface">
-                      {ORDER_STATUS_TEXT[order.status || 'pending_payment'] || 'Diproses'}
-                    </span>
+                    {(() => {
+                      const payMeta = getPaymentStatusMeta(order.paymentStatus);
+                      const ordMeta = getOrderStatusMeta(order.status);
+                      return (
+                        <>
+                          <span
+                            className={`px-3 py-1 rounded-full border text-[11px] font-bold uppercase tracking-wider ${payMeta.badgeClass}`}
+                          >
+                            {payMeta.label}
+                          </span>
+                          <span
+                            className={`px-3 py-1 rounded-full border text-[11px] font-bold uppercase tracking-wider ${ordMeta.badgeClass}`}
+                          >
+                            {ordMeta.label}
+                          </span>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
 

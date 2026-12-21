@@ -12,13 +12,15 @@ import {
   Upload,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { getSupabaseAccessToken } from '../../lib/supabase';
 import {
   createProductAdmin,
-  fetchAllProductsAdmin,
+  fetchProductByIdAdmin,
   updateProductFullAdmin,
   updateVariantStockAdmin,
 } from '../../services/supabaseApi';
-import { CatalogCategory, GarmentSize, Product, SizeMeasurement } from '../../types';
+import { CatalogCategory, GarmentSize, SizeMeasurement } from '../../types';
+import { slugify } from '../../utils/formatters';
 import { uploadProductWebpImage } from '../../utils/imageUpload';
 
 const SIZES: GarmentSize[] = ['S', 'M', 'L', 'XL'];
@@ -30,15 +32,6 @@ const DEFAULT_MEASUREMENTS: Record<GarmentSize, SizeMeasurement> = {
   L: { size: 'L', chest: 58, length: 72, shoulder: 50, sleeve: 24 },
   XL: { size: 'XL', chest: 60, length: 74, shoulder: 52, sleeve: 25 },
 };
-
-function slugify(value: string): string {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-');
-}
 
 export function AdminProductFormPage() {
   const { id } = useParams<{ id: string }>();
@@ -82,10 +75,9 @@ export function AdminProductFormPage() {
     if (!id) return;
     let mounted = true;
     setLoadingInitial(true);
-    fetchAllProductsAdmin()
-      .then((all) => {
+    fetchProductByIdAdmin(id)
+      .then((found) => {
         if (!mounted) return;
-        const found = all.find((p: Product) => p.id === id);
         if (!found) {
           setError('Produk tidak ditemukan.');
           return;
@@ -153,9 +145,15 @@ export function AdminProductFormPage() {
         .map((s) => s.trim())
         .filter(Boolean);
 
+      const accessToken = await getSupabaseAccessToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+
       const res = await fetch('/api/ai-product-description', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           name: name.trim(),
           category,
@@ -308,16 +306,19 @@ export function AdminProductFormPage() {
         className="bg-surface-white rounded-2xl p-5 sm:p-7 border border-border-subtle/60 shadow-xs flex flex-col gap-5"
       >
         {error && (
-          <div className="p-3.5 rounded-xl bg-crimson-danger/10 border border-crimson-danger/30 text-crimson-danger text-xs font-semibold">
+          <div
+            role="alert"
+            className="p-3.5 rounded-xl bg-crimson-danger/10 border border-crimson-danger/30 text-crimson-danger text-xs font-semibold"
+          >
             {error}
           </div>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
               Nama Produk
-            </label>
+            </span>
             <input
               type="text"
               value={name}
@@ -328,12 +329,12 @@ export function AdminProductFormPage() {
               placeholder="Boxy Heavyweight Tee"
               className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
             />
-          </div>
+          </label>
 
-          <div>
-            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
               Slug URL
-            </label>
+            </span>
             <input
               type="text"
               value={slug}
@@ -341,12 +342,12 @@ export function AdminProductFormPage() {
               placeholder="boxy-heavyweight-tee"
               className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle font-mono text-sm"
             />
-          </div>
+          </label>
 
-          <div>
-            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
               Kategori Utama
-            </label>
+            </span>
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value as 'PRIA' | 'WANITA' | 'UNISEX')}
@@ -356,12 +357,12 @@ export function AdminProductFormPage() {
               <option value="WANITA">WANITA</option>
               <option value="UNISEX">UNISEX</option>
             </select>
-          </div>
+          </label>
 
-          <div>
-            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
               Harga (IDR)
-            </label>
+            </span>
             <input
               type="number"
               min={0}
@@ -370,7 +371,7 @@ export function AdminProductFormPage() {
               onChange={(e) => setPrice(Number(e.target.value))}
               className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle font-mono text-sm"
             />
-          </div>
+          </label>
         </div>
 
         {/* Filter Tags */}
@@ -378,13 +379,14 @@ export function AdminProductFormPage() {
           <span className="text-[11px] font-semibold uppercase text-text-muted block mb-2">
             Tag Filter Katalog
           </span>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Tag Filter Katalog">
             {FILTER_OPTIONS.map((tag) => {
               const active = filterTags.includes(tag);
               return (
                 <button
                   key={tag}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => handleToggleTag(tag)}
                   className={`h-9 px-3.5 rounded-full text-xs font-bold transition-colors ${
                     active
@@ -406,20 +408,21 @@ export function AdminProductFormPage() {
               <ImagePlus className="w-4 h-4" />
               Foto Produk (Auto Compress WebP)
             </span>
-            <label className="h-9 px-4 rounded-xl bg-primary text-white font-display text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
-              <Upload className="w-3.5 h-3.5" />
+            <label className="h-9 px-4 rounded-xl bg-primary text-white font-display text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2">
+              <Upload className="w-3.5 h-3.5" aria-hidden="true" />
               {uploadingImage ? 'Mengompres...' : 'Upload Foto WebP'}
               <input
                 type="file"
                 accept="image/*"
                 onChange={handleImageFile}
                 disabled={uploadingImage}
-                className="hidden"
+                className="sr-only"
               />
             </label>
           </div>
           <input
             type="text"
+            aria-label="URL foto produk"
             value={image}
             onChange={(e) => setImage(e.target.value)}
             placeholder="https://... atau path hasil upload"
@@ -436,58 +439,61 @@ export function AdminProductFormPage() {
 
         {/* Specs & Color */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
               Material / Fabric Spec
-            </label>
+            </span>
             <input
               type="text"
               value={fabricSpec}
               onChange={(e) => setFabricSpec(e.target.value)}
               className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
             />
-          </div>
+          </label>
 
-          <div>
-            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
               Siluet / Fit
-            </label>
+            </span>
             <input
               type="text"
               value={fitSilhouette}
               onChange={(e) => setFitSilhouette(e.target.value)}
               className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
             />
-          </div>
+          </label>
 
-          <div>
-            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
               Warna Default
-            </label>
+            </span>
             <input
               type="text"
               value={colorway}
               onChange={(e) => setColorway(e.target.value)}
               className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
             />
-          </div>
+          </label>
 
-          <div>
-            <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
               Varian Warna (Pisahkan Koma)
-            </label>
+            </span>
             <input
               type="text"
               value={colorOptionsText}
               onChange={(e) => setColorOptionsText(e.target.value)}
               className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
             />
-          </div>
+          </label>
         </div>
 
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-            <label className="text-[11px] font-semibold uppercase text-text-muted">
+            <label
+              htmlFor="admin-prod-description"
+              className="text-[11px] font-semibold uppercase text-text-muted"
+            >
               Deskripsi Produk (Maks. 3 Paragraf)
             </label>
             <button
@@ -498,18 +504,19 @@ export function AdminProductFormPage() {
             >
               {generatingDesc ? (
                 <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                   <span>Menyusun Deskripsi...</span>
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Generate Deskripsi AI</span>
                 </>
               )}
             </button>
           </div>
           <textarea
+            id="admin-prod-description"
             rows={5}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -624,9 +631,10 @@ export function AdminProductFormPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 text-[10px]">
                   <label className="flex flex-col gap-0.5">
-                    Dada
+                    Dada (cm)
                     <input
                       type="number"
+                      min={1}
                       value={measurements[sz].chest}
                       onChange={(e) =>
                         setMeasurements((prev) => ({
@@ -638,14 +646,45 @@ export function AdminProductFormPage() {
                     />
                   </label>
                   <label className="flex flex-col gap-0.5">
-                    Panjang
+                    Panjang (cm)
                     <input
                       type="number"
+                      min={1}
                       value={measurements[sz].length}
                       onChange={(e) =>
                         setMeasurements((prev) => ({
                           ...prev,
                           [sz]: { ...prev[sz], length: Number(e.target.value) },
+                        }))
+                      }
+                      className="h-8 px-2 rounded-md bg-surface-white border border-border-subtle font-mono text-xs"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-0.5">
+                    Bahu (cm)
+                    <input
+                      type="number"
+                      min={1}
+                      value={measurements[sz].shoulder}
+                      onChange={(e) =>
+                        setMeasurements((prev) => ({
+                          ...prev,
+                          [sz]: { ...prev[sz], shoulder: Number(e.target.value) },
+                        }))
+                      }
+                      className="h-8 px-2 rounded-md bg-surface-white border border-border-subtle font-mono text-xs"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-0.5">
+                    Lengan (cm)
+                    <input
+                      type="number"
+                      min={1}
+                      value={measurements[sz].sleeve}
+                      onChange={(e) =>
+                        setMeasurements((prev) => ({
+                          ...prev,
+                          [sz]: { ...prev[sz], sleeve: Number(e.target.value) },
                         }))
                       }
                       className="h-8 px-2 rounded-md bg-surface-white border border-border-subtle font-mono text-xs"

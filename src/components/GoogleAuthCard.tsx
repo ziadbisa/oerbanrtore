@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
+import { resolveSafePostAuthRedirect } from '../utils/security';
 
 interface GoogleAuthCardProps {
   mode: 'login' | 'register';
@@ -110,19 +111,15 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
           setInfoMessage('Pendaftaran berhasil! Cek email Anda untuk verifikasi sebelum masuk.');
         } else {
           showToast('Akun customer berhasil dibuat dan langsung masuk.');
-          navigate(fromPath && !fromPath.startsWith('/admin') ? fromPath : '/', { replace: true });
+          navigate(resolveSafePostAuthRedirect(fromPath, false), { replace: true });
         }
       } else {
         const loggedInProfile = await signIn(trimmedEmail, password);
         showToast('Berhasil masuk ke akun Anda.');
-        if (loggedInProfile?.role === 'admin') {
-          const adminTarget =
-            fromPath && fromPath.startsWith('/admin') ? fromPath : '/admin/dashboard';
-          navigate(adminTarget, { replace: true });
-        } else {
-          const customerTarget = fromPath && !fromPath.startsWith('/admin') ? fromPath : '/';
-          navigate(customerTarget, { replace: true });
-        }
+        navigate(
+          resolveSafePostAuthRedirect(fromPath, loggedInProfile?.role === 'admin'),
+          { replace: true }
+        );
       }
     } catch (err) {
       setError(
@@ -171,13 +168,20 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
           )}
 
           {error && (
-            <div className="p-3.5 rounded-xl bg-crimson-danger/10 border border-crimson-danger/25 text-crimson-danger text-xs font-semibold">
+            <div
+              role="alert"
+              className="p-3.5 rounded-xl bg-crimson-danger/10 border border-crimson-danger/25 text-crimson-danger text-xs font-semibold"
+            >
               {error}
             </div>
           )}
 
           {infoMessage && (
-            <div className="p-3.5 rounded-xl bg-emerald-primary/10 border border-emerald-primary/25 text-emerald-primary text-xs font-semibold">
+            <div
+              role="status"
+              aria-live="polite"
+              className="p-3.5 rounded-xl bg-emerald-primary/10 border border-emerald-primary/25 text-emerald-primary text-xs font-semibold"
+            >
               {infoMessage}
             </div>
           )}
@@ -223,6 +227,7 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
                   <input
                     id="auth-name"
                     type="text"
+                    autoComplete="name"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     disabled={busy}
@@ -242,6 +247,7 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
                 <input
                   id="auth-email"
                   type="email"
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={busy}
@@ -270,6 +276,7 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
                 <input
                   id="auth-password"
                   type={showPassword ? 'text' : 'password'}
+                  autoComplete={isRegister ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={busy}

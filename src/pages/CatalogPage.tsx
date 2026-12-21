@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Search, X } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
+import { SeoHead } from '../components/SeoHead';
 import { useStore } from '../context/StoreContext';
 import { CatalogCategory } from '../types';
 
@@ -55,22 +56,37 @@ export function CatalogPage() {
     [products]
   );
 
-  const filteredProducts = sortedProducts.filter((product) => {
-    const matchesCategory = product.filterTags.includes(activeFilter);
-    if (!matchesCategory) return false;
+  const wishlistSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);
+  const restockSet = useMemo(() => new Set(restockAlertIds), [restockAlertIds]);
+
+  const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      product.name.toLowerCase().includes(q) ||
-      product.category.toLowerCase().includes(q) ||
-      product.colorway.toLowerCase().includes(q) ||
-      product.fabricSpec.toLowerCase().includes(q) ||
-      product.fitSilhouette.toLowerCase().includes(q)
-    );
-  });
+    return sortedProducts.filter((product) => {
+      if (!product.filterTags.includes(activeFilter)) return false;
+      if (!q) return true;
+      return (
+        product.name.toLowerCase().includes(q) ||
+        product.category.toLowerCase().includes(q) ||
+        product.colorway.toLowerCase().includes(q) ||
+        product.fabricSpec.toLowerCase().includes(q) ||
+        product.fitSilhouette.toLowerCase().includes(q)
+      );
+    });
+  }, [sortedProducts, activeFilter, searchQuery]);
+
+  const pageTitle =
+    activeFilter !== 'Semua'
+      ? `Koleksi ${activeFilter} Streetwear — OerbanStore`
+      : 'Koleksi Streetwear Pria & Wanita — OerbanStore';
 
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-12 bg-surface">
+      <SeoHead
+        title={pageTitle}
+        description="Jelajahi katalog kaos boxy heavyweight, jaket tactical, hoodie, dan celana cargo OerbanStore dengan panduan ukuran sentimeter yang jelas."
+        canonicalPath="/koleksi"
+        robots={searchQuery.trim() ? 'noindex, follow' : 'index, follow'}
+      />
       <div className="max-w-6xl mx-auto flex flex-col gap-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -118,7 +134,7 @@ export function CatalogPage() {
 
         <div
           className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
-          role="tablist"
+          role="group"
           aria-label="Filter Kategori Koleksi"
         >
           {FILTER_OPTIONS.map((category) => {
@@ -127,8 +143,7 @@ export function CatalogPage() {
               <button
                 key={category}
                 type="button"
-                role="tab"
-                aria-selected={isSelected}
+                aria-pressed={isSelected}
                 onClick={() => updateParams(category, searchQuery)}
                 className={`px-4 h-10 rounded-lg font-display text-xs font-bold uppercase tracking-wider shrink-0 transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary ${
                   isSelected
@@ -142,8 +157,13 @@ export function CatalogPage() {
           })}
         </div>
 
+        <h2 className="sr-only">Daftar Produk Koleksi</h2>
+
         {filteredProducts.length === 0 ? (
-          <div className="py-16 text-center bg-surface-white rounded-2xl border border-border-subtle/60 flex flex-col items-center gap-3 px-4">
+          <div
+            aria-live="polite"
+            className="py-16 text-center bg-surface-white rounded-2xl border border-border-subtle/60 flex flex-col items-center gap-3 px-4"
+          >
             <p className="font-display text-base font-semibold text-on-surface">
               Item tidak ditemukan
             </p>
@@ -165,8 +185,8 @@ export function CatalogPage() {
                 key={product.id}
                 product={product}
                 selectedSize={selectedSize}
-                isFavorite={wishlistIds.includes(product.id)}
-                hasRestockAlert={restockAlertIds.includes(product.id)}
+                isFavorite={wishlistSet.has(product.id)}
+                hasRestockAlert={restockSet.has(product.id)}
                 onInspect={(p, sz) => {
                   setSelectedSize(sz);
                   navigate(`/produk/${p.slug}?size=${sz}`);
