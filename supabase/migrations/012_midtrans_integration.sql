@@ -171,4 +171,9 @@ $$;
 REVOKE ALL ON FUNCTION public.midtrans_apply_payment_status(uuid, text, text, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.midtrans_apply_payment_status(uuid, text, text, text, text) TO service_role;
 
+-- 4. Ensure service_role has table privileges for webhook & status-sync lookups
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT SELECT, UPDATE ON public.orders TO service_role;
+GRANT SELECT ON public.order_items TO service_role;
+
 NOTIFY pgrst, 'reload schema';
