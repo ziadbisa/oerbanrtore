@@ -4,11 +4,12 @@ import { ArrowLeft, CheckCircle2, FileText, MapPin, Package, Truck } from 'lucid
 import { PaymentCountdown } from '../components/PaymentCountdown';
 import { PaymentProofPanel } from '../components/PaymentProofPanel';
 import { ResilientImage } from '../components/ResilientImage';
+import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
-import { formatIDR } from '../data/catalog';
 import { trackOrderByNumberDb } from '../services/supabaseApi';
 import { OrderReceipt } from '../types';
+import { formatIDR } from '../utils/formatters';
 
 const STATUS_STEPS = [
   'Menunggu Pembayaran',
@@ -88,6 +89,7 @@ export function OrderDetailPage() {
 
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-12 bg-surface">
+      <SeoHead title={`Pesanan ${order.orderNumber} — OerbanStore`} noindex />
       <div className="max-w-4xl mx-auto flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">

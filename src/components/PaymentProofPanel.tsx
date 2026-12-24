@@ -4,17 +4,27 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  CreditCard,
+  ExternalLink,
   FileText,
   Loader2,
+  RefreshCw,
   Send,
+  ShieldCheck,
   Upload,
   X,
 } from 'lucide-react';
-import { formatIDR } from '../data/catalog';
 import { PAYMENT_DESTINATIONS } from '../data/paymentAccounts';
+import {
+  createMidtransSession,
+  loadMidtransSnapScript,
+  syncMidtransStatus,
+} from '../services/midtransClient';
 import { submitPaymentProofRpc } from '../services/supabaseApi';
 import { OrderReceipt } from '../types';
+import { formatIDR } from '../utils/formatters';
 import { MAX_IMAGE_BYTES, uploadPaymentProofWebpImage } from '../utils/imageUpload';
+import { sanitizeSafeAssetUrl } from '../utils/security';
 
 interface PaymentProofPanelProps {
   order: OrderReceipt;
@@ -35,6 +45,12 @@ export function PaymentProofPanel({
   const [uploading, setUploading] = useState(false);
   const [uploadStats, setUploadStats] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [midtransBusy, setMidtransBusy] = useState(false);
+  const [syncingStatus, setSyncingStatus] = useState(false);
+  const [midtransNotice, setMidtransNotice] = useState<string | null>(null);
+  const [midtransRedirectUrl, setMidtransRedirectUrl] = useState<string | null>(
+    sanitizeSafeAssetUrl(order.midtransRedirectUrl)
+  );
 
   useEffect(() => {
     if (!selectedFile) {
@@ -116,8 +132,167 @@ export function PaymentProofPanel({
     }
   };
 
+  const handleSyncMidtrans = async (silentPendingNotice = false) => {
+    setError(null);
+    setSyncingStatus(true);
+    try {
+      const syncRes = await syncMidtransStatus(order.orderNumber);
+      if (syncRes.result) {
+        onProofSubmitted({
+          paymentStatus: syncRes.result.paymentStatus ?? order.paymentStatus,
+          status: syncRes.result.status ?? order.status,
+          statusStep: syncRes.result.statusStep ?? order.statusStep,
+          midtransTransactionStatus: syncRes.transactionStatus,
+        });
+      }
+      if (syncRes.outcome === 'paid') {
+        setMidtransNotice('Pembayaran terkonfirmasi LUNAS secara otomatis oleh Midtrans.');
+      } else if (syncRes.outcome === 'expired' || syncRes.outcome === 'cancelled') {
+        setMidtransNotice('Transaksi Midtrans telah kedaluwarsa atau dibatalkan.');
+      } else if (!silentPendingNotice) {
+        setMidtransNotice(
+          syncRes.message ||
+            'Pembayaran masih berstatus pending di Midtrans. Selesaikan pembayaran lalu cek status lagi.'
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memeriksa status Midtrans.');
+    } finally {
+      setSyncingStatus(false);
+    }
+  };
+
+  const handlePayWithMidtrans = async () => {
+    setError(null);
+    setMidtransNotice(null);
+    setMidtransBusy(true);
+    try {
+      const session = await createMidtransSession(order.orderNumber);
+      const safeRedirect = sanitizeSafeAssetUrl(session.redirectUrl);
+      if (safeRedirect) {
+        setMidtransRedirectUrl(safeRedirect);
+      }
+      onProofSubmitted({
+        midtransToken: session.token,
+        midtransRedirectUrl: session.redirectUrl,
+      });
+
+      const snapReady = await loadMidtransSnapScript(session.clientKey, session.isProduction);
+      if (snapReady && window.snap) {
+        window.snap.pay(session.token, {
+          onSuccess: () => {
+            void handleSyncMidtrans(false);
+          },
+          onPending: () => {
+            setMidtransNotice(
+              'Instruksi pembayaran dibuat. Setelah menyelesaikan bayar, klik "Cek Status Bayar".'
+            );
+            void handleSyncMidtrans(true);
+          },
+          onError: () => {
+            setError('Pembayaran gagal diproses di Midtrans. Silakan coba lagi.');
+          },
+          onClose: () => {
+            void handleSyncMidtrans(true);
+          },
+        });
+      } else if (safeRedirect) {
+        window.open(safeRedirect, '_blank', 'noopener,noreferrer');
+        setMidtransNotice(
+          'Halaman pembayaran Midtrans dibuka di tab baru. Setelah selesai, klik "Cek Status Bayar".'
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal membuka pembayaran Midtrans.');
+    } finally {
+      setMidtransBusy(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4">
+      {/* Midtrans Instant Payment Gateway Panel */}
+      {!isPaid && !isExpired && (
+        <div className="p-4 sm:p-5 rounded-xl bg-surface-white border-2 border-primary/15 shadow-xs flex flex-col gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="w-9 h-9 rounded-lg bg-primary text-volt-accent flex items-center justify-center shrink-0">
+                <CreditCard className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-display text-sm font-bold text-on-surface">
+                    Pembayaran Instan Otomatis (Midtrans)
+                  </h3>
+                  <span className="px-2 py-0.5 rounded bg-volt-accent text-primary font-mono text-[10px] font-bold uppercase">
+                    Verifikasi Otomatis
+                  </span>
+                </div>
+                <p className="text-xs text-on-surface-variant mt-0.5">
+                  Bayar cepat via QRIS, Virtual Account (BCA/Mandiri), GoPay, atau ShopeePay — status langsung LUNAS tanpa perlu upload bukti.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {midtransNotice && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="p-3 rounded-lg bg-emerald-primary/10 border border-emerald-primary/25 text-emerald-primary text-xs font-medium flex items-start gap-2"
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{midtransNotice}</span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={midtransBusy}
+              onClick={handlePayWithMidtrans}
+              className="h-11 px-5 rounded-xl bg-primary text-on-primary hover:bg-primary-container font-display text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              {midtransBusy ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  <span>Menyiapkan Midtrans...</span>
+                </>
+              ) : (
+                <>
+                  <CreditCard className="w-4 h-4" aria-hidden="true" />
+                  <span>Bayar Sekarang via Midtrans</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={syncingStatus}
+              onClick={() => handleSyncMidtrans(false)}
+              className="h-11 px-4 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface font-display text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${syncingStatus ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{syncingStatus ? 'Mengecek...' : 'Cek Status Bayar'}</span>
+            </button>
+
+            {midtransRedirectUrl && (
+              <a
+                href={midtransRedirectUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-11 px-3.5 rounded-xl border border-border-subtle bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface inline-flex items-center gap-1.5"
+              >
+                <span>Buka Tab Midtrans</span>
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            )}
+          </div>
+        </div>
+      )}
       {/* Bank / Rekening Tujuan Transfer */}
       <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-3">
         <div className="flex items-start justify-between gap-2">
@@ -355,7 +530,10 @@ export function PaymentProofPanel({
         )}
 
         {error && (
-          <p className="text-xs font-semibold text-crimson-danger bg-crimson-danger/10 p-3 rounded-lg">
+          <p
+            role="alert"
+            className="text-xs font-semibold text-crimson-danger bg-crimson-danger/10 p-3 rounded-lg"
+          >
             {error}
           </p>
         )}

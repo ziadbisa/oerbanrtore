@@ -163,6 +163,9 @@ export interface OrderReceipt {
   paymentProofUploadedAt?: string;
   paymentConfirmedAt?: string;
   paymentRejectionReason?: string;
+  midtransToken?: string;
+  midtransRedirectUrl?: string;
+  midtransTransactionStatus?: string;
 }
 
 export interface PromoCodeRecord {

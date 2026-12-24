@@ -468,6 +468,9 @@ interface DbOrderRow {
   payment_proof_uploaded_at: string | null;
   payment_confirmed_at: string | null;
   payment_rejection_reason: string | null;
+  midtrans_token: string | null;
+  midtrans_redirect_url: string | null;
+  midtrans_transaction_status: string | null;
   order_items?: Array<{
     product_id: string;
     product_name: string;
@@ -515,6 +518,9 @@ function mapDbOrder(row: DbOrderRow): OrderReceipt {
     paymentProofUploadedAt: row.payment_proof_uploaded_at || undefined,
     paymentConfirmedAt: row.payment_confirmed_at || undefined,
     paymentRejectionReason: row.payment_rejection_reason || undefined,
+    midtransToken: row.midtrans_token || undefined,
+    midtransRedirectUrl: row.midtrans_redirect_url || undefined,
+    midtransTransactionStatus: row.midtrans_transaction_status || undefined,
     items: (row.order_items || []).map((i) => ({
       productId: i.product_id,
       name: i.product_name,

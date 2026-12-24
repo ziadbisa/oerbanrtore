@@ -170,7 +170,7 @@ export function getQuotaStatus(clientKey: string) {
   };
 }
 
-function resolveEnvValue(envVarNames: string[]): string | undefined {
+export function resolveEnvValue(envVarNames: string[]): string | undefined {
   const isValidVal = (val?: string) =>
     Boolean(val && val.trim() && val.trim() !== 'MY_GEMINI_API_KEY');
 

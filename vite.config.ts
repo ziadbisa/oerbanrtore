@@ -3,18 +3,21 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig, type Plugin} from 'vite';
 import {handleNodeAiChatRequest} from './server/aiCsService.ts';
+import {handleNodeMidtransRequest} from './server/midtransService.ts';
 
-function aiCustomerServicePlugin(): Plugin {
+function apiMiddlewaresPlugin(): Plugin {
   return {
-    name: 'oerbanstore-ai-cs-api',
+    name: 'oerbanstore-server-api',
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
+        if (await handleNodeMidtransRequest(req, res)) return;
         const handled = await handleNodeAiChatRequest(req, res);
         if (!handled) next();
       });
     },
     configurePreviewServer(server) {
       server.middlewares.use(async (req, res, next) => {
+        if (await handleNodeMidtransRequest(req, res)) return;
         const handled = await handleNodeAiChatRequest(req, res);
         if (!handled) next();
       });
@@ -25,7 +28,7 @@ function aiCustomerServicePlugin(): Plugin {
 export default defineConfig(() => {
   return {
     envPrefix: ['VITE_', 'supabase_'],
-    plugins: [react(), tailwindcss(), aiCustomerServicePlugin()],
+    plugins: [react(), tailwindcss(), apiMiddlewaresPlugin()],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
