@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import test from 'node:test';
+import { computeMidtransSignature } from '../src/utils/midtrans.ts';
 import {
   buildMidtransItemDetails,
   handleMidtransWebhook,
@@ -108,4 +109,38 @@ test('handleNodeMidtransRequest enforces POST method and 401 without user token'
   const handledGet = await handleNodeMidtransRequest(getReq, getMock.res);
   assert.equal(handledGet, true);
   assert.equal(getMock.getStatus(), 405);
+});
+
+test('handleMidtransWebhook accepts signed payment_notif_test_ dashboard probe with 200', async () => {
+  const prevKey = process.env.MIDTRANS_SERVER_KEY;
+  const serverKey = 'SB-Mid-server-unit-test-key';
+  process.env.MIDTRANS_SERVER_KEY = serverKey;
+
+  try {
+    const orderId = 'payment_notif_test_G12345_test-uuid';
+    const statusCode = '200';
+    const grossAmount = '10000.00';
+    const signatureKey = computeMidtransSignature(orderId, statusCode, grossAmount, serverKey);
+
+    const okRes = await handleMidtransWebhook({
+      order_id: orderId,
+      status_code: statusCode,
+      gross_amount: grossAmount,
+      signature_key: signatureKey,
+      transaction_status: 'settlement',
+    });
+    assert.equal(okRes.status, 200);
+    assert.equal((okRes.body as { test?: boolean }).test, true);
+
+    const badRes = await handleMidtransWebhook({
+      order_id: orderId,
+      status_code: statusCode,
+      gross_amount: grossAmount,
+      signature_key: 'forged-signature',
+    });
+    assert.equal(badRes.status, 401);
+  } finally {
+    if (prevKey === undefined) delete process.env.MIDTRANS_SERVER_KEY;
+    else process.env.MIDTRANS_SERVER_KEY = prevKey;
+  }
 });

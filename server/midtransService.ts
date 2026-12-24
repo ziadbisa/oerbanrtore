@@ -354,6 +354,11 @@ export async function handleMidtransWebhook(payload: MidtransWebhookPayload) {
     return { status: 401, body: { error: 'Invalid Midtrans webhook signature.' } };
   }
 
+  // Midtrans Dashboard "Test notification URL" sends a signed probe with order_id "payment_notif_test_..."
+  if (rawOrderId.startsWith('payment_notif_test_')) {
+    return { status: 200, body: { ok: true, test: true } };
+  }
+
   const serviceClient = getSupabaseServiceClient();
   if (!serviceClient) {
     return {
