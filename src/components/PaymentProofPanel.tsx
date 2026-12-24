@@ -9,6 +9,7 @@ import {
   FileText,
   Loader2,
   RefreshCw,
+  RotateCcw,
   Send,
   ShieldCheck,
   Upload,
@@ -52,6 +53,15 @@ export function PaymentProofPanel({
     sanitizeSafeAssetUrl(order.midtransRedirectUrl)
   );
 
+  // Keep panel state clean when navigating between different orders
+  useEffect(() => {
+    setMidtransRedirectUrl(sanitizeSafeAssetUrl(order.midtransRedirectUrl));
+    setSelectedFile(null);
+    setUploadStats(null);
+    setError(null);
+    setMidtransNotice(null);
+  }, [order.orderNumber, order.midtransRedirectUrl]);
+
   useEffect(() => {
     if (!selectedFile) {
       setPreviewUrl(null);
@@ -75,6 +85,14 @@ export function PaymentProofPanel({
       new Date(order.paymentExpiresAt).getTime() <= Date.now()
   );
   const isExpired = order.status === 'expired' || order.status === 'cancelled' || isTimeExpired;
+  const isPaidViaMidtrans = Boolean(
+    isPaid &&
+      (order.midtransTransactionId ||
+        order.midtransPaymentType ||
+        order.midtransTransactionStatus === 'settlement' ||
+        order.midtransTransactionStatus === 'capture')
+  );
+  const safeProofUrl = sanitizeSafeAssetUrl(order.paymentProofUrl);
 
   const handleCopy = (value: string, key: 'account' | 'code' | 'amount') => {
     navigator.clipboard?.writeText(value);
@@ -142,11 +160,16 @@ export function PaymentProofPanel({
           paymentStatus: syncRes.result.paymentStatus ?? order.paymentStatus,
           status: syncRes.result.status ?? order.status,
           statusStep: syncRes.result.statusStep ?? order.statusStep,
-          midtransTransactionStatus: syncRes.transactionStatus,
+          midtransTransactionStatus:
+            syncRes.result.midtransTransactionStatus ?? syncRes.transactionStatus,
+          midtransPaymentType: syncRes.result.midtransPaymentType ?? syncRes.paymentType,
+          midtransTransactionId: syncRes.result.midtransTransactionId ?? syncRes.transactionId,
         });
       }
       if (syncRes.outcome === 'paid') {
         setMidtransNotice('Pembayaran terkonfirmasi LUNAS secara otomatis oleh Midtrans.');
+      } else if (syncRes.outcome === 'refunded') {
+        setMidtransNotice('Transaksi Midtrans berstatus refund / pengembalian dana.');
       } else if (syncRes.outcome === 'expired' || syncRes.outcome === 'cancelled') {
         setMidtransNotice('Transaksi Midtrans telah kedaluwarsa atau dibatalkan.');
       } else if (!silentPendingNotice) {
@@ -162,12 +185,12 @@ export function PaymentProofPanel({
     }
   };
 
-  const handlePayWithMidtrans = async () => {
+  const handlePayWithMidtrans = async (forceRefresh = false) => {
     setError(null);
     setMidtransNotice(null);
     setMidtransBusy(true);
     try {
-      const session = await createMidtransSession(order.orderNumber);
+      const session = await createMidtransSession(order.orderNumber, forceRefresh);
       const safeRedirect = sanitizeSafeAssetUrl(session.redirectUrl);
       if (safeRedirect) {
         setMidtransRedirectUrl(safeRedirect);
@@ -175,6 +198,7 @@ export function PaymentProofPanel({
       onProofSubmitted({
         midtransToken: session.token,
         midtransRedirectUrl: session.redirectUrl,
+        midtransOrderId: session.midtransOrderId,
       });
 
       const snapReady = await loadMidtransSnapScript(session.clientKey, session.isProduction);
@@ -190,7 +214,9 @@ export function PaymentProofPanel({
             void handleSyncMidtrans(true);
           },
           onError: () => {
-            setError('Pembayaran gagal diproses di Midtrans. Silakan coba lagi.');
+            setError(
+              'Pembayaran gagal diproses di Midtrans. Klik "Buat Ulang Sesi" untuk mencoba lagi.'
+            );
           },
           onClose: () => {
             void handleSyncMidtrans(true);
@@ -209,10 +235,86 @@ export function PaymentProofPanel({
     }
   };
 
+  // Paid summary card: hide manual transfer instructions so customer never double-pays
+  if (isPaid) {
+    return (
+      <div className="p-5 rounded-2xl bg-surface-white border border-emerald-primary/30 shadow-xs flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-emerald-primary/15 text-emerald-primary flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-display text-sm font-bold text-on-surface">
+                  Pembayaran Terkonfirmasi LUNAS
+                </h3>
+                <span className="px-2 py-0.5 rounded bg-emerald-primary/15 text-emerald-primary font-mono text-[10px] font-bold uppercase">
+                  {isPaidViaMidtrans ? 'Midtrans Otomatis' : 'Verifikasi Admin'}
+                </span>
+              </div>
+              <p className="text-xs text-on-surface-variant mt-0.5">
+                {isPaidViaMidtrans
+                  ? `Terverifikasi otomatis melalui Midtrans${
+                      order.midtransPaymentType
+                        ? ` (${order.midtransPaymentType.replace(/_/g, ' ').toUpperCase()})`
+                        : ''
+                    }. Pesanan Anda sedang diproses.`
+                  : 'Bukti transfer Anda sudah dikonfirmasi LUNAS oleh admin. Pesanan sedang diproses.'}
+              </p>
+              {order.midtransTransactionId && (
+                <p className="font-mono text-[11px] text-text-muted mt-1">
+                  ID Transaksi: {order.midtransTransactionId}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenInvoice}
+            className="h-10 px-4 rounded-xl bg-primary text-white hover:bg-primary-container font-display text-xs font-bold inline-flex items-center gap-1.5"
+          >
+            <FileText className="w-4 h-4" aria-hidden="true" />
+            <span>Lihat Invoice Lunas</span>
+          </button>
+        </div>
+
+        {safeProofUrl && (
+          <div className="flex items-center gap-3 p-2.5 rounded-lg bg-surface-container-low border border-border-subtle/70">
+            <a
+              href={safeProofUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-12 h-12 rounded-md overflow-hidden bg-surface-container shrink-0 block"
+            >
+              <img
+                src={safeProofUrl}
+                alt={`Bukti transfer ${order.orderNumber}`}
+                className="w-full h-full object-cover"
+              />
+            </a>
+            <div className="min-w-0 flex-1 text-xs">
+              <span className="font-semibold text-on-surface block">Bukti transfer terverifikasi</span>
+              <a
+                href={safeProofUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono text-[11px] text-primary underline inline-block"
+              >
+                Buka gambar penuh
+              </a>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-4">
       {/* Midtrans Instant Payment Gateway Panel */}
-      {!isPaid && !isExpired && (
+      {!isExpired && (
         <div className="p-4 sm:p-5 rounded-xl bg-surface-white border-2 border-primary/15 shadow-xs flex flex-col gap-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
@@ -229,7 +331,9 @@ export function PaymentProofPanel({
                   </span>
                 </div>
                 <p className="text-xs text-on-surface-variant mt-0.5">
-                  Bayar cepat via QRIS, Virtual Account (BCA/Mandiri), GoPay, atau ShopeePay — status langsung LUNAS tanpa perlu upload bukti.
+                  {isAwaiting
+                    ? 'Bukti transfer manual Anda sedang diverifikasi admin. Hindari pembayaran ganda via Midtrans.'
+                    : 'Bayar cepat via QRIS, Virtual Account (BCA/Mandiri), GoPay, atau ShopeePay — status langsung LUNAS tanpa perlu upload bukti.'}
                 </p>
               </div>
             </div>
@@ -247,24 +351,26 @@ export function PaymentProofPanel({
           )}
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              disabled={midtransBusy}
-              onClick={handlePayWithMidtrans}
-              className="h-11 px-5 rounded-xl bg-primary text-on-primary hover:bg-primary-container font-display text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
-            >
-              {midtransBusy ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                  <span>Menyiapkan Midtrans...</span>
-                </>
-              ) : (
-                <>
-                  <CreditCard className="w-4 h-4" aria-hidden="true" />
-                  <span>Bayar Sekarang via Midtrans</span>
-                </>
-              )}
-            </button>
+            {!isAwaiting && (
+              <button
+                type="button"
+                disabled={midtransBusy}
+                onClick={() => handlePayWithMidtrans(false)}
+                className="h-11 px-5 rounded-xl bg-primary text-on-primary hover:bg-primary-container font-display text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                {midtransBusy ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>Menyiapkan Midtrans...</span>
+                  </>
+                ) : (
+                  <>
+                    <CreditCard className="w-4 h-4" aria-hidden="true" />
+                    <span>Bayar Sekarang via Midtrans</span>
+                  </>
+                )}
+              </button>
+            )}
 
             <button
               type="button"
@@ -279,145 +385,177 @@ export function PaymentProofPanel({
               <span>{syncingStatus ? 'Mengecek...' : 'Cek Status Bayar'}</span>
             </button>
 
-            {midtransRedirectUrl && (
-              <a
-                href={midtransRedirectUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="h-11 px-3.5 rounded-xl border border-border-subtle bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface inline-flex items-center gap-1.5"
-              >
-                <span>Buka Tab Midtrans</span>
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              </a>
+            {!isAwaiting && midtransRedirectUrl && (
+              <>
+                <a
+                  href={midtransRedirectUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-11 px-3.5 rounded-xl border border-border-subtle bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface inline-flex items-center gap-1.5"
+                >
+                  <span>Buka Tab Midtrans</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+                <button
+                  type="button"
+                  disabled={midtransBusy}
+                  onClick={() => handlePayWithMidtrans(true)}
+                  className="h-11 px-3.5 rounded-xl border border-border-subtle bg-surface-white hover:bg-surface-container text-xs font-semibold text-on-surface-variant inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Buat Ulang Sesi</span>
+                </button>
+              </>
             )}
           </div>
         </div>
       )}
-      {/* Bank / Rekening Tujuan Transfer */}
-      <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <span className="font-mono text-[10px] uppercase text-text-muted">
-              Rekening &amp; Info Transfer
-            </span>
-            <h3 className="font-display text-sm font-bold text-on-surface mt-0.5">
-              {destination.title}
-            </h3>
-            <p className="text-xs text-on-surface-variant">{destination.bankOrProvider}</p>
-          </div>
-          <span
-            className={`px-2.5 py-1 rounded-md font-mono text-[10px] font-bold uppercase shrink-0 ${
-              isPaid
-                ? 'bg-secondary/15 text-secondary'
-                : isAwaiting
+
+      {/* Bank / Rekening Tujuan Transfer (Manual Fallback — hidden if expired to prevent late payment) */}
+      {!isExpired && (
+        <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <span className="font-mono text-[10px] uppercase text-text-muted">
+                Alternatif Transfer Manual
+              </span>
+              <h3 className="font-display text-sm font-bold text-on-surface mt-0.5">
+                {destination.title}
+              </h3>
+              <p className="text-xs text-on-surface-variant">{destination.bankOrProvider}</p>
+            </div>
+            <span
+              className={`px-2.5 py-1 rounded-md font-mono text-[10px] font-bold uppercase shrink-0 ${
+                isAwaiting
                   ? 'bg-volt-accent text-primary'
                   : 'bg-crimson-danger/10 text-crimson-danger'
-            }`}
-          >
-            {isPaid
-              ? 'LUNAS'
-              : isAwaiting
+              }`}
+            >
+              {isAwaiting
                 ? 'MENUNGGU VERIFIKASI'
                 : isRejected
                   ? 'BUKTI DITOLAK'
                   : 'BELUM LUNAS'}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-          <div className="p-3 rounded-lg bg-surface-white border border-border-subtle/70 flex items-center justify-between gap-2">
-            <div>
-              <span className="block font-mono text-[10px] text-text-muted uppercase">
-                No. Rekening / ID Tujuan
-              </span>
-              <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
-                {destination.accountNumber}
-              </span>
-              <span className="block text-[11px] text-on-surface-variant">
-                a.n. {destination.accountHolder}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleCopy(destination.accountNumber, 'account')}
-              className="h-8 px-2.5 rounded-md bg-surface-container hover:bg-primary hover:text-on-primary font-mono text-[10px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors"
-            >
-              {copiedKey === 'account' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-              <span>{copiedKey === 'account' ? 'Disalin' : 'Salin'}</span>
-            </button>
+            </span>
           </div>
 
-          <div className="p-3 rounded-lg bg-surface-white border border-border-subtle/70 flex items-center justify-between gap-2">
-            <div>
-              <span className="block font-mono text-[10px] text-text-muted uppercase">
-                Nominal Transfer
-              </span>
-              <span className="font-mono text-sm font-bold text-primary tabular-nums">
-                {formatIDR(order.totalAmount)}
-              </span>
-              <span className="block font-mono text-[10px] text-text-muted">
-                Ref: {order.paymentCode}
-              </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div className="p-3 rounded-lg bg-surface-white border border-border-subtle/70 flex items-center justify-between gap-2">
+              <div>
+                <span className="block font-mono text-[10px] text-text-muted uppercase">
+                  No. Rekening / ID Tujuan
+                </span>
+                <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
+                  {destination.accountNumber}
+                </span>
+                <span className="block text-[11px] text-on-surface-variant">
+                  a.n. {destination.accountHolder}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleCopy(destination.accountNumber, 'account')}
+                className="h-8 px-2.5 rounded-md bg-surface-container hover:bg-primary hover:text-on-primary font-mono text-[10px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors"
+              >
+                {copiedKey === 'account' ? (
+                  <Check className="w-3 h-3" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+                <span>{copiedKey === 'account' ? 'Disalin' : 'Salin'}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => handleCopy(String(order.totalAmount), 'amount')}
-              className="h-8 px-2.5 rounded-md bg-surface-container hover:bg-primary hover:text-on-primary font-mono text-[10px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors"
-            >
-              {copiedKey === 'amount' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-              <span>{copiedKey === 'amount' ? 'Disalin' : 'Salin'}</span>
-            </button>
-          </div>
-        </div>
 
-        <p className="text-xs text-on-surface-variant">{destination.instruction}</p>
-      </div>
+            <div className="p-3 rounded-lg bg-surface-white border border-border-subtle/70 flex items-center justify-between gap-2">
+              <div>
+                <span className="block font-mono text-[10px] text-text-muted uppercase">
+                  Nominal Transfer
+                </span>
+                <span className="font-mono text-sm font-bold text-primary tabular-nums">
+                  {formatIDR(order.totalAmount)}
+                </span>
+                <span className="block font-mono text-[10px] text-text-muted">
+                  Ref: {order.paymentCode}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleCopy(String(order.totalAmount), 'amount')}
+                className="h-8 px-2.5 rounded-md bg-surface-container hover:bg-primary hover:text-on-primary font-mono text-[10px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors"
+              >
+                {copiedKey === 'amount' ? (
+                  <Check className="w-3 h-3" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+                <span>{copiedKey === 'amount' ? 'Disalin' : 'Salin'}</span>
+              </button>
+            </div>
+          </div>
+
+          <p className="text-xs text-on-surface-variant">{destination.instruction}</p>
+        </div>
+      )}
 
       {/* Upload Bukti Transfer (Compressed WebP Max 5MB) */}
       <div className="p-4 rounded-xl bg-surface-white border border-border-subtle flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h3 className="font-display text-sm font-bold text-on-surface">
-              Upload Bukti Transfer
+              {isExpired ? 'Status Pembayaran Ditutup' : 'Upload Bukti Transfer (Manual)'}
             </h3>
             <p className="text-[11px] text-on-surface-variant">
-              Gambar otomatis dikompresi &amp; dikonversi ke WebP (maks 5 MB).
+              {isExpired
+                ? 'Pesanan ini sudah kedaluwarsa atau dibatalkan. Jika Anda sudah terlanjur membayar via Midtrans, klik Cek Status Bayar.'
+                : 'Hanya diperlukan jika Anda transfer manual (bukan via Midtrans). Otomatis dikompresi ke WebP (maks 5 MB).'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onOpenInvoice}
-            className="h-9 px-3 rounded-lg bg-surface-container hover:bg-surface-container-high font-display text-xs font-bold text-on-surface inline-flex items-center gap-1.5"
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Lihat Invoice / PDF</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isExpired && (
+              <button
+                type="button"
+                disabled={syncingStatus}
+                onClick={() => handleSyncMidtrans(false)}
+                className="h-9 px-3 rounded-lg bg-surface-container hover:bg-surface-container-high font-display text-xs font-bold text-on-surface inline-flex items-center gap-1.5 disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${syncingStatus ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>{syncingStatus ? 'Mengecek...' : 'Cek Status Midtrans'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenInvoice}
+              className="h-9 px-3 rounded-lg bg-surface-container hover:bg-surface-container-high font-display text-xs font-bold text-on-surface inline-flex items-center gap-1.5"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Lihat Invoice / PDF</span>
+            </button>
+          </div>
         </div>
 
         {isRejected && order.paymentRejectionReason && (
           <div className="p-3 rounded-lg bg-crimson-danger/10 text-crimson-danger text-xs font-medium flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>Bukti ditolak admin: {order.paymentRejectionReason}. Silakan unggah ulang bukti yang valid.</span>
+            <span>
+              Bukti ditolak admin: {order.paymentRejectionReason}. Silakan unggah ulang bukti yang
+              valid atau bayar instan via Midtrans.
+            </span>
           </div>
         )}
 
-        {isPaid && (
-          <div className="p-3 rounded-lg bg-secondary/10 text-secondary text-xs font-semibold flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>Pembayaran sudah dikonfirmasi LUNAS oleh admin. Pesanan sedang diproses.</span>
-          </div>
-        )}
-
-        {order.paymentProofUrl && (
+        {safeProofUrl && (
           <div className="flex items-center gap-3 p-2.5 rounded-lg bg-surface-container-low border border-border-subtle/70">
             <a
-              href={order.paymentProofUrl}
+              href={safeProofUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="w-14 h-14 rounded-md overflow-hidden bg-surface-container shrink-0 block"
             >
               <img
-                src={order.paymentProofUrl}
+                src={safeProofUrl}
                 alt={`Bukti transfer ${order.orderNumber}`}
                 className="w-full h-full object-cover"
               />
@@ -426,9 +564,7 @@ export function PaymentProofPanel({
               <span className="font-semibold text-on-surface block">
                 {isAwaiting
                   ? 'Bukti transfer terkirim — menunggu konfirmasi admin'
-                  : isPaid
-                    ? 'Bukti transfer terverifikasi'
-                    : 'Bukti transfer sebelumnya'}
+                  : 'Bukti transfer sebelumnya'}
               </span>
               {uploadStats && (
                 <span className="font-mono text-[10px] text-secondary block mt-0.5">
@@ -436,9 +572,9 @@ export function PaymentProofPanel({
                 </span>
               )}
               <a
-                href={order.paymentProofUrl}
+                href={safeProofUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="font-mono text-[11px] text-primary underline mt-0.5 inline-block"
               >
                 Buka gambar penuh
@@ -447,7 +583,7 @@ export function PaymentProofPanel({
           </div>
         )}
 
-        {!isPaid && !isExpired && (
+        {!isExpired && (
           <div className="flex flex-col gap-3">
             {selectedFile && previewUrl ? (
               <div className="p-3 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-3">
@@ -464,7 +600,8 @@ export function PaymentProofPanel({
                       {selectedFile.name}
                     </span>
                     <span className="font-mono text-[11px] text-text-muted block">
-                      {(selectedFile.size / 1024).toFixed(0)} KB · Siap dikompres ke WebP &amp; dikirim
+                      {(selectedFile.size / 1024).toFixed(0)} KB · Siap dikompres ke WebP &amp;
+                      dikirim
                     </span>
                     <div className="flex items-center gap-3 mt-1.5">
                       <label className="font-display text-[11px] font-bold text-primary underline cursor-pointer">
@@ -513,7 +650,7 @@ export function PaymentProofPanel({
               <label className="h-11 px-4 rounded-xl border border-dashed border-border-strong bg-surface-container-low hover:bg-surface-container text-on-surface font-display text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-all">
                 <Upload className="w-4 h-4" />
                 <span>
-                  {order.paymentProofUrl
+                  {safeProofUrl
                     ? 'Pilih Gambar Baru (Ganti Bukti Transfer)'
                     : 'Pilih Foto Bukti Transfer'}
                 </span>

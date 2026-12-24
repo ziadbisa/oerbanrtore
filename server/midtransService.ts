@@ -1,11 +1,15 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   computeRemainingExpiryMinutes,
   formatMidtransTimestampWib,
+  isMidtransTerminalFailureStatus,
+  isOrderPaymentExpired,
   mapMidtransStatusToOrderOutcome,
   mapPaymentMethodToMidtransChannels,
+  normalizeBaseOrderNumber,
   parseMidtransGrossAmount,
+  resolveAllowedMidtransFinishOrigin,
   verifyMidtransWebhookSignature,
 } from '../src/utils/midtrans.ts';
 import {
@@ -43,6 +47,8 @@ interface OrderRowForMidtrans {
   payment_expires_at: string | null;
   midtrans_token: string | null;
   midtrans_redirect_url: string | null;
+  midtrans_transaction_status?: string | null;
+  midtrans_order_id?: string | null;
   order_items?: Array<{
     product_id: string;
     product_name: string;
@@ -68,6 +74,8 @@ export interface MidtransWebhookPayload {
   payment_type?: string;
   transaction_id?: string;
 }
+
+const MIDTRANS_FETCH_TIMEOUT_MS = 15000;
 
 function getMidtransConfig(): MidtransConfig | null {
   const serverKey = resolveEnvValue(['MIDTRANS_SERVER_KEY']);
@@ -119,6 +127,19 @@ function extractBearerToken(req: IncomingMessage): string | null {
   return match?.[1]?.trim() || null;
 }
 
+function extractRequestHost(req: IncomingMessage): string | null {
+  const rawForwarded = req.headers['x-forwarded-host'];
+  const rawHost = Array.isArray(rawForwarded)
+    ? rawForwarded[0]
+    : rawForwarded || (Array.isArray(req.headers.host) ? req.headers.host[0] : req.headers.host);
+  return rawHost ? rawHost.split(',')[0].trim() : null;
+}
+
+function buildRetrySnapOrderId(baseOrderNumber: string): string {
+  const suffix = `${Date.now().toString().slice(-4)}${Math.floor(10 + Math.random() * 89)}`;
+  return `${baseOrderNumber}-R${suffix}`;
+}
+
 export function buildMidtransItemDetails(order: OrderRowForMidtrans) {
   const items = (order.order_items || []).map((item) => ({
     id: item.product_id.slice(0, 48),
@@ -157,15 +178,25 @@ async function callMidtransSnapApi(
   body: Record<string, unknown>
 ): Promise<{ ok: true; token: string; redirectUrl: string } | { ok: false; status: number; error: string }> {
   const authToken = Buffer.from(`${config.serverKey}:`).toString('base64');
-  const response = await fetch(config.snapApiUrl, {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      Authorization: `Basic ${authToken}`,
-    },
-    body: JSON.stringify(body),
-  });
+  let response: Response;
+  try {
+    response = await fetch(config.snapApiUrl, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Basic ${authToken}`,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(MIDTRANS_FETCH_TIMEOUT_MS),
+    });
+  } catch {
+    return {
+      ok: false,
+      status: 504,
+      error: 'Koneksi ke Midtrans timeout. Silakan coba beberapa saat lagi.',
+    };
+  }
 
   const data = (await response.json().catch(() => ({}))) as {
     token?: string;
@@ -182,6 +213,35 @@ async function callMidtransSnapApi(
   }
 
   return { ok: true, token: data.token, redirectUrl: data.redirect_url };
+}
+
+async function persistMidtransSessionCompat(
+  userClient: SupabaseClient,
+  params: { orderId: string; token: string; redirectUrl: string; midtransOrderId: string }
+): Promise<void> {
+  // Try 4-arg RPC (migration 013); seamlessly fall back to 3-arg RPC (migration 012) if 013 is not yet applied
+  const { error } = await userClient.rpc('save_order_midtrans_session', {
+    p_order_id: params.orderId,
+    p_token: params.token,
+    p_redirect_url: params.redirectUrl,
+    p_midtrans_order_id: params.midtransOrderId,
+  });
+
+  if (error && /could not find the function|schema cache/i.test(error.message)) {
+    const { error: fallbackErr } = await userClient.rpc('save_order_midtrans_session', {
+      p_order_id: params.orderId,
+      p_token: params.token,
+      p_redirect_url: params.redirectUrl,
+    });
+    if (fallbackErr) {
+      console.warn('[Midtrans] save_order_midtrans_session fallback failed:', fallbackErr.message);
+    }
+    return;
+  }
+
+  if (error) {
+    console.warn('[Midtrans] save_order_midtrans_session failed:', error.message);
+  }
 }
 
 export async function handleMidtransCreateTransaction(
@@ -209,7 +269,7 @@ export async function handleMidtransCreateTransaction(
     return { status: 401, body: { error: 'Silakan login terlebih dahulu untuk membayar pesanan.' } };
   }
 
-  const orderNumber = String(payload.orderNumber || '').trim().toUpperCase();
+  const orderNumber = normalizeBaseOrderNumber(payload.orderNumber || '');
   if (!orderNumber) {
     return { status: 400, body: { error: 'Nomor pesanan tidak valid.' } };
   }
@@ -238,16 +298,44 @@ export async function handleMidtransCreateTransaction(
   if (order.payment_status === 'paid') {
     return { status: 409, body: { error: 'Pesanan ini sudah lunas.' } };
   }
-  if (order.status === 'expired' || order.status === 'cancelled') {
-    return { status: 409, body: { error: 'Pesanan sudah kedaluwarsa atau dibatalkan.' } };
+  if (order.payment_status === 'awaiting_verification') {
+    return {
+      status: 409,
+      body: {
+        error:
+          'Bukti transfer manual untuk pesanan ini sedang diverifikasi admin. Hindari pembayaran ganda.',
+      },
+    };
+  }
+  if (
+    order.status === 'expired' ||
+    order.status === 'cancelled' ||
+    isOrderPaymentExpired(order.payment_expires_at)
+  ) {
+    return {
+      status: 409,
+      body: { error: 'Batas waktu pembayaran pesanan ini telah berakhir atau dibatalkan.' },
+    };
   }
 
-  if (!payload.forceRefresh && order.midtrans_token && order.midtrans_redirect_url) {
+  const grossAmount = Math.round(Number(order.total_amount));
+  if (!Number.isFinite(grossAmount) || grossAmount <= 0) {
+    return { status: 400, body: { error: 'Nominal tagihan pesanan tidak valid untuk Midtrans.' } };
+  }
+
+  const previousAttemptFailed = isMidtransTerminalFailureStatus(order.midtrans_transaction_status);
+  if (
+    !payload.forceRefresh &&
+    !previousAttemptFailed &&
+    order.midtrans_token &&
+    order.midtrans_redirect_url
+  ) {
     return {
       status: 200,
       body: {
         configured: true,
         orderNumber: order.order_number,
+        midtransOrderId: order.midtrans_order_id || order.order_number,
         token: order.midtrans_token,
         redirectUrl: order.midtrans_redirect_url,
         clientKey: config.clientKey,
@@ -256,63 +344,87 @@ export async function handleMidtransCreateTransaction(
     };
   }
 
-  const safeOrigin =
-    payload.origin && /^https?:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(payload.origin)
-      ? payload.origin
-      : resolveEnvValue(['VITE_SITE_URL']) || 'https://oerbanrtore.vercel.app';
+  const safeOrigin = resolveAllowedMidtransFinishOrigin({
+    requestedOrigin: payload.origin,
+    configuredSiteUrl: resolveEnvValue(['VITE_SITE_URL']),
+    requestHost: extractRequestHost(req),
+  });
 
-  const snapOrderId = payload.forceRefresh
-    ? `${order.order_number}-R${Date.now().toString().slice(-4)}`
+  const needsFreshOrderId = Boolean(
+    payload.forceRefresh || previousAttemptFailed || order.midtrans_order_id
+  );
+  let activeSnapOrderId = needsFreshOrderId
+    ? buildRetrySnapOrderId(order.order_number)
     : order.order_number;
 
-  const baseSnapBody: Record<string, unknown> = {
-    transaction_details: {
-      order_id: snapOrderId,
-      gross_amount: Math.round(order.total_amount),
-    },
-    enabled_payments: mapPaymentMethodToMidtransChannels(order.payment_method),
-    item_details: buildMidtransItemDetails(order),
-    customer_details: {
-      first_name: order.customer_name,
-      email: order.email || userRes.user.email || undefined,
-      phone: order.phone,
-      shipping_address: {
-        first_name: order.customer_name,
-        phone: order.phone,
-        address: order.address.slice(0, 200),
-        city: order.city.slice(0, 50),
-        postal_code: order.postal_code.slice(0, 10),
-        country_code: 'IDN',
+  const cleanPhone = order.phone.replace(/[^\d+]/g, '').slice(0, 19);
+  const cleanName = order.customer_name.trim().slice(0, 100);
+
+  const buildSnapPayload = (snapOrderId: string, includeEnabledPayments = true): Record<string, unknown> => {
+    const body: Record<string, unknown> = {
+      transaction_details: {
+        order_id: snapOrderId,
+        gross_amount: grossAmount,
       },
-    },
-    expiry: {
-      start_time: formatMidtransTimestampWib(),
-      unit: 'minutes',
-      duration: computeRemainingExpiryMinutes(order.payment_expires_at),
-    },
-    callbacks: {
-      finish: `${safeOrigin.replace(/\/+$/, '')}/pesanan/${order.order_number}`,
-    },
+      item_details: buildMidtransItemDetails(order),
+      customer_details: {
+        first_name: cleanName,
+        email: order.email || userRes.user.email || undefined,
+        phone: cleanPhone || undefined,
+        shipping_address: {
+          first_name: cleanName,
+          phone: cleanPhone || undefined,
+          address: order.address.slice(0, 200),
+          city: order.city.slice(0, 50),
+          postal_code: order.postal_code.slice(0, 10),
+          country_code: 'IDN',
+        },
+      },
+      expiry: {
+        start_time: formatMidtransTimestampWib(),
+        unit: 'minutes',
+        duration: computeRemainingExpiryMinutes(order.payment_expires_at, Date.now(), 1440),
+      },
+      callbacks: {
+        finish: `${safeOrigin.replace(/\/+$/, '')}/pesanan/${order.order_number}`,
+      },
+    };
+    if (includeEnabledPayments) {
+      body.enabled_payments = mapPaymentMethodToMidtransChannels(order.payment_method);
+    }
+    return body;
   };
 
-  let snapRes = await callMidtransSnapApi(config, baseSnapBody);
+  let snapRes = await callMidtransSnapApi(config, buildSnapPayload(activeSnapOrderId, true));
+
+  // If order_id already exists at Midtrans (e.g. partial retry), retry once with a unique -R suffix
+  if (
+    snapRes.ok === false &&
+    snapRes.status === 400 &&
+    /order_id.*(already|taken|duplicate|used)/i.test(snapRes.error)
+  ) {
+    activeSnapOrderId = buildRetrySnapOrderId(order.order_number);
+    snapRes = await callMidtransSnapApi(config, buildSnapPayload(activeSnapOrderId, true));
+  }
+
+  // If a specific channel isn't enabled on the merchant account, retry with all account channels
   if (
     snapRes.ok === false &&
     snapRes.status === 400 &&
     /payment|channel|enable/i.test(snapRes.error)
   ) {
-    const { enabled_payments: _omitted, ...fallbackBody } = baseSnapBody;
-    snapRes = await callMidtransSnapApi(config, fallbackBody);
+    snapRes = await callMidtransSnapApi(config, buildSnapPayload(activeSnapOrderId, false));
   }
 
   if (snapRes.ok === false) {
-    return { status: 502, body: { error: snapRes.error } };
+    return { status: snapRes.status === 504 ? 504 : 502, body: { error: snapRes.error } };
   }
 
-  await userClient.rpc('save_order_midtrans_session', {
-    p_order_id: order.id,
-    p_token: snapRes.token,
-    p_redirect_url: snapRes.redirectUrl,
+  await persistMidtransSessionCompat(userClient, {
+    orderId: order.id,
+    token: snapRes.token,
+    redirectUrl: snapRes.redirectUrl,
+    midtransOrderId: activeSnapOrderId,
   });
 
   return {
@@ -320,16 +432,13 @@ export async function handleMidtransCreateTransaction(
     body: {
       configured: true,
       orderNumber: order.order_number,
+      midtransOrderId: activeSnapOrderId,
       token: snapRes.token,
       redirectUrl: snapRes.redirectUrl,
       clientKey: config.clientKey,
       isProduction: config.isProduction,
     },
   };
-}
-
-function normalizeBaseOrderNumber(midtransOrderId: string): string {
-  return midtransOrderId.replace(/-R\d+$/, '').trim().toUpperCase();
 }
 
 export async function handleMidtransWebhook(payload: MidtransWebhookPayload) {
@@ -368,19 +477,32 @@ export async function handleMidtransWebhook(payload: MidtransWebhookPayload) {
   }
 
   const baseOrderNumber = normalizeBaseOrderNumber(rawOrderId);
-  const { data: order, error: orderErr } = await serviceClient
+  const { data: orderData, error: orderErr } = await serviceClient
     .from('orders')
-    .select('id, order_number, total_amount')
+    .select('*')
     .eq('order_number', baseOrderNumber)
     .maybeSingle();
 
-  if (orderErr || !order) {
+  if (orderErr || !orderData) {
     return { status: 404, body: { error: 'Order not found.' } };
   }
+
+  const order = orderData as unknown as OrderRowForMidtrans;
 
   const webhookAmount = parseMidtransGrossAmount(payload.gross_amount);
   if (webhookAmount < 0 || webhookAmount !== Math.round(Number(order.total_amount))) {
     return { status: 400, body: { error: 'Gross amount mismatch.' } };
+  }
+
+  // Ignore delayed expire/cancel/pending webhooks from an older superseded Snap attempt
+  const outcome = mapMidtransStatusToOrderOutcome(payload.transaction_status, payload.fraud_status);
+  if (
+    order.midtrans_order_id &&
+    order.midtrans_order_id !== rawOrderId &&
+    outcome !== 'paid' &&
+    outcome !== 'refunded'
+  ) {
+    return { status: 200, body: { ok: true, ignored: 'superseded_attempt' } };
   }
 
   const { data: applied, error: rpcErr } = await serviceClient.rpc('midtrans_apply_payment_status', {
@@ -396,6 +518,45 @@ export async function handleMidtransWebhook(payload: MidtransWebhookPayload) {
   }
 
   return { status: 200, body: { ok: true, result: applied } };
+}
+
+async function fetchMidtransTransactionStatus(
+  config: MidtransConfig,
+  midtransOrderId: string
+): Promise<{
+  ok: boolean;
+  notFound: boolean;
+  body: MidtransWebhookPayload & { status_message?: string };
+}> {
+  const authToken = Buffer.from(`${config.serverKey}:`).toString('base64');
+  let statusRes: Response;
+  try {
+    statusRes = await fetch(
+      `${config.coreApiBaseUrl}/${encodeURIComponent(midtransOrderId)}/status`,
+      {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Basic ${authToken}`,
+        },
+        signal: AbortSignal.timeout(MIDTRANS_FETCH_TIMEOUT_MS),
+      }
+    );
+  } catch {
+    return {
+      ok: false,
+      notFound: false,
+      body: { status_message: 'Koneksi cek status ke Midtrans timeout.' },
+    };
+  }
+
+  const statusBody = (await statusRes.json().catch(() => ({}))) as MidtransWebhookPayload & {
+    status_message?: string;
+  };
+  return {
+    ok: statusRes.ok && Boolean(statusBody.transaction_status),
+    notFound: statusBody.status_code === '404' || statusRes.status === 404,
+    body: statusBody,
+  };
 }
 
 export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumberInput: string) {
@@ -428,32 +589,45 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
     global: { headers: { Authorization: `Bearer ${accessToken}` } },
   });
 
-  const { data: accessibleOrder, error: accessErr } = await userClient
+  const { data: userRes, error: userErr } = await userClient.auth.getUser(accessToken);
+  if (userErr || !userRes?.user) {
+    return { status: 401, body: { error: 'Sesi login Anda tidak valid atau kedaluwarsa.' } };
+  }
+
+  const { data: accessibleData, error: accessErr } = await userClient
     .from('orders')
-    .select('id, order_number, total_amount, status, status_step, payment_status')
+    .select('*')
     .eq('order_number', orderNumber)
     .maybeSingle();
 
-  if (accessErr || !accessibleOrder) {
+  if (accessErr || !accessibleData) {
     return { status: 404, body: { error: 'Pesanan tidak ditemukan.' } };
   }
 
-  const authToken = Buffer.from(`${config.serverKey}:`).toString('base64');
-  const statusRes = await fetch(
-    `${config.coreApiBaseUrl}/${encodeURIComponent(orderNumber)}/status`,
-    {
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Basic ${authToken}`,
-      },
-    }
+  const accessibleOrder = accessibleData as unknown as OrderRowForMidtrans;
+  const candidateOrderIds = Array.from(
+    new Set([accessibleOrder.midtrans_order_id, accessibleOrder.order_number].filter(Boolean) as string[])
   );
 
-  const statusBody = (await statusRes.json().catch(() => ({}))) as MidtransWebhookPayload & {
-    status_message?: string;
-  };
+  let resolvedStatus: (MidtransWebhookPayload & { status_message?: string }) | null = null;
+  let lastErrorMsg: string | undefined;
 
-  if (statusBody.status_code === '404') {
+  for (const candidateId of candidateOrderIds) {
+    const check = await fetchMidtransTransactionStatus(config, candidateId);
+    if (check.ok) {
+      resolvedStatus = check.body;
+      break;
+    }
+    if (!check.notFound) {
+      lastErrorMsg = check.body.status_message;
+      break;
+    }
+  }
+
+  if (!resolvedStatus) {
+    if (lastErrorMsg) {
+      return { status: 502, body: { error: lastErrorMsg } };
+    }
     return {
       status: 200,
       body: {
@@ -464,24 +638,17 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
     };
   }
 
-  if (!statusRes.ok || !statusBody.transaction_status) {
-    return {
-      status: 502,
-      body: { error: statusBody.status_message || 'Gagal memeriksa status transaksi ke Midtrans.' },
-    };
-  }
-
-  const verifiedAmount = parseMidtransGrossAmount(statusBody.gross_amount);
-  if (verifiedAmount >= 0 && verifiedAmount !== Math.round(Number(accessibleOrder.total_amount))) {
+  const verifiedAmount = parseMidtransGrossAmount(resolvedStatus.gross_amount);
+  if (verifiedAmount < 0 || verifiedAmount !== Math.round(Number(accessibleOrder.total_amount))) {
     return { status: 400, body: { error: 'Nominal transaksi Midtrans tidak sesuai dengan order.' } };
   }
 
   const { data: applied, error: rpcErr } = await serviceClient.rpc('midtrans_apply_payment_status', {
     p_order_id: accessibleOrder.id,
-    p_transaction_status: statusBody.transaction_status,
-    p_fraud_status: statusBody.fraud_status || 'accept',
-    p_payment_type: statusBody.payment_type || null,
-    p_transaction_id: statusBody.transaction_id || null,
+    p_transaction_status: resolvedStatus.transaction_status || 'pending',
+    p_fraud_status: resolvedStatus.fraud_status || 'accept',
+    p_payment_type: resolvedStatus.payment_type || null,
+    p_transaction_id: resolvedStatus.transaction_id || null,
   });
 
   if (rpcErr) {
@@ -493,10 +660,12 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
     body: {
       synced: true,
       outcome: mapMidtransStatusToOrderOutcome(
-        statusBody.transaction_status,
-        statusBody.fraud_status
+        resolvedStatus.transaction_status,
+        resolvedStatus.fraud_status
       ),
-      transactionStatus: statusBody.transaction_status,
+      transactionStatus: resolvedStatus.transaction_status,
+      paymentType: resolvedStatus.payment_type,
+      transactionId: resolvedStatus.transaction_id,
       result: applied,
     },
   };

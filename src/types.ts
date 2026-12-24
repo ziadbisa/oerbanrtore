@@ -166,6 +166,9 @@ export interface OrderReceipt {
   midtransToken?: string;
   midtransRedirectUrl?: string;
   midtransTransactionStatus?: string;
+  midtransPaymentType?: string;
+  midtransTransactionId?: string;
+  midtransOrderId?: string;
 }
 
 export interface PromoCodeRecord {

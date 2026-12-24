@@ -3,6 +3,7 @@ import { CheckCircle2, ExternalLink, XCircle } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { adminVerifyPaymentRpc } from '../services/supabaseApi';
 import { OrderReceipt } from '../types';
+import { sanitizeSafeAssetUrl } from '../utils/security';
 
 interface AdminOrderVerifyActionsProps {
   order: OrderReceipt;
@@ -23,8 +24,9 @@ export function AdminOrderVerifyActions({ order, onVerified }: AdminOrderVerifyA
     return null;
   }
 
+  const safeProofUrl = sanitizeSafeAssetUrl(order.paymentProofUrl);
   const hasProof =
-    order.paymentStatus === 'awaiting_verification' || Boolean(order.paymentProofUrl);
+    order.paymentStatus === 'awaiting_verification' || Boolean(safeProofUrl);
 
   const handleVerify = async (approved: boolean) => {
     if (!order.id) return;
@@ -53,11 +55,11 @@ export function AdminOrderVerifyActions({ order, onVerified }: AdminOrderVerifyA
   return (
     <div className="flex flex-col gap-2 w-full pt-2.5 border-t border-border-subtle/60">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {order.paymentProofUrl ? (
+        {safeProofUrl ? (
           <a
-            href={order.paymentProofUrl}
+            href={safeProofUrl}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="text-xs font-bold text-primary hover:underline inline-flex items-center gap-1"
           >
             Lihat Bukti Transfer <ExternalLink className="w-3.5 h-3.5" />

@@ -14,6 +14,7 @@ import { ResilientImage } from '../components/ResilientImage';
 import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
+import { fetchStoreSettingsDb } from '../services/supabaseApi';
 import {
   BuyerProfile,
   CartItem,
@@ -22,8 +23,8 @@ import {
   PaymentMethodId,
   ShippingMethodId,
 } from '../types';
+import { DEFAULT_ADMIN_SETTINGS, mergeAdminSettings } from '../utils/adminSettings';
 import {
-  INSTANT_SHIPPING_COST,
   calculatePromoDiscount,
   calculateRegulerShippingCost,
   validateBuyerProfileInput,
@@ -32,14 +33,6 @@ import { formatIDR } from '../utils/formatters';
 
 const getItemKey = (productId: string, size: GarmentSize, selectedColor?: string) =>
   `${productId}::${size}::${selectedColor || ''}`;
-
-const PAYMENT_METHODS: Array<{ id: PaymentMethodId; label: string; note: string }> = [
-  { id: 'qris', label: 'QRIS Instant', note: 'Scan langsung dari semua e-wallet & m-banking' },
-  { id: 'bca_va', label: 'BCA Virtual Account', note: 'Bebas biaya admin' },
-  { id: 'mandiri_va', label: 'Mandiri VA', note: 'Verifikasi otomatis' },
-  { id: 'gopay', label: 'GoPay', note: 'Bayar lewat aplikasi Gojek' },
-  { id: 'shopeepay', label: 'ShopeePay', note: 'Pembayaran instan' },
-];
 
 export function CheckoutPage() {
   const navigate = useNavigate();
@@ -74,11 +67,40 @@ export function CheckoutPage() {
 
   const [shippingMethod, setShippingMethod] = useState<ShippingMethodId>('reguler');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('qris');
+  const [orderSettings, setOrderSettings] = useState(DEFAULT_ADMIN_SETTINGS.orders);
   const [formError, setFormError] = useState<string | null>(null);
   const [submittingOrder, setSubmittingOrder] = useState(false);
 
   const [showCartPicker, setShowCartPicker] = useState(false);
   const [directAddedCartKeys, setDirectAddedCartKeys] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchStoreSettingsDb()
+      .then((raw) => {
+        if (!active || !raw) return;
+        const merged = mergeAdminSettings(raw as Partial<typeof DEFAULT_ADMIN_SETTINGS>);
+        setOrderSettings(merged.orders);
+
+        const enabledPayments = merged.orders.paymentMethods.filter((pm) => pm.enabled);
+        if (enabledPayments.length > 0) {
+          setPaymentMethod((curr) =>
+            enabledPayments.some((pm) => pm.id === curr) ? curr : enabledPayments[0].id
+          );
+        }
+        if (!merged.orders.regulerEnabled && merged.orders.instantEnabled) {
+          setShippingMethod('instant');
+        } else if (!merged.orders.instantEnabled && merged.orders.regulerEnabled) {
+          setShippingMethod('reguler');
+        }
+      })
+      .catch(() => {
+        // Fallback safely to DEFAULT_ADMIN_SETTINGS.orders
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const target =
@@ -129,11 +151,22 @@ export function CheckoutPage() {
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
+  const enabledPaymentMethods = orderSettings.paymentMethods.filter((pm) => pm.enabled);
+  const visiblePaymentMethods =
+    enabledPaymentMethods.length > 0 ? enabledPaymentMethods : DEFAULT_ADMIN_SETTINGS.orders.paymentMethods;
+
   const subtotal = enrichedItems.reduce((s, i) => s + i.product.price * i.quantity, 0);
   const discount = calculatePromoDiscount(subtotal, promoCode);
-  const regulerCost = calculateRegulerShippingCost(subtotal);
-  const shippingCost = shippingMethod === 'instant' ? INSTANT_SHIPPING_COST : regulerCost;
+  const regulerCost = calculateRegulerShippingCost(subtotal, {
+    regulerCost: orderSettings.regulerCost,
+    freeShippingMinSubtotal: orderSettings.freeShippingMinSubtotal,
+  });
+  const shippingCost = shippingMethod === 'instant' ? orderSettings.instantCost : regulerCost;
   const totalAmount = Math.max(0, subtotal - discount) + shippingCost;
+  const paymentDeadlineLabel =
+    orderSettings.paymentDeadlineMinutes >= 60 && orderSettings.paymentDeadlineMinutes % 60 === 0
+      ? `${orderSettings.paymentDeadlineMinutes / 60} jam`
+      : `${orderSettings.paymentDeadlineMinutes} menit`;
 
   const handleSaveAddress = async () => {
     const result = validateBuyerProfileInput({
@@ -206,7 +239,12 @@ export function CheckoutPage() {
             )
           );
 
-    if (isConfigured && user) {
+    if (isConfigured) {
+      if (!user) {
+        setFormError('Sesi login Anda berakhir. Silakan masuk kembali untuk membuat pesanan.');
+        navigate('/login?redirect=/checkout', { replace: true });
+        return;
+      }
       setSubmittingOrder(true);
       try {
         const receipt = await submitRemoteOrder({
@@ -331,7 +369,8 @@ export function CheckoutPage() {
               Checkout Pengiriman & Pembayaran
             </h1>
             <p className="text-xs sm:text-sm text-on-surface-variant">
-              Lengkapi alamat pengiriman dan pilih metode pembayaran sebelum batas waktu 1 jam dimulai.
+              Lengkapi alamat pengiriman dan pilih metode pembayaran sebelum batas waktu{' '}
+              {paymentDeadlineLabel} dimulai.
             </p>
           </div>
         </div>
@@ -515,51 +554,56 @@ export function CheckoutPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="group" aria-label="Pilih metode pengiriman">
-                <button
-                  type="button"
-                  aria-pressed={shippingMethod === 'reguler'}
-                  onClick={() => setShippingMethod('reguler')}
-                  className={`p-4 rounded-xl border text-left transition-all ${
-                    shippingMethod === 'reguler'
-                      ? 'border-primary bg-primary/[0.04]'
-                      : 'border-border-subtle hover:border-border-strong'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-display text-sm font-bold text-on-surface">
-                      Reguler Next-Day
-                    </span>
-                    <span className="font-mono text-xs font-bold text-emerald-primary">
-                      {regulerCost === 0 ? 'GRATIS' : formatIDR(regulerCost)}
-                    </span>
-                  </div>
-                  <p className="text-xs text-on-surface-variant mt-1">
-                    Estimasi tiba 1–2 hari kerja. Gratis min. Rp 500rb.
-                  </p>
-                </button>
+                {orderSettings.regulerEnabled && (
+                  <button
+                    type="button"
+                    aria-pressed={shippingMethod === 'reguler'}
+                    onClick={() => setShippingMethod('reguler')}
+                    className={`p-4 rounded-xl border text-left transition-all ${
+                      shippingMethod === 'reguler'
+                        ? 'border-primary bg-primary/[0.04]'
+                        : 'border-border-subtle hover:border-border-strong'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-bold text-on-surface">
+                        Reguler Next-Day
+                      </span>
+                      <span className="font-mono text-xs font-bold text-emerald-primary">
+                        {regulerCost === 0 ? 'GRATIS' : formatIDR(regulerCost)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-on-surface-variant mt-1">
+                      Estimasi tiba 1–2 hari kerja. Gratis min.{' '}
+                      {formatIDR(orderSettings.freeShippingMinSubtotal)}.
+                    </p>
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  aria-pressed={shippingMethod === 'instant'}
-                  onClick={() => setShippingMethod('instant')}
-                  className={`p-4 rounded-xl border text-left transition-all ${
-                    shippingMethod === 'instant'
-                      ? 'border-primary bg-primary/[0.04]'
-                      : 'border-border-subtle hover:border-border-strong'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-display text-sm font-bold text-on-surface">
-                      Instant Same-Day
-                    </span>
-                    <span className="font-mono text-xs font-bold text-on-surface">
-                      {formatIDR(INSTANT_SHIPPING_COST)}
-                    </span>
-                  </div>
-                  <p className="text-xs text-on-surface-variant mt-1">
-                    Prioritas kirim hari ini dari gudang Jakarta.
-                  </p>
-                </button>
+                {orderSettings.instantEnabled && (
+                  <button
+                    type="button"
+                    aria-pressed={shippingMethod === 'instant'}
+                    onClick={() => setShippingMethod('instant')}
+                    className={`p-4 rounded-xl border text-left transition-all ${
+                      shippingMethod === 'instant'
+                        ? 'border-primary bg-primary/[0.04]'
+                        : 'border-border-subtle hover:border-border-strong'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-bold text-on-surface">
+                        Instant Same-Day
+                      </span>
+                      <span className="font-mono text-xs font-bold text-on-surface">
+                        {formatIDR(orderSettings.instantCost)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-on-surface-variant mt-1">
+                      Prioritas kirim hari ini dari gudang Jakarta.
+                    </p>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -573,7 +617,7 @@ export function CheckoutPage() {
               </div>
 
               <div className="flex flex-col gap-2" role="group" aria-label="Pilih metode pembayaran">
-                {PAYMENT_METHODS.map((pm) => {
+                {visiblePaymentMethods.map((pm) => {
                   const selected = paymentMethod === pm.id;
                   return (
                     <button
@@ -731,7 +775,8 @@ export function CheckoutPage() {
             </button>
 
             <p className="text-[11px] text-center text-text-muted">
-              Setelah pesanan dibuat, halaman detail pesanan & kode rekening akan terbuka dengan batas pembayaran 1 jam.
+              Setelah pesanan dibuat, halaman pembayaran Midtrans &amp; alternatif transfer akan
+              terbuka dengan batas waktu {paymentDeadlineLabel}.
             </p>
           </div>
         </div>

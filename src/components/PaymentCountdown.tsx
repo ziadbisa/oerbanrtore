@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
-import { AlertTriangle, Clock } from 'lucide-react';
-import { OrderStatus } from '../types';
+import { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Clock, ShieldCheck } from 'lucide-react';
+import { OrderStatus, PaymentStatus } from '../types';
 
 interface PaymentCountdownProps {
   expiresAt?: string;
   status?: OrderStatus;
+  paymentStatus?: PaymentStatus;
   onExpire?: () => void;
 }
 
@@ -16,32 +17,85 @@ function formatRemaining(ms: number): string {
   return [hours, minutes, seconds].map((n) => String(n).padStart(2, '0')).join(':');
 }
 
-export function PaymentCountdown({ expiresAt, status, onExpire }: PaymentCountdownProps) {
+export function PaymentCountdown({
+  expiresAt,
+  status,
+  paymentStatus,
+  onExpire,
+}: PaymentCountdownProps) {
   const [remainingMs, setRemainingMs] = useState<number>(() => {
     if (!expiresAt) return 0;
     return Math.max(0, new Date(expiresAt).getTime() - Date.now());
   });
+  const onExpireRef = useRef(onExpire);
+  const hasFiredExpireRef = useRef(false);
 
   useEffect(() => {
-    if (!expiresAt) return;
-    const target = new Date(expiresAt).getTime();
+    onExpireRef.current = onExpire;
+  }, [onExpire]);
 
+  useEffect(() => {
+    hasFiredExpireRef.current = false;
+  }, [expiresAt]);
+
+  useEffect(() => {
+    if (!expiresAt || paymentStatus === 'awaiting_verification' || paymentStatus === 'paid') {
+      return;
+    }
+    const target = new Date(expiresAt).getTime();
+    if (!Number.isFinite(target)) return;
+
+    let timer: number | undefined;
     const tick = () => {
       const diff = Math.max(0, target - Date.now());
       setRemainingMs(diff);
       if (diff === 0) {
-        onExpire?.();
+        if (timer !== undefined) {
+          window.clearInterval(timer);
+        }
+        if (!hasFiredExpireRef.current) {
+          hasFiredExpireRef.current = true;
+          onExpireRef.current?.();
+        }
       }
     };
 
     tick();
-    const timer = window.setInterval(tick, 1000);
-    return () => window.clearInterval(timer);
-  }, [expiresAt, onExpire]);
+    if (target > Date.now()) {
+      timer = window.setInterval(tick, 1000);
+    }
+    return () => {
+      if (timer !== undefined) {
+        window.clearInterval(timer);
+      }
+    };
+  }, [expiresAt, paymentStatus]);
 
   if (!expiresAt) return null;
 
-  const isExpired = status === 'expired' || (status === 'pending_payment' && remainingMs <= 0) || (!status && remainingMs <= 0);
+  if (paymentStatus === 'paid') {
+    return null;
+  }
+
+  if (status === 'pending_payment' && paymentStatus === 'awaiting_verification') {
+    return (
+      <div
+        role="status"
+        className="p-3.5 rounded-xl bg-volt-accent/35 border border-primary/15 flex items-center gap-2.5 text-on-surface"
+      >
+        <ShieldCheck className="w-4 h-4 shrink-0 text-primary" aria-hidden="true" />
+        <div className="text-xs font-medium">
+          Bukti transfer Anda sudah diterima. Pesanan ditahan dari kedaluwarsa otomatis sambil
+          menunggu verifikasi admin.
+        </div>
+      </div>
+    );
+  }
+
+  const isExpired =
+    status === 'expired' ||
+    (status === 'pending_payment' && remainingMs <= 0) ||
+    (!status && remainingMs <= 0);
 
   if (status && status !== 'pending_payment' && status !== 'expired') {
     return null;
@@ -51,10 +105,13 @@ export function PaymentCountdown({ expiresAt, status, onExpire }: PaymentCountdo
 
   if (isExpired) {
     return (
-      <div className="p-3.5 rounded-xl bg-crimson-danger/10 border border-crimson-danger/30 flex items-center gap-2.5 text-crimson-danger">
-        <AlertTriangle className="w-4 h-4 shrink-0" />
+      <div
+        role="alert"
+        className="p-3.5 rounded-xl bg-crimson-danger/10 border border-crimson-danger/30 flex items-center gap-2.5 text-crimson-danger"
+      >
+        <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
         <div className="text-xs font-semibold">
-          Batas waktu pembayaran 1 jam telah berakhir. Pesanan ini kedaluwarsa.
+          Batas waktu pembayaran telah berakhir. Pesanan ini kedaluwarsa.
         </div>
       </div>
     );
@@ -69,10 +126,12 @@ export function PaymentCountdown({ expiresAt, status, onExpire }: PaymentCountdo
       }`}
     >
       <div className="flex items-center gap-2">
-        <Clock className="w-4 h-4 shrink-0" />
+        <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
         <div className="text-xs">
           <span className="font-semibold block">Batas Waktu Pembayaran</span>
-          <span className="text-[11px] opacity-80">Selesaikan pembayaran dalam 1 jam</span>
+          <span className="text-[11px] opacity-80">
+            Selesaikan pembayaran sebelum waktu habis agar pesanan tidak dibatalkan otomatis
+          </span>
         </div>
       </div>
       <span className="font-mono text-base sm:text-lg font-bold tabular-nums tracking-wider shrink-0">

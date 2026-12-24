@@ -20,6 +20,7 @@ declare global {
 export interface MidtransSessionResult {
   configured: boolean;
   orderNumber: string;
+  midtransOrderId?: string;
   token: string;
   redirectUrl: string;
   clientKey: string;
@@ -28,13 +29,18 @@ export interface MidtransSessionResult {
 
 export interface MidtransSyncResult {
   synced: boolean;
-  outcome: 'paid' | 'pending' | 'expired' | 'cancelled';
+  outcome: 'paid' | 'pending' | 'expired' | 'cancelled' | 'refunded';
   transactionStatus?: string;
+  paymentType?: string;
+  transactionId?: string;
   message?: string;
   result?: {
     status?: OrderStatus;
     statusStep?: number;
     paymentStatus?: PaymentStatus;
+    midtransTransactionStatus?: string;
+    midtransPaymentType?: string;
+    midtransTransactionId?: string;
   };
 }
 

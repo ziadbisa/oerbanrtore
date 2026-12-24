@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, FileText, MapPin, Package, Truck } from 'lucide-react';
 import { PaymentCountdown } from '../components/PaymentCountdown';
 import { PaymentProofPanel } from '../components/PaymentProofPanel';
@@ -7,6 +7,7 @@ import { ResilientImage } from '../components/ResilientImage';
 import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
+import { syncMidtransStatus } from '../services/midtransClient';
 import { trackOrderByNumberDb } from '../services/supabaseApi';
 import { OrderReceipt } from '../types';
 import { formatIDR } from '../utils/formatters';
@@ -21,8 +22,10 @@ const STATUS_STEPS = [
 export function OrderDetailPage() {
   const { orderNumber } = useParams<{ orderNumber: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
-  const { userOrders, latestOrder, updateOrderLocal, expireOrder } = useStore();
+  const { userOrders, latestOrder, updateOrderLocal, expireOrder, showToast } = useStore();
 
   const localMatch =
     userOrders.find((o) => o.orderNumber.toUpperCase() === orderNumber?.toUpperCase()) ||
@@ -30,6 +33,7 @@ export function OrderDetailPage() {
 
   const [fetchedOrder, setFetchedOrder] = useState<OrderReceipt | null>(null);
   const [loading, setLoading] = useState(!localMatch);
+  const autoSyncedRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (localMatch || !orderNumber) {
@@ -54,6 +58,67 @@ export function OrderDetailPage() {
   }, [localMatch, orderNumber]);
 
   const order = localMatch || fetchedOrder;
+
+  const applyOrderPatch = useCallback(
+    (orderId: string | undefined, patch: Partial<OrderReceipt>) => {
+      if (orderId) {
+        updateOrderLocal(orderId, patch);
+      }
+      setFetchedOrder((prev) => (prev ? { ...prev, ...patch } : prev));
+    },
+    [updateOrderLocal]
+  );
+
+  // Auto-sync payment status when returning from Midtrans finish callback (?status_code=...&transaction_status=...)
+  useEffect(() => {
+    if (!order || order.paymentStatus === 'paid') return;
+    const hasMidtransCallbackParams = Boolean(
+      searchParams.get('transaction_status') ||
+        searchParams.get('status_code') ||
+        searchParams.get('order_id')
+    );
+    if (!hasMidtransCallbackParams) return;
+    if (autoSyncedRef.current === order.orderNumber) return;
+    autoSyncedRef.current = order.orderNumber;
+
+    let active = true;
+    syncMidtransStatus(order.orderNumber)
+      .then((syncRes) => {
+        if (!active) return;
+        if (syncRes.result) {
+          applyOrderPatch(order.id, {
+            paymentStatus: syncRes.result.paymentStatus ?? order.paymentStatus,
+            status: syncRes.result.status ?? order.status,
+            statusStep: syncRes.result.statusStep ?? order.statusStep,
+            midtransTransactionStatus:
+              syncRes.result.midtransTransactionStatus ?? syncRes.transactionStatus,
+            midtransPaymentType: syncRes.result.midtransPaymentType ?? syncRes.paymentType,
+            midtransTransactionId: syncRes.result.midtransTransactionId ?? syncRes.transactionId,
+          });
+        }
+        if (syncRes.outcome === 'paid') {
+          showToast('Pembayaran Midtrans terkonfirmasi LUNAS!');
+        }
+      })
+      .catch(() => {
+        // User can manually trigger "Cek Status Bayar" if transient error occurs
+      })
+      .finally(() => {
+        if (active) {
+          navigate(location.pathname, { replace: true });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [applyOrderPatch, location.pathname, navigate, order, searchParams, showToast]);
+
+  const handleOrderExpire = useCallback(() => {
+    if (order?.id && order.status === 'pending_payment' && order.paymentStatus !== 'awaiting_verification') {
+      expireOrder(order.id);
+    }
+  }, [expireOrder, order?.id, order?.paymentStatus, order?.status]);
 
   if (loading) {
     return (
@@ -120,30 +185,21 @@ export function OrderDetailPage() {
           </Link>
         </div>
 
-        {/* Countdown 1 Jam */}
+        {/* Countdown Batas Pembayaran */}
         {order.status === 'pending_payment' && (
           <PaymentCountdown
             expiresAt={order.paymentExpiresAt}
             status={order.status}
-            onExpire={() => {
-              if (order.id && order.status === 'pending_payment') {
-                expireOrder(order.id);
-              }
-            }}
+            paymentStatus={order.paymentStatus}
+            onExpire={handleOrderExpire}
           />
         )}
 
-        {/* Payment Proof Upload & Bank Info */}
+        {/* Payment Gateway (Midtrans) + Manual Proof Fallback */}
         <PaymentProofPanel
           order={order}
           userId={user?.id}
-          onProofSubmitted={(patch) => {
-            if (order.id) {
-              updateOrderLocal(order.id, patch);
-            } else {
-              setFetchedOrder((prev) => (prev ? { ...prev, ...patch } : prev));
-            }
-          }}
+          onProofSubmitted={(patch) => applyOrderPatch(order.id, patch)}
           onOpenInvoice={() => navigate(`/pesanan/${order.orderNumber}/invoice`)}
         />
 
@@ -158,7 +214,10 @@ export function OrderDetailPage() {
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {STATUS_STEPS.map((label, idx) => {
-              const active = order.status !== 'cancelled' && order.status !== 'expired' && idx <= order.statusStep;
+              const active =
+                order.status !== 'cancelled' &&
+                order.status !== 'expired' &&
+                idx <= order.statusStep;
               return (
                 <div
                   key={label}

@@ -75,6 +75,14 @@ export function OrderInvoicePage() {
   }
 
   const isPaid = order.paymentStatus === 'paid';
+  const isClosed = order.status === 'expired' || order.status === 'cancelled';
+  const isMidtransPaid = Boolean(
+    isPaid &&
+      (order.midtransTransactionId ||
+        order.midtransPaymentType ||
+        order.midtransTransactionStatus === 'settlement' ||
+        order.midtransTransactionStatus === 'capture')
+  );
   const subtotal = computeSubtotal(order);
   const destination = PAYMENT_DESTINATIONS[order.paymentMethod];
 
@@ -124,10 +132,18 @@ export function OrderInvoicePage() {
               className={`inline-block border-2 font-display font-bold text-sm tracking-widest px-3.5 py-1.5 rounded-lg ${
                 isPaid
                   ? 'border-emerald-primary text-emerald-primary bg-emerald-primary/5'
-                  : 'border-crimson-danger text-crimson-danger bg-crimson-danger/5'
+                  : isClosed
+                    ? 'border-border-strong text-text-muted bg-surface-container-low'
+                    : 'border-crimson-danger text-crimson-danger bg-crimson-danger/5'
               }`}
             >
-              {isPaid ? 'LUNAS' : 'BELUM LUNAS'}
+              {isPaid
+                ? 'LUNAS'
+                : order.status === 'cancelled'
+                  ? 'DIBATALKAN'
+                  : order.status === 'expired'
+                    ? 'KEDALUWARSA'
+                    : 'BELUM LUNAS'}
             </span>
             <div className="text-xs text-on-surface-variant mt-2">
               No. Order: <strong className="font-mono text-on-surface">{order.orderNumber}</strong>
@@ -157,11 +173,20 @@ export function OrderInvoicePage() {
               Informasi Pembayaran
             </span>
             <div className="font-bold text-sm text-on-surface">
-              {destination?.title || order.paymentMethod.toUpperCase()}
+              {isMidtransPaid
+                ? `Midtrans (${(order.midtransPaymentType || order.paymentMethod).replace(/_/g, ' ').toUpperCase()})`
+                : destination?.title || order.paymentMethod.toUpperCase()}
             </div>
-            <div className="text-xs text-on-surface-variant mt-1">
-              Rekening/Tujuan: {destination?.accountNumber || order.paymentCode}
-            </div>
+            {isMidtransPaid && order.midtransTransactionId ? (
+              <div className="text-xs text-on-surface-variant mt-1">
+                ID Transaksi Midtrans:{' '}
+                <span className="font-mono">{order.midtransTransactionId}</span>
+              </div>
+            ) : (
+              <div className="text-xs text-on-surface-variant mt-1">
+                Rekening/Tujuan: {destination?.accountNumber || order.paymentCode}
+              </div>
+            )}
             <div className="text-xs text-on-surface-variant">
               Kode Referensi: <span className="font-mono">{order.paymentCode}</span>
             </div>

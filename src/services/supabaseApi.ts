@@ -471,6 +471,9 @@ interface DbOrderRow {
   midtrans_token: string | null;
   midtrans_redirect_url: string | null;
   midtrans_transaction_status: string | null;
+  midtrans_payment_type?: string | null;
+  midtrans_transaction_id?: string | null;
+  midtrans_order_id?: string | null;
   order_items?: Array<{
     product_id: string;
     product_name: string;
@@ -521,6 +524,9 @@ function mapDbOrder(row: DbOrderRow): OrderReceipt {
     midtransToken: row.midtrans_token || undefined,
     midtransRedirectUrl: row.midtrans_redirect_url || undefined,
     midtransTransactionStatus: row.midtrans_transaction_status || undefined,
+    midtransPaymentType: row.midtrans_payment_type || undefined,
+    midtransTransactionId: row.midtrans_transaction_id || undefined,
+    midtransOrderId: row.midtrans_order_id || undefined,
     items: (row.order_items || []).map((i) => ({
       productId: i.product_id,
       name: i.product_name,

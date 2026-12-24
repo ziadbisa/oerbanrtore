@@ -16,6 +16,8 @@ const PAYMENT_CHANNEL_MAP: Record<PaymentMethodId, MidtransSnapEnabledPayment[]>
   shopeepay: ['shopeepay'],
 };
 
+const CANONICAL_DEFAULT_ORIGIN = 'https://oerbanrtore.vercel.app';
+
 /**
  * Maps OerbanStore payment method identifiers to Midtrans Snap `enabled_payments`.
  */
@@ -29,7 +31,98 @@ export function mapPaymentMethodToMidtransChannels(
 }
 
 /**
- * Formats an epoch/Date into Midtrans `custom_expiry.start_time` (`yyyy-MM-dd HH:mm:ss +0700`).
+ * Strips retry suffixes (`-Rxxxx`) from a Midtrans `order_id` to get the base OerbanStore order number.
+ */
+export function normalizeBaseOrderNumber(midtransOrderId: string): string {
+  return String(midtransOrderId || '')
+    .replace(/-R\d+$/i, '')
+    .trim()
+    .toUpperCase();
+}
+
+/**
+ * Returns true if an order's payment deadline has already elapsed.
+ */
+export function isOrderPaymentExpired(
+  paymentExpiresAt?: string | null,
+  nowMs: number = Date.now()
+): boolean {
+  if (!paymentExpiresAt) return false;
+  const targetMs = new Date(paymentExpiresAt).getTime();
+  if (!Number.isFinite(targetMs)) return false;
+  return targetMs <= nowMs;
+}
+
+/**
+ * Returns true if a Midtrans transaction_status represents a closed/failed Snap attempt
+ * whose cached token must not be reused.
+ */
+export function isMidtransTerminalFailureStatus(transactionStatus?: string | null): boolean {
+  const tx = (transactionStatus || '').trim().toLowerCase();
+  return tx === 'expire' || tx === 'cancel' || tx === 'deny' || tx === 'failure';
+}
+
+/**
+ * Strict allowlist for Midtrans `callbacks.finish` origin to prevent open redirects.
+ * Only permits configured `VITE_SITE_URL`, the canonical Vercel deployment origin,
+ * or localhost/127.0.0.1 when matching the request host.
+ */
+export function resolveAllowedMidtransFinishOrigin(params: {
+  requestedOrigin?: string | null;
+  configuredSiteUrl?: string | null;
+  requestHost?: string | null;
+}): string {
+  const allowedOrigins = new Set<string>([CANONICAL_DEFAULT_ORIGIN]);
+
+  if (params.configuredSiteUrl) {
+    try {
+      const parsed = new URL(params.configuredSiteUrl);
+      if (parsed.protocol === 'https:' || parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+        allowedOrigins.add(parsed.origin);
+      }
+    } catch {
+      // Ignore malformed env value
+    }
+  }
+
+  const host = (params.requestHost || '').trim().toLowerCase();
+  if (host) {
+    const isLocalHost = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
+    const isAllowedVercelPreview = /^oerbanrtore(-[a-z0-9-]+)?\.vercel\.app$/.test(host);
+    if (isLocalHost) {
+      allowedOrigins.add(`http://${host}`);
+    } else if (isAllowedVercelPreview) {
+      allowedOrigins.add(`https://${host}`);
+    }
+  }
+
+  if (params.requestedOrigin) {
+    try {
+      const candidate = new URL(params.requestedOrigin).origin;
+      if (allowedOrigins.has(candidate)) {
+        return candidate;
+      }
+    } catch {
+      // Fall through to canonical default
+    }
+  }
+
+  if (params.configuredSiteUrl) {
+    try {
+      const parsed = new URL(params.configuredSiteUrl);
+      if (allowedOrigins.has(parsed.origin)) {
+        return parsed.origin;
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  return CANONICAL_DEFAULT_ORIGIN;
+}
+
+/**
+ * Formats an epoch/Date into Midtrans `expiry.start_time` (`yyyy-MM-dd HH:mm:ss +0700`).
  */
 export function formatMidtransTimestampWib(dateInput: Date | number = new Date()): string {
   const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
@@ -42,17 +135,18 @@ export function formatMidtransTimestampWib(dateInput: Date | number = new Date()
 }
 
 /**
- * Computes remaining payment window in minutes (clamped between 5 and 60 minutes).
+ * Computes remaining payment window in minutes (clamped between 5 and maxMinutes, default 60).
  */
 export function computeRemainingExpiryMinutes(
   paymentExpiresAt?: string | null,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  maxMinutes: number = 60
 ): number {
-  if (!paymentExpiresAt) return 60;
+  if (!paymentExpiresAt) return Math.min(60, maxMinutes);
   const targetMs = new Date(paymentExpiresAt).getTime();
-  if (!Number.isFinite(targetMs)) return 60;
+  if (!Number.isFinite(targetMs)) return Math.min(60, maxMinutes);
   const diffMins = Math.ceil((targetMs - nowMs) / 60000);
-  return Math.max(5, Math.min(60, diffMins));
+  return Math.max(5, Math.min(maxMinutes, diffMins));
 }
 
 /**
@@ -107,7 +201,7 @@ export function parseMidtransGrossAmount(grossAmount: string | number | undefine
 export function mapMidtransStatusToOrderOutcome(
   transactionStatus?: string | null,
   fraudStatus?: string | null
-): 'paid' | 'pending' | 'expired' | 'cancelled' {
+): 'paid' | 'pending' | 'expired' | 'cancelled' | 'refunded' {
   const tx = (transactionStatus || '').trim().toLowerCase();
   const fraud = (fraudStatus || 'accept').trim().toLowerCase();
 
@@ -117,8 +211,11 @@ export function mapMidtransStatusToOrderOutcome(
   if (tx === 'expire') {
     return 'expired';
   }
-  if (tx === 'cancel' || tx === 'deny') {
+  if (tx === 'cancel' || tx === 'deny' || tx === 'failure') {
     return 'cancelled';
+  }
+  if (tx === 'refund' || tx === 'partial_refund' || tx === 'chargeback') {
+    return 'refunded';
   }
   return 'pending';
 }

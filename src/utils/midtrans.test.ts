@@ -4,9 +4,13 @@ import {
   computeMidtransSignature,
   computeRemainingExpiryMinutes,
   formatMidtransTimestampWib,
+  isMidtransTerminalFailureStatus,
+  isOrderPaymentExpired,
   mapMidtransStatusToOrderOutcome,
   mapPaymentMethodToMidtransChannels,
+  normalizeBaseOrderNumber,
   parseMidtransGrossAmount,
+  resolveAllowedMidtransFinishOrigin,
   verifyMidtransWebhookSignature,
 } from './midtrans.ts';
 
@@ -78,5 +82,55 @@ test('parseMidtransGrossAmount and mapMidtransStatusToOrderOutcome handle status
   assert.equal(mapMidtransStatusToOrderOutcome('expire'), 'expired');
   assert.equal(mapMidtransStatusToOrderOutcome('cancel'), 'cancelled');
   assert.equal(mapMidtransStatusToOrderOutcome('deny'), 'cancelled');
+  assert.equal(mapMidtransStatusToOrderOutcome('failure'), 'cancelled');
+  assert.equal(mapMidtransStatusToOrderOutcome('refund'), 'refunded');
+  assert.equal(mapMidtransStatusToOrderOutcome('partial_refund'), 'refunded');
+  assert.equal(mapMidtransStatusToOrderOutcome('chargeback'), 'refunded');
   assert.equal(mapMidtransStatusToOrderOutcome('pending'), 'pending');
+});
+
+test('resolveAllowedMidtransFinishOrigin prevents open-redirect origin injection', () => {
+  assert.equal(
+    resolveAllowedMidtransFinishOrigin({
+      requestedOrigin: 'https://evil-phishing.example',
+      configuredSiteUrl: 'https://oerbanrtore.vercel.app',
+      requestHost: 'oerbanrtore.vercel.app',
+    }),
+    'https://oerbanrtore.vercel.app'
+  );
+
+  assert.equal(
+    resolveAllowedMidtransFinishOrigin({
+      requestedOrigin: 'http://localhost:3000',
+      configuredSiteUrl: 'https://oerbanrtore.vercel.app',
+      requestHost: 'localhost:3000',
+    }),
+    'http://localhost:3000'
+  );
+
+  // Reject localhost origin when request arrived on production host
+  assert.equal(
+    resolveAllowedMidtransFinishOrigin({
+      requestedOrigin: 'http://localhost:3000',
+      configuredSiteUrl: 'https://oerbanrtore.vercel.app',
+      requestHost: 'oerbanrtore.vercel.app',
+    }),
+    'https://oerbanrtore.vercel.app'
+  );
+});
+
+test('isOrderPaymentExpired, isMidtransTerminalFailureStatus, and normalizeBaseOrderNumber behave accurately', () => {
+  const now = Date.UTC(2026, 11, 25, 10, 0, 0);
+  assert.equal(isOrderPaymentExpired(new Date(now - 1000).toISOString(), now), true);
+  assert.equal(isOrderPaymentExpired(new Date(now + 60000).toISOString(), now), false);
+  assert.equal(isOrderPaymentExpired(null, now), false);
+
+  assert.equal(isMidtransTerminalFailureStatus('expire'), true);
+  assert.equal(isMidtransTerminalFailureStatus('cancel'), true);
+  assert.equal(isMidtransTerminalFailureStatus('deny'), true);
+  assert.equal(isMidtransTerminalFailureStatus('pending'), false);
+  assert.equal(isMidtransTerminalFailureStatus('settlement'), false);
+
+  assert.equal(normalizeBaseOrderNumber('oer-2026-1234-R9912'), 'OER-2026-1234');
+  assert.equal(normalizeBaseOrderNumber('OER-2026-1234'), 'OER-2026-1234');
 });

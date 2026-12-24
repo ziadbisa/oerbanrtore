@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  CreditCard,
   ExternalLink,
   FileText,
+  RefreshCw,
   Trash2,
   XCircle,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { syncMidtransStatus } from '../../services/midtransClient';
 import {
   adminVerifyPaymentRpc,
   deleteOrderAdmin,
@@ -37,6 +41,25 @@ export function AdminOrderDetailPage() {
   const [loading, setLoading] = useState(true);
   const [rejectReason, setRejectReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [syncingMidtrans, setSyncingMidtrans] = useState(false);
+
+  const handleSyncMidtransAdmin = async () => {
+    if (!order) return;
+    setSyncingMidtrans(true);
+    try {
+      const res = await syncMidtransStatus(order.orderNumber);
+      showToast(
+        res.synced
+          ? `Midtrans disinkronkan: ${res.transactionStatus || res.outcome}`
+          : res.message || 'Belum ada transaksi Midtrans untuk pesanan ini.'
+      );
+      await loadOrder();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menyinkronkan status Midtrans.');
+    } finally {
+      setSyncingMidtrans(false);
+    }
+  };
 
   const loadOrder = async () => {
     setLoading(true);
@@ -170,9 +193,23 @@ export function AdminOrderDetailPage() {
         {/* Left: Proof Verification + Status Update */}
         <div className="lg:col-span-7 flex flex-col gap-5">
           <div className="bg-surface-white rounded-2xl p-5 border border-border-subtle/60 shadow-xs flex flex-col gap-4">
-            <h2 className="font-display text-base font-bold text-on-surface">
-              Verifikasi Bukti Pembayaran
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-base font-bold text-on-surface">
+                Verifikasi Pembayaran &amp; Midtrans
+              </h2>
+              <button
+                type="button"
+                disabled={syncingMidtrans || busy}
+                onClick={handleSyncMidtransAdmin}
+                className="h-9 px-3 rounded-lg bg-surface-container hover:bg-surface-container-high font-display text-xs font-bold text-on-surface inline-flex items-center gap-1.5 disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${syncingMidtrans ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>{syncingMidtrans ? 'Menyinkronkan...' : 'Sinkronkan Midtrans'}</span>
+              </button>
+            </div>
 
             <div className="text-xs text-on-surface-variant flex flex-wrap gap-3">
               <span>
@@ -187,8 +224,69 @@ export function AdminOrderDetailPage() {
               </span>
             </div>
 
+            {(order.midtransTransactionStatus ||
+              order.midtransPaymentType ||
+              order.midtransTransactionId ||
+              order.midtransOrderId) && (
+              <div className="p-3.5 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-1.5 text-xs">
+                <div className="flex items-center gap-2 font-display font-bold text-on-surface">
+                  <CreditCard className="w-4 h-4" aria-hidden="true" />
+                  <span>Metadata Transaksi Midtrans</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-on-surface-variant">
+                  <span>
+                    Status Midtrans:{' '}
+                    <strong className="font-mono text-on-surface uppercase">
+                      {order.midtransTransactionStatus || '-'}
+                    </strong>
+                  </span>
+                  <span>
+                    Channel:{' '}
+                    <strong className="font-mono text-on-surface uppercase">
+                      {order.midtransPaymentType?.replace(/_/g, ' ') || '-'}
+                    </strong>
+                  </span>
+                  {order.midtransTransactionId && (
+                    <span className="sm:col-span-2 truncate">
+                      Transaction ID:{' '}
+                      <strong className="font-mono text-on-surface">
+                        {order.midtransTransactionId}
+                      </strong>
+                    </span>
+                  )}
+                  {order.midtransOrderId && order.midtransOrderId !== order.orderNumber && (
+                    <span className="sm:col-span-2">
+                      Midtrans Order ID:{' '}
+                      <strong className="font-mono text-on-surface">
+                        {order.midtransOrderId}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+                {order.midtransTransactionStatus &&
+                  ['refund', 'partial_refund', 'chargeback', 'challenge', 'deny'].includes(
+                    order.midtransTransactionStatus.toLowerCase()
+                  ) && (
+                    <div className="mt-1 p-2.5 rounded-lg bg-crimson-danger/10 text-crimson-danger text-[11px] font-semibold flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        Perhatian: Status Midtrans adalah &ldquo;{order.midtransTransactionStatus}
+                        &rdquo;. Periksa mutasi di Midtrans MAP Dashboard sebelum mengirim barang.
+                      </span>
+                    </div>
+                  )}
+              </div>
+            )}
+
             {(() => {
               const safeProofUrl = sanitizeSafeAssetUrl(order.paymentProofUrl);
+              const isPaidViaMidtrans = Boolean(
+                order.paymentStatus === 'paid' &&
+                  (order.midtransTransactionId ||
+                    order.midtransPaymentType ||
+                    order.midtransTransactionStatus === 'settlement' ||
+                    order.midtransTransactionStatus === 'capture')
+              );
               return safeProofUrl ? (
                 <div className="flex flex-col gap-3">
                   <a
@@ -214,9 +312,14 @@ export function AdminOrderDetailPage() {
                     Buka Gambar Ukuran Penuh <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 </div>
+              ) : isPaidViaMidtrans ? (
+                <div className="p-4 rounded-xl bg-emerald-primary/10 border border-emerald-primary/25 text-xs text-emerald-primary font-semibold">
+                  Pembayaran sudah diverifikasi otomatis oleh Midtrans (tidak memerlukan bukti
+                  transfer manual).
+                </div>
               ) : (
                 <div className="p-4 rounded-xl bg-surface-container-low text-xs text-on-surface-variant">
-                  Pembeli belum mengunggah foto bukti transfer.
+                  Pembeli belum mengunggah foto bukti transfer manual.
                 </div>
               );
             })()}
