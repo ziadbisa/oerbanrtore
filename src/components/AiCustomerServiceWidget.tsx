@@ -43,19 +43,19 @@ const GUEST_ID_STORAGE_KEY = 'oerbanstore_ai_guest_id_v1';
 const QUOTA_STORAGE_PREFIX = 'oerbanstore_ai_quota_v1_';
 
 const QUICK_PROMPTS = [
-  'Rekomendasi size untuk TB 170 BB 62',
-  'Produk apa yang masih ready stok saat ini?',
-  'Info ongkir, bayar, & tukar size 7 hari',
+  'Rekomendasi gaya Simple Life untuk TB 170 BB 62',
+  'Produk apa yang lolos kurasi & ready saat ini?',
+  'Cara pakai Orkestra Gaya AI dari foto',
 ];
 
 const INITIAL_WELCOME_MESSAGE: ChatMessage = {
   id: 'welcome',
   role: 'assistant',
   text: [
-    'Halo! Saya CS & Stylist resmi OerbanStore.',
-    'Saya siap bantu cek stok katalog, rekomendasi outfit, dan hitung ukuran ideal dari tinggi & berat badan Anda.',
+    'Halo! Saya Konduktor Gaya & CS resmi OerbanStore.',
+    'Saya siap membantu memilih produk terkurasi riset & sentimen positif, menghitung ukuran ideal dari TB/BB, atau mengarahkan Anda ke Orkestra Gaya AI (/orkestra-gaya) untuk rekomendasi rambut, skincare, topi, baju, celana, hingga aksesoris dari 1 foto.',
     '',
-    'Contoh: "Kak TB 172 BB 65 enaknya pakai size apa?"',
+    'Contoh: "TB 172 BB 65 cocok pakai size & padu-padan apa?"',
   ].join('\n'),
   timestamp: 'Sekarang',
 };

@@ -53,6 +53,9 @@ const SizeGuidePage = lazy(() =>
 const ReturnPolicyPage = lazy(() =>
   import('./pages/ReturnPolicyPage').then((m) => ({ default: m.ReturnPolicyPage }))
 );
+const StyleOrchestraPage = lazy(() =>
+  import('./pages/StyleOrchestraPage').then((m) => ({ default: m.StyleOrchestraPage }))
+);
 const TrackOrderPage = lazy(() =>
   import('./pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage }))
 );
@@ -111,6 +114,7 @@ export default function App() {
         {/* Storefront Public & Protected User Routes */}
         <Route element={<StorefrontLayout />}>
           <Route path="/" element={<LookbookPage />} />
+          <Route path="/orkestra-gaya" element={<StyleOrchestraPage />} />
           <Route path="/koleksi" element={<CatalogPage />} />
           <Route path="/produk/:slug" element={<ProductDetailPage />} />
           <Route path="/keranjang" element={<CartPage />} />

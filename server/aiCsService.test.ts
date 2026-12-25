@@ -5,6 +5,7 @@ import test from 'node:test';
 import {
   extractClientIp,
   handleAiChatPayload,
+  handleAiStyleOrchestra,
   handleGenerateProductDescription,
   handleNodeAiChatRequest,
   readJsonBodyWithLimit,
@@ -139,4 +140,28 @@ test('verifyAdminApiRequest rejects unauthenticated requests without Authorizati
   if (res.ok === false) {
     assert.ok(res.status === 401 || res.status === 503);
   }
+});
+
+test('handleAiStyleOrchestra rejects empty input and invalid/oversized image data URLs', async () => {
+  const emptyRes = await handleAiStyleOrchestra({}, '10.0.0.9');
+  assert.equal(emptyRes.status, 400);
+
+  const invalidMimeRes = await handleAiStyleOrchestra(
+    {
+      imageDataUrl: 'data:text/html;base64,PGh0bWw+PC9odG1sPg==',
+      dailyActivity: 'Kerja hybrid',
+    },
+    '10.0.0.9'
+  );
+  assert.equal(invalidMimeRes.status, 400);
+
+  const oversizedBase64 = 'A'.repeat(1_200_000);
+  const oversizedImgRes = await handleAiStyleOrchestra(
+    {
+      imageDataUrl: `data:image/webp;base64,${oversizedBase64}`,
+      dailyActivity: 'Kerja hybrid',
+    },
+    '10.0.0.9'
+  );
+  assert.equal(oversizedImgRes.status, 400);
 });

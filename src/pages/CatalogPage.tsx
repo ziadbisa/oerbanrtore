@@ -6,7 +6,16 @@ import { SeoHead } from '../components/SeoHead';
 import { useStore } from '../context/StoreContext';
 import { CatalogCategory } from '../types';
 
-const FILTER_OPTIONS: CatalogCategory[] = ['Semua', 'Pria', 'Wanita', 'Outerwear', 'Tees', 'Bottoms'];
+const FILTER_OPTIONS: CatalogCategory[] = [
+  'Semua',
+  'Pria',
+  'Wanita',
+  'Tees',
+  'Outerwear',
+  'Bottoms',
+  'Topi & Aksesoris',
+  'Skincare',
+];
 
 export function CatalogPage() {
   const navigate = useNavigate();
@@ -76,14 +85,14 @@ export function CatalogPage() {
 
   const pageTitle =
     activeFilter !== 'Semua'
-      ? `Koleksi ${activeFilter} Heavyweight Streetwear | OerbanStore`
-      : 'Koleksi Streetwear Heavyweight Pria & Wanita | OerbanStore';
+      ? `Kurasi ${activeFilter} Simple Life | OerbanStore`
+      : 'Katalog Multi-Kategori Terkurasi Riset & Sentimen | OerbanStore';
 
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-12 bg-surface">
       <SeoHead
         title={pageTitle}
-        description="Kaos boxy 24s, jaket utility, hoodie & cargo heavyweight OerbanStore. Lengkap ukuran cm flatlay & garansi tukar size gratis 7 hari. Pilih gayamu!"
+        description="Banyak kategori gaya hidup, hanya sedikit produk terbaik yang lolos saringan riset & sentimen positif pengguna di OerbanStore. Lengkap ukuran presisi 1:1."
         canonicalPath="/koleksi"
         robots={searchQuery.trim() ? 'noindex, follow' : 'index, follow'}
       />
@@ -99,11 +108,14 @@ export function CatalogPage() {
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div>
+              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-secondary block">
+                KURASI KETAT · RISET &amp; SENTIMEN POSITIF
+              </span>
               <h1 className="font-display text-2xl sm:text-3xl font-bold text-on-surface tracking-tight">
-                Semua Koleksi
+                Katalog Pilihan Simple Life
               </h1>
               <p className="text-sm text-on-surface-variant mt-1">
-                Diurutkan dari produk paling laris hingga pilihan terbaru.
+                Banyak kategori, hanya sedikit produk berkinerja terbaik dan bersentimen positif nyata yang lolos di sini.
               </p>
             </div>
           </div>
@@ -115,7 +127,7 @@ export function CatalogPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => updateParams(activeFilter, e.target.value)}
-              placeholder="Cari kaos boxy, jaket, cargo..."
+              placeholder="Cari atasan, celana, aksesoris, skincare..."
               aria-label="Cari item di koleksi"
               className="w-full h-11 pl-10 pr-9 rounded-xl bg-surface-white border border-border-subtle text-sm text-on-surface placeholder:text-text-muted focus:outline-2 focus:outline-primary"
             />
@@ -165,18 +177,33 @@ export function CatalogPage() {
             className="py-16 text-center bg-surface-white rounded-2xl border border-border-subtle/60 flex flex-col items-center gap-3 px-4"
           >
             <p className="font-display text-base font-semibold text-on-surface">
-              Item tidak ditemukan
+              {activeFilter === 'Topi & Aksesoris' || activeFilter === 'Skincare'
+                ? `Kandidat ${activeFilter} Sedang Melewati Saringan Riset & Sentimen`
+                : 'Item tidak ditemukan'}
             </p>
-            <p className="text-sm text-on-surface-variant">
-              Coba kata kunci lain atau pilih kategori Semua.
+            <p className="text-sm text-on-surface-variant max-w-md">
+              {activeFilter === 'Topi & Aksesoris' || activeFilter === 'Skincare'
+                ? 'OerbanStore hanya merilis sedikit produk terbaik yang telah lulus uji kualitas dan ulasan positif pengguna. Gunakan Orkestra Gaya AI untuk panduan kategori ini sekarang.'
+                : 'Coba kata kunci lain atau pilih kategori Semua.'}
             </p>
-            <button
-              type="button"
-              onClick={() => updateParams('Semua', '')}
-              className="h-10 px-4 rounded-xl bg-primary text-on-primary font-display text-xs font-bold uppercase tracking-wider"
-            >
-              Reset Filter
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => updateParams('Semua', '')}
+                className="h-10 px-4 rounded-xl bg-primary text-on-primary font-display text-xs font-bold uppercase tracking-wider"
+              >
+                Lihat Produk Lolos Kurasi
+              </button>
+              {(activeFilter === 'Topi & Aksesoris' || activeFilter === 'Skincare') && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/orkestra-gaya')}
+                  className="h-10 px-4 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface font-display text-xs font-bold uppercase tracking-wider"
+                >
+                  Buka Orkestra Gaya AI
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">

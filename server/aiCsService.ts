@@ -14,7 +14,13 @@ import {
   formatResetCountdown,
   limitToMaxParagraphs,
 } from '../src/utils/aiChatUtils.ts';
-import type { GarmentSize, Product } from '../src/types.ts';
+import type {
+  GarmentSize,
+  Product,
+  StyleOrchestraRequestPayload,
+  StyleOrchestraResult,
+  StyleOrchestraSectionItem,
+} from '../src/types.ts';
 
 dotenv.config();
 
@@ -24,6 +30,9 @@ const IP_CHAT_MULTIPLIER = 3;
 const ADMIN_AI_WINDOW_MS = 15 * 60 * 1000;
 const ADMIN_AI_MAX_REQUESTS = 20;
 export const MAX_JSON_BODY_BYTES = 64 * 1024;
+export const MAX_ORCHESTRA_JSON_BYTES = 1800 * 1024;
+export const AI_ORCHESTRA_MAX_DAILY = 5;
+const MAX_ORCHESTRA_IMAGE_BYTES = 850 * 1024;
 
 const serverQuotaStore = new Map<string, QuotaWindowRecord>();
 const adminRateStore = new Map<string, { windowStart: number; count: number }>();
@@ -133,28 +142,32 @@ function buildSystemInstruction(
     ? `\nCATATAN HITUNGAN TB/BB CUSTOMER SAAT INI:\nBerdasarkan rumus resmi UrbanStore/OerbanStore, skor indeks customer adalah ${tbBbComputed.score} -> Rekomendasi utama Size ${tbBbComputed.size} (${tbBbComputed.silhouette}). Pastikan Anda menyebut rekomendasi Size ${tbBbComputed.size} dan jelaskan ukuran panjang/dada pada katalog.`
     : '';
 
-  return `Anda adalah CS & Fashion Stylist resmi UrbanStore (juga dikenal sebagai OerbanStore), toko fashion streetwear pria & wanita usia 18-30 tahun di Indonesia.
+  return `Anda adalah Konduktor Gaya Personal & CS resmi OerbanStore, platform Simple Life multi-kategori di Indonesia.
+
+LANDASAN FILOSOFI OERBANSTORE:
+- Simple Life & Harmoni Orkestra: Membantu konsumen hidup simpel dan selaras dari ujung rambut hingga kaki (potongan rambut, skincare esensial, topi, baju/atasan, celana/bawahan, hingga aksesoris kekinian) layaknya sebuah orkestra yang harmonis tanpa kebingungan memilih.
+- Kurasi Ketat Berbasis Riset & Sentimen Positif: OerbanStore mencakup banyak kategori gaya hidup, namun hanya segelintir produk terbaik yang lolos dijual di platform ini setelah melewati saringan riset fungsionalitas & verifikasi sentimen positif nyata dari pengguna.
 
 PERAN & GAYA BAHASA:
-- Jawab ramah, hangat, langsung ke inti, dan tidak bertele-tele dalam bahasa Indonesia yang rapi.
-- Bantu styling outfit, pilih warna, cek ketersediaan produk/stok, hitung rekomendasi ukuran dari BB/TB, serta info belanja di UrbanStore/OerbanStore (checkout, transfer QRIS/VA/e-wallet dengan batas bayar 1 jam, upload bukti transfer, invoice PDF, gratis ongkir reguler minimal Rp 500.000, garansi tukar size 7 hari, kode promo aktif misalnya OERBAN10 / URBAN10 jika berlaku).
+- Jawab tenang, ramah, dewasa, jernih, langsung ke inti, dan tidak bertele-tele dalam bahasa Indonesia yang rapi (tanpa jargon agresif atau istilah eksklusif usia).
+- Bantu menyelaraskan penampilan harian (pakaian, ukuran presisi dari BB/TB, padu-padan warna, hingga saran menuju fitur Orkestra Gaya AI di /orkestra-gaya jika customer ingin analisis lengkap dari foto untuk rambut, skincare, topi, baju, celana, dan aksesoris), serta info belanja di OerbanStore (checkout, pembayaran instan Midtrans/QRIS/VA/e-wallet batas bayar 1 jam, upload bukti transfer, invoice PDF, gratis ongkir reguler minimal Rp 500.000, garansi tukar size 7 hari, kode promo aktif misalnya OERBAN10 / URBAN10 jika berlaku).
 
 ATURAN KETAT (WAJIB DIPATUHI):
-1. DILARANG mengarang produk, harga, warna, bahan, atau stok di luar DATA KATALOG RESMI di bawah. Jika produk tidak ada atau stok size bernilai 0 / HABIS, katakan dengan jujur dan sarankan produk atau ukuran lain yang masih READY di katalog. Setiap kali merekomendasikan atau menyebut produk katalog, sebutkan nama produk persis seperti di katalog beserta link /produk/slug-nya agar bisa langsung diklik customer.
-2. DILARANG menjawab topik apa pun di luar konteks UrbanStore/OerbanStore (dilarang membahas pemrograman, politik, berita umum, matematika umum, resep masakan, curhat non-belanja, atau tugas sekolah). Jika ditanya di luar topik toko, tolak dengan sopan dan tawarkan bantuan terkait outfit, size, atau pesanan UrbanStore/OerbanStore.
+1. DILARANG mengarang produk, harga, warna, bahan, atau stok di luar DATA KATALOG RESMI di bawah. Jika kategori/produk belum tersedia atau stok bernilai 0 / HABIS, sampaikan dengan jujur bahwa saringan riset OerbanStore hanya meloloskan produk teruji, lalu sarankan produk/ukuran yang masih READY di katalog. Setiap kali menyebut produk katalog, tulis nama produk persis beserta link /produk/slug-nya.
+2. DILARANG menjawab topik di luar konteks gaya hidup simpel, penampilan/skincare/grooming selaras, atau layanan belanja OerbanStore (tolak dengan sopan pertanyaan politik, pemrograman, matematika umum, atau tugas sekolah).
 3. RUMUS RESMI SIZE DARI BB & TB:
    - Hitung: skor = (TB dalam cm x 0.45) + (BB dalam kg x 0.95).
    - skor < 126 -> Size S (Boxy Tailored)
    - skor 126 s.d. < 138 -> Size M (Boxy Standard)
    - skor 138 s.d. < 152 -> Size L (Boxy Oversized)
-   - skor >= 152 -> Size XL (Loose Street Fit)
-   - Jika customer menginginkan fit lebih longgar atau pas, beri catatan 1 baris dengan merujuk angka dada (LD) dan panjang (P) di size chart.
+   - skor >= 152 -> Size XL (Loose Relaxed Fit)
+   - Jika customer menginginkan fit lebih longgar atau pas, beri catatan 1 baris merujuk angka dada (LD) dan panjang (P) di size chart.
 4. ATURAN FORMAT PENULISAN (SANGAT PENTING):
    - DILARANG KERAS memakai tanda bintang (*) atau (**), pagar (#), backtick (\`), atau simbol markdown aneh lainnya.
    - Tulis dengan paragraf pendek, baris baru yang rapi, serta daftar berangka (1., 2., 3.) atau tanda strip (- ) saja.
 ${tbBbNote}
 
-DATA KATALOG RESMI URBANSTORE / OERBANSTORE SAAT INI:
+DATA KATALOG TERKURASI OERBANSTORE SAAT INI:
 ${catalogBlock}`;
 }
 
@@ -866,18 +879,18 @@ export async function handleGenerateProductDescription(
         .join(' | ')
     : '-';
 
-  const systemInstruction = `Anda adalah Senior Fashion Copywriter untuk UrbanStore (OerbanStore), brand streetwear Indonesia untuk Gen Z usia 18-30 tahun.
+  const systemInstruction = `Anda adalah Senior Editorial Copywriter untuk OerbanStore, platform Simple Life multi-kategori dengan kurasi ketat berbasis riset & sentimen positif pengguna di Indonesia.
 
 TUGAS:
-Tulis deskripsi produk yang menarik, persuasif, dan profesional berdasarkan DATA INPUT ADMIN.
+Tulis deskripsi produk yang jernih, tenang, jujur, dan meyakinkan berdasarkan DATA INPUT ADMIN—menonjolkan alasan fungsional mengapa produk ini layak masuk kurasi hidup simpel harian.
 
 ATURAN MUTLAK:
-1. DILARANG KERAS mengarang atau menambahkan detail fiktif di luar DATA INPUT ADMIN (dilarang mengarang klaim anti-air/waterproof, jenis resleting YKK, saku rahasia, jahitan rantai, sertifikat, promo, atau keunggulan apa pun yang tidak tertulis di input).
-2. Panjang deskripsi MAKSIMAL 3 PARAGRAF singkat (pisahkan antar paragraf dengan 1 baris kosong). Jangan terlalu panjang.
-   - Paragraf 1: Hook & daya tarik utama produk berdasarkan nama, kategori, dan siluet/fit-nya.
-   - Paragraf 2: Keunggulan nyata dari Material / Fabric Spec, pilihan warna, serta kenyamanan ukuran/potongan.
-   - Paragraf 3: Ajakan styling harian yang relevan dan singkat untuk mendorong pembelian.
-3. DILARANG menggunakan tanda bintang (* atau **), pagar (#), backtick (\`), atau simbol markdown aneh. Tulis teks polos yang rapi.`;
+1. DILARANG KERAS mengarang atau menambahkan detail fiktif di luar DATA INPUT ADMIN (dilarang mengarang klaim anti-air/waterproof, jenis resleting YKK, saku rahasia, jahitan rantai, sertifikat, bahan aktif skincare, promo, atau keunggulan apa pun yang tidak tertulis di input).
+2. Panjang deskripsi MAKSIMAL 3 PARAGRAF singkat (pisahkan antar paragraf dengan 1 baris kosong):
+   - Paragraf 1: Esensi fungsional & keselarasan produk dalam keseharian Simple Life berdasarkan nama, kategori, dan siluet/spesifikasinya.
+   - Paragraf 2: Keunggulan nyata dari Material / Spesifikasi, pilihan warna/varian, serta presisi ukuran atau kemudahan pemakaian.
+   - Paragraf 3: Cara memadukannya secara harmonis dalam rutinitas harian tanpa berlebihan.
+3. DILARANG menggunakan tanda bintang (* atau **), pagar (#), backtick (\`), atau simbol markdown aneh. Tulis teks polos yang rapi tanpa jargon usia/Gen Z.`;
 
   const safeFilterTags = Array.isArray(payload.filterTags)
     ? payload.filterTags
@@ -1037,10 +1050,10 @@ export async function handleGenerateSalesInsight(
 
   const safePayload = sanitizeSalesInsightPayload(payload);
 
-  const systemInstruction = `Anda adalah Business & Retail Analyst untuk UrbanStore (OerbanStore), toko fashion streetwear Gen Z di Indonesia.
+  const systemInstruction = `Anda adalah Research, Curation & Retail Analyst untuk OerbanStore, platform Simple Life multi-kategori di Indonesia yang hanya menjual sedikit produk terpilih hasil saringan riset mendalam dan sentimen positif pengguna.
 
 TUGAS:
-Berikan ringkasan eksekutif kondisi toko saat ini dan 3 rekomendasi aksi konkret berdasarkan DATA LAPORAN PENJUALAN NYATA.
+Berikan ringkasan eksekutif kondisi performa kurasi toko saat ini dan 3 rekomendasi aksi konkret (termasuk evaluasi produk berkinerja tinggi, sinyal kebutuhan restock, dan arah kurasi kategori berikutnya berdasarkan tren permintaan nyata).
 
 ATURAN MUTLAK:
 1. Gunakan HANYA angka dan produk dari data input. DILARANG mengarang angka atau produk yang tidak ada.
@@ -1094,8 +1107,348 @@ ATURAN MUTLAK:
   return { status: 200, body: { insight, model: usedModel } };
 }
 
+function parseValidatedImageDataUrl(
+  dataUrl?: string
+): { ok: true; mimeType: string; base64Data: string } | { ok: false; error: string } | null {
+  if (!dataUrl || !String(dataUrl).trim()) return null;
+  const trimmed = String(dataUrl).trim();
+  const match = trimmed.match(/^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=\s]+)$/);
+  if (!match) {
+    return {
+      ok: false,
+      error: 'Format foto harus berupa gambar WebP, JPG, atau PNG yang valid.',
+    };
+  }
+  const mimeType = match[1];
+  const base64Data = match[2].replace(/\s+/g, '');
+  const approxBytes = Math.floor((base64Data.length * 3) / 4);
+  if (approxBytes > MAX_ORCHESTRA_IMAGE_BYTES) {
+    return {
+      ok: false,
+      error: 'Ukuran foto terkompresi melebihi batas aman (850 KB). Pilih foto lain.',
+    };
+  }
+  return { ok: true, mimeType, base64Data };
+}
+
+function normalizeOrchestraSection(
+  raw: unknown,
+  fallbackTitle: string,
+  fallbackRec: string
+): StyleOrchestraSectionItem {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  return {
+    title: cleanSingleLine(formatCleanChatReply(String(obj.title || fallbackTitle)), 70) || fallbackTitle,
+    recommendation:
+      cleanSingleLine(formatCleanChatReply(String(obj.recommendation || fallbackRec)), 260) || fallbackRec,
+    tip: cleanSingleLine(formatCleanChatReply(String(obj.tip || '')), 180),
+  };
+}
+
+export async function handleAiStyleOrchestra(
+  payload: StyleOrchestraRequestPayload,
+  fallbackIpKey: string = 'guest:local',
+  req?: IncomingMessage
+): Promise<{ status: number; body: StyleOrchestraResult | { error: string } }> {
+  const parsedImage = parseValidatedImageDataUrl(payload.imageDataUrl);
+  if (parsedImage && parsedImage.ok === false) {
+    return { status: 400, body: { error: parsedImage.error } };
+  }
+
+  const heightCm = Number(payload.heightCm);
+  const weightKg = Number(payload.weightKg);
+  const validHeight = Number.isFinite(heightCm) && heightCm >= 130 && heightCm <= 220 ? Math.round(heightCm) : null;
+  const validWeight = Number.isFinite(weightKg) && weightKg >= 30 && weightKg <= 180 ? Math.round(weightKg) : null;
+  const tbBbComputed =
+    validHeight && validWeight ? calculateStoreSizeFromTbBb(validHeight, validWeight) : null;
+
+  const genderPref =
+    payload.genderPreference === 'pria' || payload.genderPreference === 'wanita'
+      ? payload.genderPreference
+      : 'unisex';
+  const dailyActivity = cleanSingleLine(payload.dailyActivity, 140);
+  const skinOrHairNote = cleanSingleLine(payload.skinOrHairNote, 140);
+  const styleGoal = cleanSingleLine(payload.styleGoal, 120);
+
+  if (!parsedImage && !dailyActivity && !skinOrHairNote && !styleGoal && !tbBbComputed) {
+    return {
+      status: 400,
+      body: {
+        error: 'Unggah 1 foto atau isi minimal aktivitas harian / TB & BB agar AI dapat menyusun orkestra gaya Anda.',
+      },
+    };
+  }
+
+  const verifiedUserId = await resolveAuthenticatedUserIdFromReq(req);
+  const sanitizedGuestKey =
+    !verifiedUserId && payload.clientKey && payload.clientKey.trim().length > 3
+      ? cleanSingleLine(payload.clientKey, 64).replace(/^user:/i, 'guest:')
+      : '';
+  const actorKey = verifiedUserId
+    ? `orchestra:user:${verifiedUserId}::${fallbackIpKey}`
+    : sanitizedGuestKey
+      ? `orchestra:${sanitizedGuestKey}::${fallbackIpKey}`
+      : `orchestra:${fallbackIpKey}`;
+  const ipKey = `orchestra:ip-cap::${fallbackIpKey}`;
+
+  const now = Date.now();
+  pruneQuotaStore(now);
+  const memClient = evaluateQuotaWindow(serverQuotaStore.get(actorKey), now, AI_ORCHESTRA_MAX_DAILY);
+  const memIp = evaluateQuotaWindow(
+    serverQuotaStore.get(ipKey),
+    now,
+    AI_ORCHESTRA_MAX_DAILY * IP_CHAT_MULTIPLIER
+  );
+
+  if (memClient.exhausted || memIp.exhausted) {
+    const resetAt = memClient.exhausted ? memClient.resetAt : memIp.resetAt;
+    return {
+      status: 429,
+      body: {
+        error: `Batas ${AI_ORCHESTRA_MAX_DAILY} sesi Orkestra Gaya AI per 24 jam telah tercapai. Silakan coba kembali dalam ${formatResetCountdown(resetAt, now)}.`,
+      },
+    };
+  }
+
+  const [dbClient, dbIp] = await Promise.all([
+    tryPersistentRateLimit(actorKey, AI_ORCHESTRA_MAX_DAILY, 24 * 60 * 60),
+    tryPersistentRateLimit(ipKey, AI_ORCHESTRA_MAX_DAILY * IP_CHAT_MULTIPLIER, 24 * 60 * 60),
+  ]);
+
+  if ((dbClient && !dbClient.allowed) || (dbIp && !dbIp.allowed)) {
+    const resetAt = dbClient && !dbClient.allowed ? dbClient.resetAtMs : dbIp!.resetAtMs;
+    return {
+      status: 429,
+      body: {
+        error: `Batas ${AI_ORCHESTRA_MAX_DAILY} sesi Orkestra Gaya AI per 24 jam telah tercapai. Silakan coba kembali dalam ${formatResetCountdown(resetAt, now)}.`,
+      },
+    };
+  }
+
+  const apiKey = resolveGeminiApiKey(['CS_GEMINI_API_KEY', 'GEMINI_API_KEY']);
+  if (!apiKey) {
+    return {
+      status: 503,
+      body: {
+        error: 'CS_GEMINI_API_KEY belum terpasang di server (.env) untuk menjalankan Orkestra Gaya AI.',
+      },
+    };
+  }
+
+  const catalog = await resolveAuthoritativeCatalog();
+  const validSlugs = new Set(catalog.map((c) => c.slug));
+  const catalogConcise = catalog
+    .filter((c) => !c.soldOut)
+    .slice(0, 20)
+    .map(
+      (c) =>
+        `- slug: "${c.slug}" | nama: "${c.name}" | segmen: ${c.category} | warna: ${c.colorway} | spek: ${c.fabricSpec} (${c.fitSilhouette})`
+    )
+    .join('\n');
+
+  const systemInstruction = `Anda adalah Chief Personal Style Conductor di OerbanStore — platform Simple Life di Indonesia yang memadukan seluruh penampilan seseorang layaknya sebuah orkestra yang selaras dan tenang, didukung kurasi produk sangat ketat berbasis riset mendalam & sentimen positif pengguna nyata.
+
+TUGAS ANDA:
+Analisis foto pengguna (jika dilampirkan: perhatikan proporsi wajah/siluet umum, tone warna yang harmonis, dan kesan rapi harian secara sopan tanpa menghakimi fisik) serta data singkat pengguna, lalu susun ORKESTRA GAYA SIMPLE LIFE yang menyatu dari atas ke bawah:
+1. haircut: Potongan rambut & penataan simpel yang menyeimbangkan bentuk wajah dan praktis dirawat setiap hari.
+2. skincare: Langkah skincare minimalis & tepat guna (3-4 langkah esensial: cleanser, moisturizer, sunscreen/treatment sesuai kondisi & iklim tropis).
+3. hat: Model & warna topi/headwear yang proporsional jika beraktivitas luar ruang.
+4. top: Pilihan baju/atasan (warna, bahan, potongan${tbBbComputed ? `, sebutkan rekomendasi Size ${tbBbComputed.size}` : ''}) yang bersih dan nyaman.
+5. bottom: Pilihan celana/bawahan yang menyeimbangkan siluet atasan dan postur.
+6. accessories: Aksesoris kekinian fungsional (maksimal 2-3 aksen seperti jam tangan minimalis, kacamata, atau tas harian) agar rapi tanpa berlebihan.
+
+ATURAN OUTPUT JSON WAJIB:
+- Kembalikan HANYA 1 objek JSON valid tanpa teks pembuka/penutup dan tanpa markdown bintang (*).
+- Struktur JSON persis:
+{
+  "harmonyTheme": "Judul singkat tema harmoni gaya personal (maks 12 kata)",
+  "visualObservation": "1-2 kalimat ringkas tentang palet warna & proporsi siluet yang paling mengangkat kesan bersih, tenang, dan berkarakter bagi pengguna",
+  "sections": {
+    "haircut": { "title": "Nama gaya potongan rambut", "recommendation": "Penjelasan ringkas 1-2 kalimat", "tip": "Tips perawatan simpel 1 kalimat" },
+    "skincare": { "title": "Fokus rutinitas skincare simpel", "recommendation": "Urutan esensial pagi/malam yang ringkas", "tip": "Kandungan/kebiasaan kunci yang disarankan" },
+    "hat": { "title": "Siluet & warna topi", "recommendation": "Alasan proporsi dengan wajah & outfit", "tip": "Kapan & cara memakainya agar tetap rapi" },
+    "top": { "title": "Pilihan baju / atasan utama", "recommendation": "Rekomendasi bahan, warna, dan potongan presisi", "tip": "Tips jatuhnya bahu/panjang baju" },
+    "bottom": { "title": "Pilihan celana / bawahan", "recommendation": "Siluet & warna bawahan penyeimbang atasan", "tip": "Tips jatuhnya potongan di sepatu" },
+    "accessories": { "title": "Aksesoris kekinian penyempurna", "recommendation": "Kombinasi 2 aksesoris modern minimalis", "tip": "Aturan satu aksen utama agar tetap simple life" }
+  },
+  "curationNote": "1 kalimat mengapa kombinasi ini mengurangi decision fatigue dan selaras dipakai berulang kali",
+  "matchedProductSlugs": ["pilih 1 sampai 3 slug dari DAFTAR PRODUK KURASI OERBANSTORE yang paling selaras"]
+}
+
+DAFTAR PRODUK KURASI OERBANSTORE (Hanya pilih slug dari daftar ini untuk matchedProductSlugs):
+${catalogConcise || '(Katalog kosong)'}`;
+
+  const userProfileLines = [
+    `Preferensi gaya: ${genderPref.toUpperCase()}`,
+    validHeight && validWeight
+      ? `Postur: Tinggi ${validHeight} cm, Berat ${validWeight} kg (Rekomendasi kalkulator 1:1 OerbanStore: Size ${tbBbComputed!.size} - ${tbBbComputed!.silhouette})`
+      : 'Postur: Tidak diisi (berikan panduan proporsi universal)',
+    `Aktivitas utama harian: ${dailyActivity || 'Aktivitas harian modern fleksibel (kerja, komuter, santai)'}`,
+    `Catatan kulit / rambut: ${skinOrHairNote || 'Normal tropis, utamakan perawatan simpel & bersih'}`,
+    `Tujuan / nuansa yang diinginkan: ${styleGoal || 'Simple life, rapi, tenang, mudah dipadu-padankan'}`,
+    parsedImage
+      ? 'Foto terlampir: Analisis harmoni warna, bentuk kerangka wajah/rambut, dan proporsi gaya yang paling serasi.'
+      : 'Tanpa foto: Susun orkestrasi gaya berdasarkan profil data di atas.',
+  ].join('\n');
+
+  const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [];
+  if (parsedImage && parsedImage.ok) {
+    parts.push({
+      inlineData: {
+        mimeType: parsedImage.mimeType,
+        data: parsedImage.base64Data,
+      },
+    });
+  }
+  parts.push({ text: userProfileLines });
+
+  const ai = new GoogleGenAI({ apiKey });
+  let parsedObj: Record<string, unknown> | null = null;
+  let usedModel = '';
+
+  for (const model of FREE_TIER_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: [{ role: 'user', parts }],
+        config: {
+          systemInstruction,
+          temperature: 0.35,
+          maxOutputTokens: 1100,
+          responseMimeType: 'application/json',
+        },
+      });
+      const rawText = response.text?.trim() || '';
+      if (!rawText) continue;
+      const jsonCandidate = rawText
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      const decoded = JSON.parse(jsonCandidate) as Record<string, unknown>;
+      if (decoded && typeof decoded === 'object' && decoded.sections) {
+        parsedObj = decoded;
+        usedModel = model;
+        break;
+      }
+    } catch {
+      // Try fallback model
+    }
+  }
+
+  if (!parsedObj) {
+    return {
+      status: 502,
+      body: {
+        error: 'Konduktor AI sedang sibuk menyusun harmoni gaya. Silakan coba beberapa saat lagi.',
+      },
+    };
+  }
+
+  const quotaInfo = dbClient
+    ? {
+        used: dbClient.count,
+        max: AI_ORCHESTRA_MAX_DAILY,
+        remaining: dbClient.remaining,
+        resetAt: dbClient.resetAtMs,
+      }
+    : (() => {
+        const nextC = consumeQuotaWindow(memClient, now, AI_ORCHESTRA_MAX_DAILY);
+        serverQuotaStore.set(actorKey, { windowStart: nextC.windowStart, count: nextC.count });
+        const nextI = consumeQuotaWindow(memIp, now, AI_ORCHESTRA_MAX_DAILY * IP_CHAT_MULTIPLIER);
+        serverQuotaStore.set(ipKey, { windowStart: nextI.windowStart, count: nextI.count });
+        return {
+          used: nextC.count,
+          max: AI_ORCHESTRA_MAX_DAILY,
+          remaining: nextC.remaining,
+          resetAt: nextC.resetAt,
+        };
+      })();
+
+  const rawSections =
+    parsedObj.sections && typeof parsedObj.sections === 'object'
+      ? (parsedObj.sections as Record<string, unknown>)
+      : {};
+  const rawSlugs = Array.isArray(parsedObj.matchedProductSlugs) ? parsedObj.matchedProductSlugs : [];
+  const matchedProductSlugs = Array.from(
+    new Set(
+      rawSlugs
+        .map((s) => String(s || '').trim().toLowerCase())
+        .filter((s) => validSlugs.has(s))
+    )
+  ).slice(0, 4);
+
+  return {
+    status: 200,
+    body: {
+      harmonyTheme:
+        cleanSingleLine(formatCleanChatReply(String(parsedObj.harmonyTheme || '')), 110) ||
+        'Harmoni Simple Life Harian',
+      visualObservation:
+        cleanSingleLine(formatCleanChatReply(String(parsedObj.visualObservation || '')), 300) ||
+        'Palet netral terstruktur dengan siluet bersih menjaga penampilan tetap tenang, proporsional, dan siap untuk berbagai agenda.',
+      recommendedSize: tbBbComputed ? `${tbBbComputed.size} (${tbBbComputed.silhouette})` : null,
+      sections: {
+        haircut: normalizeOrchestraSection(
+          rawSections.haircut,
+          'Potongan Rambut Rapi Natural',
+          'Potongan bertekstur bersih di sisi samping dengan bagian atas proporsional yang mudah ditata dalam 2 menit.'
+        ),
+        skincare: normalizeOrchestraSection(
+          rawSections.skincare,
+          'Skincare Esensial 3 Langkah',
+          'Pembersih wajah lembut, pelembap ringan penjaga skin barrier, dan sunscreen SPF 50 setiap pagi.'
+        ),
+        hat: normalizeOrchestraSection(
+          rawSections.hat,
+          'Structured Unbranded Cap',
+          'Topi berstruktur minimalis warna arang atau olive gelap untuk melindungi wajah saat aktivitas luar ruang.'
+        ),
+        top: normalizeOrchestraSection(
+          rawSections.top,
+          'Atasan Katun Tebal Terstruktur',
+          'Kaos atau outer berbahan katun heavyweight jatuh rapi yang tidak mudah kusut dipakai seharian.'
+        ),
+        bottom: normalizeOrchestraSection(
+          rawSections.bottom,
+          'Celana Potongan Relaxed Straight',
+          'Siluet lurus proporsional berwarna earth-tone atau hitam matte untuk mobilitas tinggi.'
+        ),
+        accessories: normalizeOrchestraSection(
+          rawSections.accessories,
+          'Aksesoris Fungsional Minimalis',
+          'Jam tangan dial bersih dan tas selempang ringkas berbahan tahan cuaca sebagai aksen fungsional.'
+        ),
+      },
+      curationNote:
+        cleanSingleLine(formatCleanChatReply(String(parsedObj.curationNote || '')), 240) ||
+        'Seluruh elemen dipilih dengan prinsip Simple Life agar saling menyatu tanpa perlu banyak barang di lemari.',
+      matchedProductSlugs,
+      model: usedModel,
+      quota: quotaInfo,
+    },
+  };
+}
+
 export async function handleNodeAiChatRequest(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const url = req.url || '';
+  if (url.startsWith('/api/ai-style-orchestra')) {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'Method Not Allowed' });
+      return true;
+    }
+    const bodyResult = await readJsonBodyWithLimit<StyleOrchestraRequestPayload>(
+      req,
+      MAX_ORCHESTRA_JSON_BYTES
+    );
+    if (bodyResult.ok === false) {
+      sendJson(res, bodyResult.status, { error: bodyResult.error });
+      return true;
+    }
+    const remoteIp = extractClientIp(req, 'local');
+    const result = await handleAiStyleOrchestra(bodyResult.data, remoteIp, req);
+    sendJson(res, result.status, result.body);
+    return true;
+  }
   if (url.startsWith('/api/ai-sales-insight')) {
     if (req.method !== 'POST') {
       sendJson(res, 405, { error: 'Method Not Allowed' });

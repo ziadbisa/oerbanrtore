@@ -1,6 +1,7 @@
 export type ActiveTab =
   | 'lookbook'
   | 'garment'
+  | 'orchestra'
   | 'cart'
   | 'pay'
   | 'orders'
@@ -15,7 +16,55 @@ export type UserRole = 'customer' | 'admin';
 
 export type GarmentSize = 'S' | 'M' | 'L' | 'XL';
 
-export type CatalogCategory = 'Semua' | 'Pria' | 'Wanita' | 'Outerwear' | 'Tees' | 'Bottoms';
+export type CatalogCategory =
+  | 'Semua'
+  | 'Pria'
+  | 'Wanita'
+  | 'Outerwear'
+  | 'Tees'
+  | 'Bottoms'
+  | 'Topi & Aksesoris'
+  | 'Skincare';
+
+export interface StyleOrchestraSectionItem {
+  title: string;
+  recommendation: string;
+  tip: string;
+}
+
+export interface StyleOrchestraRequestPayload {
+  imageDataUrl?: string;
+  heightCm?: number;
+  weightKg?: number;
+  genderPreference?: 'pria' | 'wanita' | 'unisex';
+  dailyActivity?: string;
+  skinOrHairNote?: string;
+  styleGoal?: string;
+  clientKey?: string;
+}
+
+export interface StyleOrchestraResult {
+  harmonyTheme: string;
+  visualObservation: string;
+  recommendedSize: string | null;
+  sections: {
+    haircut: StyleOrchestraSectionItem;
+    skincare: StyleOrchestraSectionItem;
+    hat: StyleOrchestraSectionItem;
+    top: StyleOrchestraSectionItem;
+    bottom: StyleOrchestraSectionItem;
+    accessories: StyleOrchestraSectionItem;
+  };
+  curationNote: string;
+  matchedProductSlugs: string[];
+  model: string;
+  quota: {
+    used: number;
+    max: number;
+    remaining: number;
+    resetAt: number;
+  };
+}
 
 export type OrderStatus =
   | 'pending_payment'

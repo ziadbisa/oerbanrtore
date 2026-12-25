@@ -59,12 +59,13 @@ export function Header({
           </span>
         </Link>
 
-        {/* Zone 2: Desktop Navigation with Centered Building Crest (Admin Trigger for Admins) */}
+        {/* Zone 2: Desktop Navigation with Centered Building Crest */}
         <nav
-          className="hidden md:flex items-center justify-center gap-8 lg:gap-12 justify-self-center"
+          className="hidden md:flex items-center justify-center gap-6 lg:gap-9 justify-self-center"
           aria-label="Navigasi Utama"
         >
           {renderNavLink('lookbook', '/', 'Home')}
+          {renderNavLink('garment', '/koleksi', 'Kurasi')}
 
           {isAdmin ? (
             <Link
@@ -89,7 +90,8 @@ export function Header({
             </div>
           )}
 
-          {renderNavLink('garment', '/koleksi', 'Koleksi')}
+          {renderNavLink('orchestra', '/orkestra-gaya', 'Orkestra AI')}
+          {renderNavLink('size', '/panduan-ukuran', 'Ukuran')}
         </nav>
 
         {/* Zone 3: Minimal Right-Aligned Utilities (Search, Notifications, Bag, Settings/Login) */}

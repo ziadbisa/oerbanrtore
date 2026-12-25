@@ -59,7 +59,7 @@
   ],
   "rewrites": [
     {
-      "source": "/(koleksi|panduan-ukuran|kebijakan-retur)",
+      "source": "/(orkestra-gaya|koleksi|panduan-ukuran|kebijakan-retur)",
       "has": [
         {
           "type": "header",
