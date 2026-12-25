@@ -8,8 +8,8 @@ export function ReturnPolicyPage() {
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-8 lg:py-12 bg-surface">
       <SeoHead
-        title="Garansi Tukar Ukuran Gratis 7 Hari — OerbanStore"
-        description="Belanja tanpa ragu salah ukuran di OerbanStore. Garansi tukar size gratis ongkir pulang-pergi selama 7 hari sejak paket diterima."
+        title="Garansi Tukar Size Gratis 7 Hari | OerbanStore"
+        description="Salah ukuran? Tukar size 100% gratis ongkir PP selama 7 hari di OerbanStore. Belanja streetwear heavyweight tanpa ragu, proses cepat via WhatsApp."
         canonicalPath="/kebijakan-retur"
       />
       <div className="max-w-3xl mx-auto flex flex-col gap-5">

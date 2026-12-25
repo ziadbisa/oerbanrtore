@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  DEFAULT_OG_IMAGE_PATH,
+  DEFAULT_SITE_DESCRIPTION,
+  DEFAULT_SITE_TITLE,
   buildCanonicalUrl,
   buildHomeJsonLd,
   buildProductJsonLd,
@@ -47,9 +50,14 @@ test('truncateMetaDescription collapses whitespace and truncates cleanly at word
 });
 
 test('buildHomeJsonLd and buildProductJsonLd emit valid Schema.org graph structures', () => {
+  assert.equal(DEFAULT_OG_IMAGE_PATH, '/og-banner.png');
+  assert.ok(DEFAULT_SITE_TITLE.length >= 40 && DEFAULT_SITE_TITLE.length <= 65);
+  assert.ok(DEFAULT_SITE_DESCRIPTION.length >= 110 && DEFAULT_SITE_DESCRIPTION.length <= 160);
+
   const home = buildHomeJsonLd('https://oerbanrtore.vercel.app') as { '@graph': Array<Record<string, unknown>> };
   assert.equal(home['@graph'].length, 2);
   assert.equal(home['@graph'][0]['@type'], 'Organization');
+  assert.equal(home['@graph'][0]['image'], 'https://oerbanrtore.vercel.app/og-banner.png');
   assert.equal(home['@graph'][1]['@type'], 'WebSite');
 
   const inStockGraph = buildProductJsonLd(SAMPLE_PRODUCT, 'https://oerbanrtore.vercel.app') as {

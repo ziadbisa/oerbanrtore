@@ -76,14 +76,14 @@ export function CatalogPage() {
 
   const pageTitle =
     activeFilter !== 'Semua'
-      ? `Koleksi ${activeFilter} Streetwear — OerbanStore`
-      : 'Koleksi Streetwear Pria & Wanita — OerbanStore';
+      ? `Koleksi ${activeFilter} Heavyweight Streetwear | OerbanStore`
+      : 'Koleksi Streetwear Heavyweight Pria & Wanita | OerbanStore';
 
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-12 bg-surface">
       <SeoHead
         title={pageTitle}
-        description="Jelajahi katalog kaos boxy heavyweight, jaket tactical, hoodie, dan celana cargo OerbanStore dengan panduan ukuran sentimeter yang jelas."
+        description="Kaos boxy 24s, jaket utility, hoodie & cargo heavyweight OerbanStore. Lengkap ukuran cm flatlay & garansi tukar size gratis 7 hari. Pilih gayamu!"
         canonicalPath="/koleksi"
         robots={searchQuery.trim() ? 'noindex, follow' : 'index, follow'}
       />

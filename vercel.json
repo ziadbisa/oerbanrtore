@@ -46,7 +46,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|robots\\.txt|sitemap\\.xml|favicon\\.).*)",
+      "source": "/((?!api/|robots\\.txt|sitemap\\.xml|favicon\\.|og-banner\\.png).*)",
       "destination": "/index.html"
     }
   ]

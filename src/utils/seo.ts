@@ -1,6 +1,12 @@
 import type { Product } from '../types.ts';
 
 export const DEFAULT_SITE_ORIGIN = 'https://oerbanrtore.vercel.app';
+export const DEFAULT_SITE_TITLE = 'OerbanStore — Streetwear Heavyweight & Fit Presisi 1:1';
+export const DEFAULT_SITE_DESCRIPTION =
+  'Streetwear heavyweight 24s anti-melar dengan kalkulator fit BB/TB presisi 1:1 & garansi tukar size gratis 7 hari. Cek koleksi & temukan size pasmu!';
+export const DEFAULT_OG_IMAGE_PATH = '/og-banner.png';
+export const DEFAULT_OG_IMAGE_ALT =
+  'OerbanStore — Heavyweight Streetwear dengan Cutting Presisi 1:1 dan Garansi Tukar Size Gratis 7 Hari';
 
 export function resolveSeoOrigin(explicitOrigin?: string): string {
   const candidate = (explicitOrigin || '').trim().replace(/\/+$/, '');
@@ -42,11 +48,12 @@ export function buildHomeJsonLd(origin?: string): Record<string, unknown> {
         '@type': 'Organization',
         '@id': `${base}/#organization`,
         name: 'OerbanStore',
-        alternateName: 'UrbanStore',
         url: base,
         logo: `${base}/favicon.svg`,
+        image: `${base}${DEFAULT_OG_IMAGE_PATH}`,
+        slogan: 'Cutting Presisi 1:1. Anti Salah Size.',
         description:
-          'Brand streetwear heavyweight Indonesia untuk Gen Z dengan panduan ukuran visual presisi 1:1 dan garansi tukar size 7 hari.',
+          'Brand streetwear heavyweight Indonesia dengan bahan katun 24s anti-melar, kalkulator fit BB/TB presisi 1:1, dan garansi tukar size gratis 7 hari.',
       },
       {
         '@type': 'WebSite',

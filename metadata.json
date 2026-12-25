@@ -1,6 +1,6 @@
 {
-  "name": "UrbanStore — Editorial Streetwear",
-  "description": "Kurasi streetwear minimalis premium dengan transparansi ukuran 1:1, kalkulator fit interaktif, dan standar gramasi heavyweight.",
+  "name": "OerbanStore — Streetwear Heavyweight & Fit Presisi 1:1",
+  "description": "Streetwear heavyweight 24s anti-melar dengan kalkulator fit BB/TB presisi 1:1 & garansi tukar size gratis 7 hari.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

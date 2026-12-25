@@ -5,6 +5,7 @@ import { SeoHead } from '../components/SeoHead';
 import { useStore } from '../context/StoreContext';
 import { GarmentSize } from '../types';
 import { buildProductJsonLd } from '../utils/seo';
+import { formatIDR } from '../utils/formatters';
 
 const VALID_SIZES: GarmentSize[] = ['S', 'M', 'L', 'XL'];
 
@@ -67,11 +68,15 @@ export function ProductDetailPage() {
   return (
     <>
       <SeoHead
-        title={`${product.name} — OerbanStore`}
-        description={`${product.description} Material ${product.fabricSpec}, potongan ${product.fitSilhouette}, ukuran presisi S-XL dengan garansi tukar size 7 hari.`}
+        title={`${product.name} — ${formatIDR(product.price)} | OerbanStore`}
+        description={`${formatIDR(product.price)} · ${product.fabricSpec}, fit ${product.fitSilhouette}. ${product.description} Garansi tukar size gratis 7 hari.`}
         canonicalPath={`/produk/${product.slug}`}
         ogType="product"
         ogImage={product.image}
+        ogImageAlt={product.imageAlt}
+        productPrice={product.price}
+        productCurrency="IDR"
+        productAvailability={product.soldOut ? 'oos' : 'instock'}
         jsonLd={productJsonLd}
       />
       <GarmentView

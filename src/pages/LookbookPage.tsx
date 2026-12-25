@@ -4,7 +4,7 @@ import { LookbookView } from '../components/LookbookView';
 import { SeoHead } from '../components/SeoHead';
 import { useStore } from '../context/StoreContext';
 import { GarmentSize, Product } from '../types';
-import { buildHomeJsonLd } from '../utils/seo';
+import { DEFAULT_SITE_DESCRIPTION, DEFAULT_SITE_TITLE, buildHomeJsonLd } from '../utils/seo';
 
 export function LookbookPage() {
   const navigate = useNavigate();
@@ -33,8 +33,8 @@ export function LookbookPage() {
   return (
     <>
       <SeoHead
-        title="OerbanStore — Streetwear Heavyweight & Ukuran Presisi 1:1"
-        description="Belanja streetwear pria & wanita terkurasi dengan panduan ukuran visual presisi 1:1, kalkulator fit BB/TB, dan garansi tukar size gratis 7 hari."
+        title={DEFAULT_SITE_TITLE}
+        description={DEFAULT_SITE_DESCRIPTION}
         canonicalPath="/"
         jsonLd={homeJsonLd}
       />
