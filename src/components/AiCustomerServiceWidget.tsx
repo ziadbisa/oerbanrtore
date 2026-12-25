@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
+import { getSupabaseAccessToken } from '../lib/supabase';
 import {
   AI_CHAT_MAX_MESSAGES,
   QuotaWindowRecord,
@@ -222,9 +223,15 @@ export function AiCustomerServiceWidget() {
         measurements: p.measurements,
       }));
 
+      const accessToken = await getSupabaseAccessToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+
       const res = await fetch('/api/ai-chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           message: trimmed,
           history: historyPayload,

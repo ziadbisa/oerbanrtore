@@ -21,6 +21,7 @@ import {
   loadMidtransSnapScript,
   syncMidtransStatus,
 } from '../services/midtransClient';
+import { usePaymentProofUrl } from '../hooks/usePaymentProofUrl';
 import { submitPaymentProofRpc } from '../services/supabaseApi';
 import { OrderReceipt } from '../types';
 import { formatIDR } from '../utils/formatters';
@@ -92,7 +93,7 @@ export function PaymentProofPanel({
         order.midtransTransactionStatus === 'settlement' ||
         order.midtransTransactionStatus === 'capture')
   );
-  const safeProofUrl = sanitizeSafeAssetUrl(order.paymentProofUrl);
+  const safeProofUrl = usePaymentProofUrl(order.paymentProofUrl);
 
   const handleCopy = (value: string, key: 'account' | 'code' | 'amount') => {
     navigator.clipboard?.writeText(value);

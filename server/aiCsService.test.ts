@@ -3,10 +3,12 @@ import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import test from 'node:test';
 import {
+  extractClientIp,
   handleAiChatPayload,
   handleGenerateProductDescription,
   handleNodeAiChatRequest,
   readJsonBodyWithLimit,
+  verifyAdminApiRequest,
 } from './aiCsService.ts';
 
 function createMockRequest(options: {
@@ -106,4 +108,35 @@ test('public /api/ai-chat/reset endpoint is disabled with 405 Method Not Allowed
   const handled = await handleNodeAiChatRequest(req, mock.res);
   assert.equal(handled, true);
   assert.equal(mock.getStatus(), 405);
+});
+
+test('extractClientIp prefers trusted edge headers over spoofable leftmost X-Forwarded-For', () => {
+  const reqVercel = createMockRequest({
+    headers: {
+      'x-forwarded-for': '1.2.3.4, 10.0.0.1',
+      'x-vercel-forwarded-for': '203.0.113.9',
+    },
+  });
+  assert.equal(extractClientIp(reqVercel), '203.0.113.9');
+
+  const reqRealIp = createMockRequest({
+    headers: {
+      'x-forwarded-for': '1.2.3.4',
+      'x-real-ip': '198.51.100.7',
+    },
+  });
+  assert.equal(extractClientIp(reqRealIp), '198.51.100.7');
+});
+
+test('verifyAdminApiRequest rejects unauthenticated requests without Authorization header', async () => {
+  const req = createMockRequest({
+    method: 'POST',
+    url: '/api/ai-sales-insight',
+    headers: {},
+  });
+  const res = await verifyAdminApiRequest(req);
+  assert.equal(res.ok, false);
+  if (res.ok === false) {
+    assert.ok(res.status === 401 || res.status === 503);
+  }
 });

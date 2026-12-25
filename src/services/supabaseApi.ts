@@ -158,7 +158,7 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile | nu
     id: data.id,
     email: data.email,
     role: data.role,
-    isOwner: Boolean(data.is_owner) || data.email?.toLowerCase() === 'ziadbisa@gmail.com',
+    isOwner: Boolean(data.is_owner),
     customerName: data.customer_name || undefined,
     phone: data.phone || undefined,
     address: data.address || undefined,
@@ -438,6 +438,51 @@ export async function expireOverdueOrderRpc(orderId: string): Promise<boolean> {
   });
   if (error || !data) return false;
   return Boolean(data.expired);
+}
+
+export async function expireAllOverdueOrdersAdminRpc(): Promise<number> {
+  if (!supabase) return 0;
+  const { data, error } = await supabase.rpc('expire_all_overdue_orders');
+  if (error) return 0;
+  return Number(data || 0);
+}
+
+function extractPaymentProofObjectPath(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('storage:payment-proofs:')) {
+    return trimmed.slice('storage:payment-proofs:'.length).replace(/^\/+/, '');
+  }
+  const match = trimmed.match(/\/storage\/v1\/object\/(?:public|authenticated|sign)\/payment-proofs\/([^?]+)/i);
+  if (match?.[1]) {
+    return decodeURIComponent(match[1]).replace(/^\/+/, '');
+  }
+  if (/^[0-9a-f-]{36}\/[a-zA-Z0-9._-]+\.webp$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return null;
+}
+
+export async function resolvePaymentProofSignedUrl(rawProofUrl?: string | null): Promise<string | null> {
+  if (!rawProofUrl) return null;
+  const objectPath = extractPaymentProofObjectPath(rawProofUrl);
+  if (!objectPath || !supabase) {
+    return null;
+  }
+
+  const { data, error } = await supabase.storage
+    .from('payment-proofs')
+    .createSignedUrl(objectPath, 300);
+
+  if (!error && data?.signedUrl) {
+    return data.signedUrl;
+  }
+
+  // Fallback only if legacy bucket is still public and path belongs to Supabase storage
+  if (/^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/payment-proofs\//i.test(rawProofUrl)) {
+    return rawProofUrl;
+  }
+  return null;
 }
 
 interface DbOrderRow {

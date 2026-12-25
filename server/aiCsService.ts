@@ -205,11 +205,34 @@ function resolveGeminiApiKey(envVarNames: string[]): string | undefined {
 }
 
 export function extractClientIp(req: IncomingMessage, fallback = 'local'): string {
-  const xff = req.headers['x-forwarded-for'];
-  if (typeof xff === 'string' && xff.trim()) {
-    return xff.split(',')[0].trim().slice(0, 64);
+  const firstHeaderIp = (val?: string | string[]) => {
+    const raw = Array.isArray(val) ? val[0] : val;
+    return typeof raw === 'string' && raw.trim() ? raw.split(',')[0].trim().slice(0, 64) : '';
+  };
+
+  // Prefer platform-injected non-spoofable headers before falling back to socket/XFF
+  const vercelIp = firstHeaderIp(req.headers['x-vercel-forwarded-for']);
+  if (vercelIp) return vercelIp;
+
+  const realIp = firstHeaderIp(req.headers['x-real-ip']);
+  if (realIp) return realIp;
+
+  if (req.socket?.remoteAddress) {
+    return req.socket.remoteAddress.slice(0, 64);
   }
-  return (req.socket?.remoteAddress || fallback).slice(0, 64);
+
+  const xff = req.headers['x-forwarded-for'];
+  const rawXff = Array.isArray(xff) ? xff[0] : xff;
+  if (typeof rawXff === 'string' && rawXff.trim()) {
+    const parts = rawXff
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length > 0) {
+      return parts[parts.length - 1].slice(0, 64);
+    }
+  }
+  return fallback.slice(0, 64);
 }
 
 export async function readJsonBodyWithLimit<T extends object>(
@@ -313,26 +336,197 @@ function checkAdminAiRateLimit(actorKey: string): boolean {
   return true;
 }
 
-export async function verifyAdminApiRequest(
-  req: IncomingMessage
-): Promise<{ ok: true; actorId: string } | { ok: false; status: 401 | 403 | 429; error: string }> {
-  const remoteIp = extractClientIp(req, 'admin-local');
-  const supabaseUrl = resolveEnvValue(['supabase_project_url', 'VITE_SUPABASE_URL']);
-  const supabaseKey = resolveEnvValue([
+function cleanSingleLine(val: unknown, maxLen: number): string {
+  return String(val ?? '')
+    .replace(/[\r\n\t\u0000-\u001F\u007F]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function getSupabasePublicCreds() {
+  const url = resolveEnvValue(['supabase_project_url', 'VITE_SUPABASE_URL']);
+  const anonKey = resolveEnvValue([
     'supabase_publishable_key',
     'VITE_SUPABASE_PUBLISHABLE_KEY',
     'VITE_SUPABASE_ANON_KEY',
   ]);
+  return url && anonKey ? { url, anonKey } : null;
+}
 
-  if (!supabaseUrl || !supabaseKey) {
-    if (!checkAdminAiRateLimit(`local::${remoteIp}`)) {
-      return {
-        ok: false,
-        status: 429,
-        error: 'Terlalu banyak permintaan AI Admin. Silakan tunggu beberapa menit.',
-      };
+function getSupabaseServiceClient() {
+  const url = resolveEnvValue(['supabase_project_url', 'VITE_SUPABASE_URL']);
+  const serviceKey = resolveEnvValue(['SUPABASE_SERVICE_ROLE_KEY']);
+  if (!url || !serviceKey || serviceKey.includes('YOUR_SUPABASE_SERVICE_ROLE_KEY')) {
+    return null;
+  }
+  return createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+let cachedCatalog: { expiresAt: number; items: CatalogPromptItem[] } | null = null;
+
+function sanitizeFallbackCatalog(rawCatalog?: CatalogPromptItem[]): CatalogPromptItem[] {
+  if (!Array.isArray(rawCatalog)) return [];
+  return rawCatalog.slice(0, 30).map((item) => ({
+    id: cleanSingleLine(item?.id, 64),
+    slug: cleanSingleLine(item?.slug, 80).replace(/[^a-zA-Z0-9_-]/g, ''),
+    name: cleanSingleLine(item?.name, 100),
+    category: cleanSingleLine(item?.category, 24),
+    price: Number.isFinite(Number(item?.price)) ? Math.max(0, Math.round(Number(item.price))) : 0,
+    colorway: cleanSingleLine(item?.colorway, 40),
+    colorOptions: Array.isArray(item?.colorOptions)
+      ? item.colorOptions.slice(0, 8).map((c) => cleanSingleLine(c, 40)).filter(Boolean)
+      : undefined,
+    fabricSpec: cleanSingleLine(item?.fabricSpec, 80),
+    fitSilhouette: cleanSingleLine(item?.fitSilhouette, 60),
+    soldOut: Boolean(item?.soldOut),
+    stockBySize: item?.stockBySize
+      ? {
+          S: Math.max(0, Math.round(Number(item.stockBySize.S || 0))),
+          M: Math.max(0, Math.round(Number(item.stockBySize.M || 0))),
+          L: Math.max(0, Math.round(Number(item.stockBySize.L || 0))),
+          XL: Math.max(0, Math.round(Number(item.stockBySize.XL || 0))),
+        }
+      : undefined,
+    measurements: item?.measurements || ({} as Product['measurements']),
+  }));
+}
+
+async function resolveAuthoritativeCatalog(fallbackCatalog?: CatalogPromptItem[]): Promise<CatalogPromptItem[]> {
+  const now = Date.now();
+  if (cachedCatalog && cachedCatalog.expiresAt > now) {
+    return cachedCatalog.items;
+  }
+
+  const creds = getSupabasePublicCreds();
+  if (!creds) {
+    return sanitizeFallbackCatalog(fallbackCatalog);
+  }
+
+  try {
+    const client = createClient(creds.url, creds.anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await client
+      .from('products')
+      .select('id, slug, name, category, price, colorway, color_options, fabric_spec, fit_silhouette, product_variants(size, stock, chest, length, shoulder, sleeve)')
+      .eq('is_active', true)
+      .order('sold_count', { ascending: false })
+      .limit(30);
+
+    if (error || !data) {
+      return sanitizeFallbackCatalog(fallbackCatalog);
     }
-    return { ok: true, actorId: `local::${remoteIp}` };
+
+    const items: CatalogPromptItem[] = data.map((row) => {
+      const variants = (row.product_variants || []) as Array<{
+        size: GarmentSize;
+        stock: number;
+        chest: number;
+        length: number;
+        shoulder: number;
+        sleeve: number;
+      }>;
+      const stockBySize: Record<GarmentSize, number> = { S: 0, M: 0, L: 0, XL: 0 };
+      const measurements = {} as Product['measurements'];
+      for (const sz of ['S', 'M', 'L', 'XL'] as GarmentSize[]) {
+        const v = variants.find((item) => item.size === sz);
+        if (v) {
+          stockBySize[sz] = v.stock;
+          measurements[sz] = {
+            size: sz,
+            chest: v.chest,
+            length: v.length,
+            shoulder: v.shoulder,
+            sleeve: v.sleeve,
+          };
+        }
+      }
+      const totalStock = stockBySize.S + stockBySize.M + stockBySize.L + stockBySize.XL;
+      return {
+        id: row.id,
+        slug: row.slug,
+        name: row.name,
+        category: row.category,
+        price: row.price,
+        colorway: row.colorway,
+        colorOptions: Array.isArray(row.color_options) ? row.color_options : [row.colorway],
+        fabricSpec: row.fabric_spec,
+        fitSilhouette: row.fit_silhouette,
+        soldOut: variants.length > 0 ? totalStock === 0 : false,
+        stockBySize,
+        measurements,
+      };
+    });
+
+    cachedCatalog = { expiresAt: now + 60_000, items };
+    return items;
+  } catch {
+    return sanitizeFallbackCatalog(fallbackCatalog);
+  }
+}
+
+async function resolveAuthenticatedUserIdFromReq(req?: IncomingMessage): Promise<string | null> {
+  if (!req) return null;
+  const rawAuth = req.headers.authorization;
+  const authHeader = Array.isArray(rawAuth) ? rawAuth[0] : rawAuth;
+  const accessToken = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+  if (!accessToken) return null;
+
+  const creds = getSupabasePublicCreds();
+  if (!creds) return null;
+
+  try {
+    const client = createClient(creds.url, creds.anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    });
+    const { data, error } = await client.auth.getUser(accessToken);
+    if (error || !data?.user?.id) return null;
+    return data.user.id;
+  } catch {
+    return null;
+  }
+}
+
+async function tryPersistentRateLimit(
+  rateKey: string,
+  max: number,
+  windowSeconds: number
+): Promise<{ allowed: boolean; count: number; remaining: number; windowStartMs: number; resetAtMs: number } | null> {
+  const serviceClient = getSupabaseServiceClient();
+  if (!serviceClient) return null;
+  try {
+    const { data, error } = await serviceClient.rpc('consume_ai_rate_limit', {
+      p_key: rateKey,
+      p_max: max,
+      p_window_seconds: windowSeconds,
+    });
+    if (error || !data) return null;
+    return data as {
+      allowed: boolean;
+      count: number;
+      remaining: number;
+      windowStartMs: number;
+      resetAtMs: number;
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function verifyAdminApiRequest(
+  req: IncomingMessage
+): Promise<{ ok: true; actorId: string } | { ok: false; status: 401 | 403 | 429 | 503; error: string }> {
+  const creds = getSupabasePublicCreds();
+  if (!creds) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'Konfigurasi autentikasi Supabase server belum lengkap.',
+    };
   }
 
   const rawAuth = req.headers.authorization;
@@ -349,7 +543,7 @@ export async function verifyAdminApiRequest(
   }
 
   try {
-    const client = createClient(supabaseUrl, supabaseKey, {
+    const client = createClient(creds.url, creds.anonKey, {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { headers: { Authorization: `Bearer ${accessToken}` } },
     });
@@ -365,13 +559,11 @@ export async function verifyAdminApiRequest(
 
     const { data: profile } = await client
       .from('profiles')
-      .select('id, role, is_owner, email')
+      .select('id, role, is_owner')
       .eq('id', userRes.user.id)
       .maybeSingle();
 
-    const isOwnerEmail = (userRes.user.email || '').toLowerCase() === 'ziadbisa@gmail.com';
-    const isAdminRole =
-      profile?.role === 'admin' || Boolean(profile?.is_owner) || isOwnerEmail;
+    const isAdminRole = profile?.role === 'admin' || Boolean(profile?.is_owner);
 
     if (!isAdminRole) {
       return {
@@ -382,7 +574,13 @@ export async function verifyAdminApiRequest(
     }
 
     const actorKey = `admin::${userRes.user.id}`;
-    if (!checkAdminAiRateLimit(actorKey)) {
+    const persistent = await tryPersistentRateLimit(
+      actorKey,
+      ADMIN_AI_MAX_REQUESTS,
+      Math.floor(ADMIN_AI_WINDOW_MS / 1000)
+    );
+    const allowed = persistent ? persistent.allowed : checkAdminAiRateLimit(actorKey);
+    if (!allowed) {
       return {
         ok: false,
         status: 429,
@@ -402,7 +600,8 @@ export async function verifyAdminApiRequest(
 
 export async function handleAiChatPayload(
   payload: AiChatRequestPayload,
-  fallbackIpKey: string = 'guest:local'
+  fallbackIpKey: string = 'guest:local',
+  req?: IncomingMessage
 ): Promise<{ status: number; body: AiChatSuccessResult | { error: string; quota?: ReturnType<typeof getQuotaStatus> } }> {
   const message = String(payload.message || '').trim();
   if (!message) {
@@ -412,9 +611,15 @@ export async function handleAiChatPayload(
     return { status: 400, body: { error: 'Pesan maksimal 600 karakter agar ringkas.' } };
   }
 
-  const safeClientKey =
-    payload.clientKey && payload.clientKey.trim().length > 3
-      ? `${payload.clientKey.trim().slice(0, 80)}::${fallbackIpKey}`
+  const verifiedUserId = await resolveAuthenticatedUserIdFromReq(req);
+  const sanitizedGuestKey =
+    !verifiedUserId && payload.clientKey && payload.clientKey.trim().length > 3
+      ? cleanSingleLine(payload.clientKey, 64).replace(/^user:/i, 'guest:')
+      : '';
+  const safeClientKey = verifiedUserId
+    ? `user:${verifiedUserId}::${fallbackIpKey}`
+    : sanitizedGuestKey
+      ? `${sanitizedGuestKey}::${fallbackIpKey}`
       : fallbackIpKey;
   const ipCeilingKey = `ip-cap::${fallbackIpKey}`;
 
@@ -446,6 +651,43 @@ export async function handleAiChatPayload(
     };
   }
 
+  const [persistentClientLimit, persistentIpLimit] = await Promise.all([
+    tryPersistentRateLimit(`chat::${safeClientKey}`, AI_CHAT_MAX_MESSAGES, 24 * 60 * 60),
+    tryPersistentRateLimit(
+      `chat::${ipCeilingKey}`,
+      AI_CHAT_MAX_MESSAGES * IP_CHAT_MULTIPLIER,
+      24 * 60 * 60
+    ),
+  ]);
+
+  if (
+    (persistentClientLimit && !persistentClientLimit.allowed) ||
+    (persistentIpLimit && !persistentIpLimit.allowed)
+  ) {
+    const resetTarget =
+      persistentClientLimit && !persistentClientLimit.allowed
+        ? persistentClientLimit.resetAtMs
+        : persistentIpLimit!.resetAtMs;
+    const windowTarget =
+      persistentClientLimit && !persistentClientLimit.allowed
+        ? persistentClientLimit.windowStartMs
+        : persistentIpLimit!.windowStartMs;
+    const countdown = formatResetCountdown(resetTarget, now);
+    return {
+      status: 429,
+      body: {
+        error: `Batas ${AI_CHAT_MAX_MESSAGES} chat per 24 jam sudah tercapai. Silakan lanjutkan chat melalui WhatsApp CS atau tunggu reset ${countdown}.`,
+        quota: {
+          used: AI_CHAT_MAX_MESSAGES,
+          max: AI_CHAT_MAX_MESSAGES,
+          remaining: 0,
+          windowStart: windowTarget,
+          resetAt: resetTarget,
+        },
+      },
+    };
+  }
+
   const apiKey = resolveGeminiApiKey(['CS_GEMINI_API_KEY', 'GEMINI_API_KEY']);
   if (!apiKey) {
     return {
@@ -460,7 +702,8 @@ export async function handleAiChatPayload(
   const ai = new GoogleGenAI({ apiKey });
   const tbBb = extractHeightWeightFromMessage(message);
   const tbBbComputed = tbBb ? calculateStoreSizeFromTbBb(tbBb.heightCm, tbBb.weightKg) : null;
-  const systemInstruction = buildSystemInstruction(payload.catalog || [], tbBbComputed);
+  const authoritativeCatalog = await resolveAuthoritativeCatalog(payload.catalog);
+  const systemInstruction = buildSystemInstruction(authoritativeCatalog, tbBbComputed);
 
   const history = Array.isArray(payload.history) ? payload.history.slice(-8) : [];
   const contents = [
@@ -513,16 +756,31 @@ export async function handleAiChatPayload(
     };
   }
 
-  const nextQuota = consumeQuotaWindow(currentQuota, now);
-  serverQuotaStore.set(safeClientKey, {
-    windowStart: nextQuota.windowStart,
-    count: nextQuota.count,
-  });
-  const nextIpQuota = consumeQuotaWindow(ipQuota, now, AI_CHAT_MAX_MESSAGES * IP_CHAT_MULTIPLIER);
-  serverQuotaStore.set(ipCeilingKey, {
-    windowStart: nextIpQuota.windowStart,
-    count: nextIpQuota.count,
-  });
+  const nextQuota = persistentClientLimit
+    ? {
+        count: persistentClientLimit.count,
+        remaining: persistentClientLimit.remaining,
+        windowStart: persistentClientLimit.windowStartMs,
+        resetAt: persistentClientLimit.resetAtMs,
+      }
+    : (() => {
+        const consumed = consumeQuotaWindow(currentQuota, now);
+        serverQuotaStore.set(safeClientKey, {
+          windowStart: consumed.windowStart,
+          count: consumed.count,
+        });
+        const nextIpQuota = consumeQuotaWindow(ipQuota, now, AI_CHAT_MAX_MESSAGES * IP_CHAT_MULTIPLIER);
+        serverQuotaStore.set(ipCeilingKey, {
+          windowStart: nextIpQuota.windowStart,
+          count: nextIpQuota.count,
+        });
+        return {
+          count: consumed.count,
+          remaining: consumed.remaining,
+          windowStart: consumed.windowStart,
+          resetAt: consumed.resetAt,
+        };
+      })();
 
   return {
     status: 200,
@@ -562,9 +820,9 @@ export interface ProductDescriptionPayload {
 export async function handleGenerateProductDescription(
   payload: ProductDescriptionPayload
 ): Promise<{ status: number; body: { description: string; model: string } | { error: string } }> {
-  const name = String(payload.name || '').trim();
-  const fabricSpec = String(payload.fabricSpec || '').trim();
-  const fitSilhouette = String(payload.fitSilhouette || '').trim();
+  const name = cleanSingleLine(payload.name, 120);
+  const fabricSpec = cleanSingleLine(payload.fabricSpec, 120);
+  const fitSilhouette = cleanSingleLine(payload.fitSilhouette, 80);
 
   if (!name) {
     return { status: 400, body: { error: 'Isi Nama Produk terlebih dahulu sebelum generate deskripsi.' } };
@@ -587,15 +845,22 @@ export async function handleGenerateProductDescription(
   }
 
   const colorList =
-    payload.colorOptions && payload.colorOptions.length > 0
-      ? payload.colorOptions.join(', ')
-      : payload.colorway || '-';
+    Array.isArray(payload.colorOptions) && payload.colorOptions.length > 0
+      ? payload.colorOptions
+          .slice(0, 10)
+          .map((c) => cleanSingleLine(c, 40))
+          .filter(Boolean)
+          .join(', ')
+      : cleanSingleLine(payload.colorway, 40) || '-';
 
   const sizeInfo = payload.measurements
     ? (['S', 'M', 'L', 'XL'] as GarmentSize[])
         .map((sz) => {
           const m = payload.measurements?.[sz];
-          return m ? `${sz}: LD ${m.chest}cm, P ${m.length}cm` : '';
+          if (!m) return '';
+          const chest = Number.isFinite(Number(m.chest)) ? Math.round(Number(m.chest)) : 0;
+          const len = Number.isFinite(Number(m.length)) ? Math.round(Number(m.length)) : 0;
+          return `${sz}: LD ${chest}cm, P ${len}cm`;
         })
         .filter(Boolean)
         .join(' | ')
@@ -614,14 +879,26 @@ ATURAN MUTLAK:
    - Paragraf 3: Ajakan styling harian yang relevan dan singkat untuk mendorong pembelian.
 3. DILARANG menggunakan tanda bintang (* atau **), pagar (#), backtick (\`), atau simbol markdown aneh. Tulis teks polos yang rapi.`;
 
+  const safeFilterTags = Array.isArray(payload.filterTags)
+    ? payload.filterTags
+        .slice(0, 10)
+        .map((t) => cleanSingleLine(t, 30))
+        .filter(Boolean)
+        .join(', ')
+    : '';
+  const safePrice =
+    Number.isFinite(Number(payload.price)) && Number(payload.price) > 0
+      ? `Rp ${Math.round(Number(payload.price)).toLocaleString('id-ID')}`
+      : '-';
+
   const promptData = [
     `Nama Produk: ${name}`,
-    `Kategori: ${payload.category || 'UNISEX'}`,
-    `Tag Katalog: ${(payload.filterTags || []).join(', ') || '-'}`,
-    `Harga: ${payload.price ? `Rp ${Number(payload.price).toLocaleString('id-ID')}` : '-'}`,
+    `Kategori: ${cleanSingleLine(payload.category, 24) || 'UNISEX'}`,
+    `Tag Katalog: ${safeFilterTags || '-'}`,
+    `Harga: ${safePrice}`,
     `Material / Fabric Spec: ${fabricSpec || '-'}`,
     `Siluet / Fit: ${fitSilhouette || '-'}`,
-    `Warna Default: ${payload.colorway || '-'}`,
+    `Warna Default: ${cleanSingleLine(payload.colorway, 40) || '-'}`,
     `Varian Warna: ${colorList}`,
     `Ringkasan Size Chart: ${sizeInfo}`,
   ].join('\n');
@@ -883,7 +1160,7 @@ export async function handleNodeAiChatRequest(req: IncomingMessage, res: ServerR
     sendJson(res, bodyResult.status, { error: bodyResult.error });
     return true;
   }
-  const result = await handleAiChatPayload(bodyResult.data, remoteIp);
+  const result = await handleAiChatPayload(bodyResult.data, remoteIp, req);
   sendJson(res, result.status, result.body);
   return true;
 }

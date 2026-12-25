@@ -133,4 +133,5 @@ test('isOrderPaymentExpired, isMidtransTerminalFailureStatus, and normalizeBaseO
 
   assert.equal(normalizeBaseOrderNumber('oer-2026-1234-R9912'), 'OER-2026-1234');
   assert.equal(normalizeBaseOrderNumber('OER-2026-1234'), 'OER-2026-1234');
+  assert.equal(normalizeBaseOrderNumber('oer-2026-A9F3C102-R123456'), 'OER-2026-A9F3C102');
 });

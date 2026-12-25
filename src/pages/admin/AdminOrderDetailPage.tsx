@@ -12,6 +12,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { usePaymentProofUrl } from '../../hooks/usePaymentProofUrl';
 import { syncMidtransStatus } from '../../services/midtransClient';
 import {
   adminVerifyPaymentRpc,
@@ -21,7 +22,6 @@ import {
 } from '../../services/supabaseApi';
 import { OrderReceipt, OrderStatus } from '../../types';
 import { formatIDR } from '../../utils/formatters';
-import { sanitizeSafeAssetUrl } from '../../utils/security';
 
 const ORDER_STATUS_OPTIONS: Array<{ status: OrderStatus; step: number; label: string }> = [
   { status: 'pending_payment', step: 0, label: 'Menunggu Pembayaran' },
@@ -42,6 +42,7 @@ export function AdminOrderDetailPage() {
   const [rejectReason, setRejectReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [syncingMidtrans, setSyncingMidtrans] = useState(false);
+  const safeProofUrl = usePaymentProofUrl(order?.paymentProofUrl);
 
   const handleSyncMidtransAdmin = async () => {
     if (!order) return;
@@ -279,7 +280,6 @@ export function AdminOrderDetailPage() {
             )}
 
             {(() => {
-              const safeProofUrl = sanitizeSafeAssetUrl(order.paymentProofUrl);
               const isPaidViaMidtrans = Boolean(
                 order.paymentStatus === 'paid' &&
                   (order.midtransTransactionId ||

@@ -233,7 +233,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         loading,
         isAdmin: profile?.role === 'admin' || Boolean(profile?.isOwner),
-        isOwner: Boolean(profile?.isOwner) || profile?.email?.toLowerCase() === 'ziadbisa@gmail.com',
+        isOwner: Boolean(profile?.isOwner),
         isConfigured: isSupabaseConfigured,
         signIn,
         signUp,

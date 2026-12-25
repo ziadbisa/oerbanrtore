@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileText, RefreshCw, Search } from 'lucide-react';
 import { AdminOrderVerifyActions } from '../../components/AdminOrderVerifyActions';
-import { fetchAllOrdersAdmin } from '../../services/supabaseApi';
+import { expireAllOverdueOrdersAdminRpc, fetchAllOrdersAdmin } from '../../services/supabaseApi';
 import { OrderReceipt } from '../../types';
 import { formatIDR } from '../../utils/formatters';
 import { getOrderStatusMeta, getPaymentStatusMeta } from '../../utils/orderStatus';
@@ -16,6 +16,7 @@ export function AdminOrdersPage() {
   const loadOrders = async () => {
     setLoading(true);
     try {
+      await expireAllOverdueOrdersAdminRpc().catch(() => 0);
       const data = await fetchAllOrdersAdmin();
       setOrders(data);
     } finally {

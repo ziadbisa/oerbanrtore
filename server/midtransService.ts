@@ -349,6 +349,7 @@ export async function handleMidtransCreateTransaction(
     configuredSiteUrl: resolveEnvValue(['VITE_SITE_URL']),
     requestHost: extractRequestHost(req),
   });
+  const serviceClient = getSupabaseServiceClient();
 
   const needsFreshOrderId = Boolean(
     payload.forceRefresh || previousAttemptFailed || order.midtrans_order_id
@@ -420,7 +421,7 @@ export async function handleMidtransCreateTransaction(
     return { status: snapRes.status === 504 ? 504 : 502, body: { error: snapRes.error } };
   }
 
-  await persistMidtransSessionCompat(userClient, {
+  await persistMidtransSessionCompat(serviceClient ?? userClient, {
     orderId: order.id,
     token: snapRes.token,
     redirectUrl: snapRes.redirectUrl,
@@ -514,7 +515,8 @@ export async function handleMidtransWebhook(payload: MidtransWebhookPayload) {
   });
 
   if (rpcErr) {
-    return { status: 500, body: { error: rpcErr.message } };
+    console.error('[Midtrans] midtrans_apply_payment_status failed (webhook):', rpcErr.message);
+    return { status: 500, body: { error: 'Gagal memperbarui status pembayaran di database.' } };
   }
 
   return { status: 200, body: { ok: true, result: applied } };
@@ -605,8 +607,13 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
   }
 
   const accessibleOrder = accessibleData as unknown as OrderRowForMidtrans;
+  const trustedStoredMidtransId =
+    accessibleOrder.midtrans_order_id &&
+    normalizeBaseOrderNumber(accessibleOrder.midtrans_order_id) === accessibleOrder.order_number
+      ? accessibleOrder.midtrans_order_id
+      : null;
   const candidateOrderIds = Array.from(
-    new Set([accessibleOrder.midtrans_order_id, accessibleOrder.order_number].filter(Boolean) as string[])
+    new Set([trustedStoredMidtransId, accessibleOrder.order_number].filter(Boolean) as string[])
   );
 
   let resolvedStatus: (MidtransWebhookPayload & { status_message?: string }) | null = null;
@@ -638,6 +645,16 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
     };
   }
 
+  if (
+    resolvedStatus.order_id &&
+    normalizeBaseOrderNumber(resolvedStatus.order_id) !== accessibleOrder.order_number
+  ) {
+    return {
+      status: 403,
+      body: { error: 'ID transaksi Midtrans tidak sesuai dengan nomor pesanan Anda.' },
+    };
+  }
+
   const verifiedAmount = parseMidtransGrossAmount(resolvedStatus.gross_amount);
   if (verifiedAmount < 0 || verifiedAmount !== Math.round(Number(accessibleOrder.total_amount))) {
     return { status: 400, body: { error: 'Nominal transaksi Midtrans tidak sesuai dengan order.' } };
@@ -652,7 +669,8 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
   });
 
   if (rpcErr) {
-    return { status: 500, body: { error: rpcErr.message } };
+    console.error('[Midtrans] midtrans_apply_payment_status failed (sync):', rpcErr.message);
+    return { status: 500, body: { error: 'Gagal memperbarui status pembayaran di database.' } };
   }
 
   return {

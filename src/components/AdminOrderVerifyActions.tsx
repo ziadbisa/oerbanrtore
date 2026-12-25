@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { CheckCircle2, ExternalLink, XCircle } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { usePaymentProofUrl } from '../hooks/usePaymentProofUrl';
 import { adminVerifyPaymentRpc } from '../services/supabaseApi';
 import { OrderReceipt } from '../types';
-import { sanitizeSafeAssetUrl } from '../utils/security';
 
 interface AdminOrderVerifyActionsProps {
   order: OrderReceipt;
@@ -20,13 +20,13 @@ export function AdminOrderVerifyActions({ order, onVerified }: AdminOrderVerifyA
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [reason, setReason] = useState('');
 
+  const safeProofUrl = usePaymentProofUrl(order.paymentProofUrl);
+  const hasProof =
+    order.paymentStatus === 'awaiting_verification' || Boolean(order.paymentProofUrl);
+
   if (!order.id || order.paymentStatus === 'paid' || order.status === 'cancelled') {
     return null;
   }
-
-  const safeProofUrl = sanitizeSafeAssetUrl(order.paymentProofUrl);
-  const hasProof =
-    order.paymentStatus === 'awaiting_verification' || Boolean(safeProofUrl);
 
   const handleVerify = async (approved: boolean) => {
     if (!order.id) return;

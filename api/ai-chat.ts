@@ -23,6 +23,6 @@ export default async function handler(
   }
 
   const remoteIp = extractClientIp(req, 'vercel');
-  const result = await handleAiChatPayload(bodyResult.data, remoteIp);
+  const result = await handleAiChatPayload(bodyResult.data, remoteIp, req);
   sendJson(res, result.status, result.body);
 }

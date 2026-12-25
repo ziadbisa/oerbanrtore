@@ -98,8 +98,9 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
       setError('Masukkan alamat email yang valid.');
       return;
     }
-    if (password.length < 6) {
-      setError('Password minimal 6 karakter.');
+    const minPasswordLen = isRegister ? 8 : 6;
+    if (password.length < minPasswordLen) {
+      setError(`Password minimal ${minPasswordLen} karakter.`);
       return;
     }
 
@@ -280,7 +281,7 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={busy}
-                  placeholder="Minimal 6 karakter"
+                  placeholder={isRegister ? 'Minimal 8 karakter' : 'Minimal 6 karakter'}
                   className="w-full h-11 pl-10 pr-11 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface"
                 />
                 <button
