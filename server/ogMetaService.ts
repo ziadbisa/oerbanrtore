@@ -274,16 +274,10 @@ export async function buildOgPayloadForPath(rawPath: string, origin: string): Pr
   }
 
   const routeMap: Record<string, { title: string; description: string; path: string }> = {
-    '/orkestra-gaya': {
-      title: `AI Style Orchestra — Harmoni Gaya Simple Life dari Foto | ${DEFAULT_SITE_NAME}`,
-      description:
-        'Unggah 1 foto & data singkat: AI OerbanStore mengorkestrasi potongan rambut, skincare, topi, baju, celana, hingga aksesoris kekinian yang selaras.',
-      path: '/orkestra-gaya',
-    },
     '/koleksi': {
-      title: `Katalog Multi-Kategori Terkurasi Riset & Sentimen | ${DEFAULT_SITE_NAME}`,
+      title: `Koleksi Streetwear Heavyweight Pria & Wanita | ${DEFAULT_SITE_NAME}`,
       description:
-        'Banyak kategori gaya hidup, hanya sedikit produk terbaik yang lolos saringan riset & sentimen positif pengguna di OerbanStore. Lengkap ukuran presisi 1:1.',
+        'Kaos boxy 24s, jaket utility, hoodie & cargo heavyweight OerbanStore. Lengkap ukuran cm flatlay & garansi tukar size gratis 7 hari. Pilih gayamu!',
       path: '/koleksi',
     },
     '/panduan-ukuran': {

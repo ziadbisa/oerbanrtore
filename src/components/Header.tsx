@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { LogIn, Search, Settings, ShoppingBag } from 'lucide-react';
+import { LayoutDashboard, LogIn, Search, Settings, ShoppingBag } from 'lucide-react';
 import { ActiveTab } from '../types';
 import { BuildingCrestLogo } from './BuildingCrestLogo';
 import { NotificationBell } from './NotificationBell';
@@ -59,22 +59,21 @@ export function Header({
           </span>
         </Link>
 
-        {/* Zone 2: Desktop Navigation with Centered Building Crest */}
+        {/* Zone 2: Desktop Navigation with Centered Building Crest (Orkestra AI Trigger for Members) */}
         <nav
-          className="hidden md:flex items-center justify-center gap-6 lg:gap-9 justify-self-center"
+          className="hidden md:flex items-center justify-center gap-8 lg:gap-12 justify-self-center"
           aria-label="Navigasi Utama"
         >
           {renderNavLink('lookbook', '/', 'Home')}
-          {renderNavLink('garment', '/koleksi', 'Kurasi')}
 
-          {isAdmin ? (
+          {isAuthenticated ? (
             <Link
-              to="/admin/dashboard"
-              aria-label="Dashboard Admin"
-              title="Dashboard Admin"
-              aria-current={activeTab === 'admin' ? 'page' : undefined}
+              to="/orkestra-gaya"
+              aria-label="Orkestra AI — Fitur Spesial Member"
+              title="Orkestra AI (Member)"
+              aria-current={activeTab === 'orchestra' ? 'page' : undefined}
               className={`flex items-center justify-center rounded-xl transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary ${
-                activeTab === 'admin'
+                activeTab === 'orchestra'
                   ? 'px-2.5 py-1 bg-primary/5 backdrop-blur-xs shadow-sm ring-1 ring-primary/15'
                   : 'px-1'
               }`}
@@ -90,8 +89,7 @@ export function Header({
             </div>
           )}
 
-          {renderNavLink('orchestra', '/orkestra-gaya', 'Orkestra AI')}
-          {renderNavLink('size', '/panduan-ukuran', 'Ukuran')}
+          {renderNavLink('garment', '/koleksi', 'Koleksi')}
         </nav>
 
         {/* Zone 3: Minimal Right-Aligned Utilities (Search, Notifications, Bag, Settings/Login) */}
@@ -131,6 +129,18 @@ export function Header({
               </span>
             )}
           </Link>
+
+          {isAdmin && (
+            <Link
+              to="/admin/dashboard"
+              title="Dashboard Admin"
+              aria-label="Dashboard Admin"
+              className="h-9 px-2.5 sm:px-3 rounded-lg bg-surface-container hover:bg-surface-container-high font-display text-xs font-bold inline-flex items-center gap-1.5 text-on-surface transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <LayoutDashboard className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Admin</span>
+            </Link>
+          )}
 
           {isAuthenticated ? (
             <Link

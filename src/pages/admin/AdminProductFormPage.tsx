@@ -24,15 +24,7 @@ import { slugify } from '../../utils/formatters';
 import { uploadProductWebpImage } from '../../utils/imageUpload';
 
 const SIZES: GarmentSize[] = ['S', 'M', 'L', 'XL'];
-const FILTER_OPTIONS: CatalogCategory[] = [
-  'Pria',
-  'Wanita',
-  'Outerwear',
-  'Tees',
-  'Bottoms',
-  'Topi & Aksesoris',
-  'Skincare',
-];
+const FILTER_OPTIONS: CatalogCategory[] = ['Pria', 'Wanita', 'Outerwear', 'Tees', 'Bottoms'];
 
 const DEFAULT_MEASUREMENTS: Record<GarmentSize, SizeMeasurement> = {
   S: { size: 'S', chest: 54, length: 68, shoulder: 46, sleeve: 22 },

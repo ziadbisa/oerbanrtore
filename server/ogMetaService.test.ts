@@ -19,10 +19,6 @@ test('buildOgPayloadForPath emits complete website OG and Twitter metadata for h
   const sizeGuide = await buildOgPayloadForPath('/panduan-ukuran', origin);
   assert.equal(sizeGuide.canonicalUrl, 'https://www.oerbanstore.my.id/panduan-ukuran');
   assert.match(sizeGuide.title, /Panduan Ukuran/);
-
-  const orchestra = await buildOgPayloadForPath('/orkestra-gaya', origin);
-  assert.equal(orchestra.canonicalUrl, 'https://www.oerbanstore.my.id/orkestra-gaya');
-  assert.match(orchestra.title, /AI Style Orchestra/i);
 });
 
 test('buildOgPayloadForPath emits product OG metadata and renders XSS-safe HTML document', async () => {

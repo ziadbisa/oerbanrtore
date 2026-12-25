@@ -22,7 +22,6 @@ import { useStore } from '../context/StoreContext';
 import { getSupabaseAccessToken } from '../lib/supabase';
 import { GarmentSize, StyleOrchestraResult } from '../types';
 
-const ORCHESTRA_GUEST_KEY = 'oerbanstore_ai_guest_id_v1';
 const MAX_SOURCE_FILE_BYTES = 8 * 1024 * 1024; // 8 MB raw photo before client compression
 const TARGET_MAX_DIM = 720;
 
@@ -31,21 +30,6 @@ const ACTIVITY_PRESETS = [
   'Santai Harian Minimalis',
   'Aktivitas Kreatif & Outdoor',
 ];
-
-function getGuestClientKey(): string {
-  try {
-    const existing = window.localStorage.getItem(ORCHESTRA_GUEST_KEY);
-    if (existing && existing.trim().length > 4) return `guest:${existing}`;
-    const id =
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `g-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    window.localStorage.setItem(ORCHESTRA_GUEST_KEY, id);
-    return `guest:${id}`;
-  } catch {
-    return 'guest:browser';
-  }
-}
 
 async function compressPhotoForAiAnalysis(file: File): Promise<string> {
   if (!file.type.startsWith('image/')) {
@@ -169,12 +153,17 @@ export function StyleOrchestraPage() {
 
     try {
       const token = await getSupabaseAccessToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
+      if (!token) {
+        setError('Sesi login Anda tidak ditemukan. Silakan masuk kembali untuk mengakses Orkestra AI.');
+        return;
       }
 
-      const clientKey = user?.id ? `user:${user.id}` : getGuestClientKey();
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
+
+      const clientKey = user?.id ? `user:${user.id}` : undefined;
       const parsedH = Number(heightCm);
       const parsedW = Number(weightKg);
 
@@ -219,9 +208,10 @@ export function StyleOrchestraPage() {
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-8 lg:py-12 bg-surface">
       <SeoHead
-        title="AI Style Orchestra — Harmoni Gaya Simple Life dari Foto | OerbanStore"
+        title="AI Style Orchestra — Fitur Spesial Member | OerbanStore"
         description="Unggah 1 foto & data singkat: AI OerbanStore mengorkestrasi potongan rambut, skincare, topi, baju, celana, hingga aksesoris kekinian yang selaras dengan produk hasil riset ketat."
         canonicalPath="/orkestra-gaya"
+        noindex
       />
 
       <div className="max-w-6xl mx-auto flex flex-col gap-8">
@@ -229,7 +219,7 @@ export function StyleOrchestraPage() {
         <div className="flex flex-col gap-3 max-w-3xl">
           <span className="self-start px-3 py-1 rounded-full bg-primary text-volt-accent font-mono text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-            SIMPLE LIFE · AI STYLE ORCHESTRA
+            FITUR SPESIAL MEMBER · ORKESTRA AI
           </span>
           <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold text-on-surface tracking-tight text-balance">
             Satu Foto. Seluruh Penampilan Selaras bak Orkestra.

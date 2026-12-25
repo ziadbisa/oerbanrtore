@@ -8,6 +8,7 @@ import {
   handleAiStyleOrchestra,
   handleGenerateProductDescription,
   handleNodeAiChatRequest,
+  parseValidatedImageDataUrl,
   readJsonBodyWithLimit,
   verifyAdminApiRequest,
 } from './aiCsService.ts';
@@ -142,26 +143,14 @@ test('verifyAdminApiRequest rejects unauthenticated requests without Authorizati
   }
 });
 
-test('handleAiStyleOrchestra rejects empty input and invalid/oversized image data URLs', async () => {
-  const emptyRes = await handleAiStyleOrchestra({}, '10.0.0.9');
-  assert.equal(emptyRes.status, 400);
+test('handleAiStyleOrchestra requires member auth (401) and parseValidatedImageDataUrl rejects invalid/oversized images', async () => {
+  const unauthRes = await handleAiStyleOrchestra({ dailyActivity: 'Kerja' }, '10.0.0.9');
+  assert.equal(unauthRes.status, 401);
 
-  const invalidMimeRes = await handleAiStyleOrchestra(
-    {
-      imageDataUrl: 'data:text/html;base64,PGh0bWw+PC9odG1sPg==',
-      dailyActivity: 'Kerja hybrid',
-    },
-    '10.0.0.9'
-  );
-  assert.equal(invalidMimeRes.status, 400);
+  const invalidMime = parseValidatedImageDataUrl('data:text/html;base64,PGh0bWw+PC9odG1sPg==');
+  assert.ok(invalidMime && invalidMime.ok === false);
 
   const oversizedBase64 = 'A'.repeat(1_200_000);
-  const oversizedImgRes = await handleAiStyleOrchestra(
-    {
-      imageDataUrl: `data:image/webp;base64,${oversizedBase64}`,
-      dailyActivity: 'Kerja hybrid',
-    },
-    '10.0.0.9'
-  );
-  assert.equal(oversizedImgRes.status, 400);
+  const oversizedImg = parseValidatedImageDataUrl(`data:image/webp;base64,${oversizedBase64}`);
+  assert.ok(oversizedImg && oversizedImg.ok === false);
 });

@@ -77,6 +77,7 @@ export function StorefrontLayout() {
       <BottomNav
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
+        isAuthenticated={Boolean(user)}
         isAdmin={isAdmin}
         onOpenAdmin={() => navigate('/admin/dashboard')}
       />

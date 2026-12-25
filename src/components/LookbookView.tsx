@@ -3,9 +3,9 @@ import {
   ArrowDown,
   ArrowRight,
   CheckCircle2,
-  ShieldCheck,
+  Ruler,
+  Shirt,
   ShoppingBag,
-  Sparkles,
   Star,
   Truck,
 } from 'lucide-react';
@@ -29,16 +29,7 @@ interface LookbookViewProps {
   onNotify: (message: string) => void;
 }
 
-const FILTER_OPTIONS: CatalogCategory[] = [
-  'Semua',
-  'Pria',
-  'Wanita',
-  'Tees',
-  'Outerwear',
-  'Bottoms',
-  'Topi & Aksesoris',
-  'Skincare',
-];
+const FILTER_OPTIONS: CatalogCategory[] = ['Semua', 'Pria', 'Wanita', 'Outerwear', 'Tees', 'Bottoms'];
 
 export function LookbookView({
   products,
@@ -89,31 +80,32 @@ export function LookbookView({
             {/* Mobile-only Hero Overlay Copy (aria-hidden so DOM has exactly one semantic H1) */}
             <div aria-hidden="true" className="relative z-10 flex flex-col gap-3 lg:hidden">
               <span className="self-start px-2.5 py-1 rounded-full bg-volt-accent text-primary font-mono text-[10px] font-bold uppercase tracking-wider">
-                SIMPLE LIFE · AI STYLE ORCHESTRA
+                HEAVYWEIGHT 24S · FIT PRESISI 1:1
               </span>
               <p className="font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-surface-white leading-[0.95] text-balance">
-                HIDUP SIMPEL. GAYA SELARAS.
+                REBUT GAYA LO.
               </p>
-              <p className="text-sm text-surface-container-highest/90 line-clamp-3 max-w-md">
-                Unggah foto &amp; data singkat: AI menyelaraskan rambut, skincare, topi, baju, celana, hingga aksesoris—dengan produk hasil riset &amp; sentimen positif.
+              <p className="text-sm text-surface-container-highest/90 line-clamp-2 max-w-md">
+                Katun tebal anti-melar dengan kalkulator fit BB/TB &amp; garansi tukar size gratis 7 hari.
               </p>
               <div className="flex items-center gap-2.5 pt-2">
-                <Link
-                  to="/orkestra-gaya"
-                  tabIndex={-1}
-                  className="flex-1 h-12 px-4 bg-volt-accent text-primary rounded-xl font-display text-sm font-bold flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-transform whitespace-nowrap"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>Orkestra Gaya AI</span>
-                </Link>
                 <button
                   type="button"
                   tabIndex={-1}
                   onClick={() => scrollToSection('katalog-section')}
+                  className="flex-1 h-12 px-4 bg-surface-white text-primary rounded-xl font-display text-sm font-bold flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-transform whitespace-nowrap"
+                >
+                  <span>Belanja Sekarang</span>
+                  <ArrowDown className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={() => scrollToSection('size-spotlight')}
                   className="h-12 px-4 bg-surface-white/15 backdrop-blur-md text-surface-white rounded-xl font-display text-sm font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition-transform whitespace-nowrap shrink-0"
                 >
-                  <span>Kurasi</span>
-                  <ArrowDown className="w-4 h-4 text-volt-accent" />
+                  <Ruler className="w-4 h-4 text-volt-accent" />
+                  <span>Cek Ukuran</span>
                 </button>
               </div>
             </div>
@@ -123,30 +115,31 @@ export function LookbookView({
           <div className="sr-only lg:not-sr-only lg:flex lg:col-span-5 flex-col justify-between p-12 bg-primary text-on-primary order-1">
             <div className="flex flex-col gap-5 my-auto py-8">
               <span className="self-start px-3 py-1 rounded-full bg-volt-accent text-primary font-mono text-[11px] font-bold uppercase tracking-wider">
-                SIMPLE LIFE · AI STYLE ORCHESTRA
+                HEAVYWEIGHT 24S · FIT PRESISI 1:1
               </span>
               <h1 className="font-display text-5xl xl:text-6xl font-bold uppercase tracking-tight text-surface-white leading-[0.95] text-balance">
-                <span className="sr-only">OerbanStore Simple Life &amp; AI Style Orchestra Indonesia — </span>
-                HIDUP SIMPEL. GAYA SELARAS.
+                <span className="sr-only">OerbanStore Streetwear Heavyweight Indonesia — </span>
+                REBUT GAYA LO.
               </h1>
               <p className="text-base text-surface-container-highest/85 leading-relaxed max-w-md">
-                Unggah 1 foto &amp; sedikit data: AI mengorkestrasi potongan rambut, skincare, topi, baju, celana, hingga aksesoris kekinian—dipadukan dengan kurasi produk hasil saringan riset &amp; sentimen positif.
+                Katun tebal anti-melar dengan kalkulator fit BB/TB presisi 1:1 dan garansi tukar size gratis 7 hari.
               </p>
               <div className="flex items-center gap-3 pt-2">
-                <Link
-                  to="/orkestra-gaya"
-                  className="h-12 px-6 bg-volt-accent text-primary rounded-xl font-display text-sm font-bold flex items-center justify-center gap-2 shadow-lg hover:brightness-95 transition-all active:scale-95 whitespace-nowrap"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>Orkestra Gaya AI</span>
-                </Link>
                 <button
                   type="button"
                   onClick={() => scrollToSection('katalog-section')}
+                  className="h-12 px-6 bg-surface-white text-primary rounded-xl font-display text-sm font-bold flex items-center justify-center gap-2 shadow-lg hover:bg-volt-accent transition-colors active:scale-95 whitespace-nowrap"
+                >
+                  <span>Belanja Sekarang</span>
+                  <ArrowDown className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('size-spotlight')}
                   className="h-12 px-5 bg-surface-white/10 text-surface-white rounded-xl font-display text-sm font-semibold flex items-center justify-center gap-2 hover:bg-surface-white/20 transition-colors active:scale-95 whitespace-nowrap"
                 >
-                  <span>Lihat Kurasi</span>
-                  <ArrowDown className="w-4 h-4 text-volt-accent" />
+                  <Ruler className="w-4 h-4 text-volt-accent" />
+                  <span>Cek Ukuran</span>
                 </button>
               </div>
             </div>
@@ -158,7 +151,7 @@ export function LookbookView({
       <section className="w-full px-4 sm:px-6 lg:px-10 py-10 lg:py-12 bg-surface">
         <div className="max-w-6xl mx-auto flex flex-col gap-6">
           <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-on-surface text-balance">
-            Dirancang untuk hidup simpel — <span className="italic font-normal">banyak kategori, hanya yang teruji yang lolos.</span>
+            Dipercaya oleh <span className="italic font-normal">ribuan pecinta streetwear.</span>
           </h2>
 
           {/* 4-Stat Micro Grid */}
@@ -271,53 +264,23 @@ export function LookbookView({
             })}
           </div>
 
-          {/* Product Grid or Research Curation Notice */}
-          {filteredProducts.length === 0 ? (
-            <div className="p-8 sm:p-10 rounded-2xl bg-surface-white border border-border-subtle/70 text-center flex flex-col items-center gap-3">
-              <span className="px-3 py-1 rounded-full bg-surface-container font-mono text-[10px] font-bold uppercase tracking-wider text-secondary">
-                SARINGAN RISET &amp; SENTIMEN AKTIF
-              </span>
-              <h3 className="font-display text-lg font-bold text-on-surface">
-                Kandidat {activeFilter} Sedang Diuji Ketat
-              </h3>
-              <p className="text-xs sm:text-sm text-on-surface-variant max-w-lg leading-relaxed">
-                OerbanStore mencakup banyak kategori, namun hanya meloloskan sangat sedikit produk yang terbukti unggul secara riset fungsional dan sentimen positif pengguna. Gunakan Orkestra Gaya AI untuk panduan personal {activeFilter.toLowerCase()} Anda sekarang.
-              </p>
-              <div className="flex flex-wrap justify-center gap-2.5 pt-1">
-                <Link
-                  to="/orkestra-gaya"
-                  className="h-10 px-4 rounded-xl bg-primary text-on-primary font-display text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-volt-accent" />
-                  <span>Coba Orkestra Gaya AI</span>
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setActiveFilter('Semua')}
-                  className="h-10 px-4 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface font-display text-xs font-bold uppercase tracking-wider"
-                >
-                  Lihat Produk Lolos Kurasi
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-              {filteredProducts.map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  selectedSize={selectedSize}
-                  isFavorite={wishlistSet.has(product.id)}
-                  hasRestockAlert={restockSet.has(product.id)}
-                  onInspect={onInspectProduct}
-                  onToggleWishlist={onToggleWishlist}
-                  onQuickAdd={onQuickAdd}
-                  onToggleRestockAlert={onToggleRestockAlert}
-                  showBatchLabel
-                />
-              ))}
-            </div>
-          )}
+          {/* Product Grid: 2-Column Mobile, 3-Column Tablet/Desktop */}
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+            {filteredProducts.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                selectedSize={selectedSize}
+                isFavorite={wishlistSet.has(product.id)}
+                hasRestockAlert={restockSet.has(product.id)}
+                onInspect={onInspectProduct}
+                onToggleWishlist={onToggleWishlist}
+                onQuickAdd={onQuickAdd}
+                onToggleRestockAlert={onToggleRestockAlert}
+                showBatchLabel
+              />
+            ))}
+          </div>
         </div>
       </section>
 
@@ -330,79 +293,72 @@ export function LookbookView({
         }
       />
 
-      {/* TIGA LANDASAN SIMPLE LIFE & ORKESTRA AI */}
+      {/* KEUNGGULAN BELANJA */}
       <section className="w-full px-4 sm:px-6 lg:px-10 py-10 lg:py-14 bg-surface-container-high">
         <div className="max-w-6xl mx-auto flex flex-col gap-6">
           <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-on-surface text-balance">
-            Tiga landasan OerbanStore <span className="italic font-normal">untuk hidup lebih simpel &amp; terarah.</span>
+            Kualitas yang terasa <span className="italic font-normal">sejak pemakaian pertama.</span>
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="p-5 sm:p-6 rounded-xl bg-surface-white shadow-sm flex flex-col gap-2">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-lg font-semibold text-on-surface">
-                  Orkestra Gaya AI Utuh
+                  Katun Heavy Combed
                 </h3>
-                <Sparkles className="w-5 h-5 text-on-surface shrink-0" strokeWidth={1.7} />
+                <Shirt className="w-5 h-5 text-on-surface shrink-0" strokeWidth={1.7} />
               </div>
               <p className="text-sm text-on-surface-variant leading-relaxed">
-                Cukup unggah foto &amp; data singkat: AI menyelaraskan potongan rambut, skincare, topi, baju, celana, hingga aksesoris kekinian dalam satu harmoni.
+                Bahan katun tebal yang jatuh rapi di badan, adem, dan tidak menerawang.
               </p>
             </div>
 
             <div className="p-5 sm:p-6 rounded-xl bg-surface-white shadow-sm flex flex-col gap-2">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-lg font-semibold text-on-surface">
-                  Saringan Riset &amp; Sentimen
+                  Ukuran Akurat 1:1
                 </h3>
-                <ShieldCheck className="w-5 h-5 text-on-surface shrink-0" strokeWidth={1.7} />
+                <Ruler className="w-5 h-5 text-on-surface shrink-0" strokeWidth={1.7} />
               </div>
               <p className="text-sm text-on-surface-variant leading-relaxed">
-                Banyak kategori gaya hidup, namun hanya sedikit produk terbaik dengan riset fungsional &amp; sentimen positif pengguna nyata yang lolos dijual di sini.
+                Setiap potongan diukur langsung sehingga pas sesuai ekspektasi saat paket tiba.
               </p>
             </div>
 
             <div className="p-5 sm:p-6 rounded-xl bg-surface-white shadow-sm flex flex-col gap-2">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-lg font-semibold text-on-surface">
-                  Ukuran 1:1 &amp; Tukar Gratis
+                  Kirim Cepat &amp; Tukar Size
                 </h3>
                 <Truck className="w-5 h-5 text-on-surface shrink-0" strokeWidth={1.7} />
               </div>
               <p className="text-sm text-on-surface-variant leading-relaxed">
-                Dimensi setiap item diukur presisi 1:1, dikirim cepat ke seluruh Indonesia, dan dilindungi garansi tukar size gratis 7 hari.
+                Order sebelum 15:00 dikirim hari yang sama, plus garansi tukar size gratis 7 hari.
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* BANNER AJAKAN ORKESTRA AI */}
+      {/* BANNER AJAKAN BELANJA */}
       <section className="w-full px-4 sm:px-6 lg:px-10 py-12 lg:py-16 bg-primary text-on-primary">
         <div className="max-w-6xl mx-auto flex flex-col gap-5">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-end">
             <div className="lg:col-span-8 flex flex-col gap-3">
               <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl font-semibold text-surface-white leading-tight text-balance">
-                Biarkan AI merangkai harmoni penampilan Anda dari rambut hingga aksesoris.
+                Tampil percaya diri dengan potongan yang pas di badan.
               </h2>
               <p className="text-sm sm:text-base text-surface-container-highest/80 max-w-2xl">
-                Satu foto dan beberapa detik untuk menemukan gaya Simple Life yang paling pas bagi keseharian Anda.
+                Nyaman dipakai seharian untuk hangout, kampus, maupun aktivitas kreatif.
               </p>
             </div>
-            <div className="lg:col-span-4 flex flex-wrap lg:justify-end gap-3">
-              <Link
-                to="/orkestra-gaya"
-                className="w-full sm:w-auto px-6 h-12 rounded-xl bg-volt-accent text-primary font-display text-sm font-bold flex items-center justify-center gap-2 hover:brightness-95 active:scale-95 transition-all whitespace-nowrap"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>Mulai Orkestra AI</span>
-              </Link>
+            <div className="lg:col-span-4 flex lg:justify-end">
               <button
                 type="button"
                 onClick={() => scrollToSection('katalog-section')}
-                className="w-full sm:w-auto px-5 h-12 rounded-xl bg-white/10 text-surface-white hover:bg-white/20 font-display text-sm font-semibold flex items-center justify-center gap-2 active:scale-95 transition-all whitespace-nowrap"
+                className="w-full lg:w-auto px-6 h-12 rounded-xl bg-volt-accent text-primary font-display text-sm font-bold flex items-center justify-center gap-2 hover:brightness-95 active:scale-95 transition-all whitespace-nowrap"
               >
-                <span>Belanja Kurasi</span>
+                <span>Belanja Sekarang</span>
                 <ShoppingBag className="w-4 h-4" />
               </button>
             </div>
@@ -435,12 +391,6 @@ export function LookbookView({
                 <span className="font-display text-xs font-bold uppercase tracking-wider text-primary">
                   Bantuan
                 </span>
-                <Link
-                  to="/orkestra-gaya"
-                  className="text-sm text-on-surface-variant hover:text-primary transition-colors text-left"
-                >
-                  Orkestra Gaya AI (Foto)
-                </Link>
                 <Link
                   to="/panduan-ukuran"
                   className="text-sm text-on-surface-variant hover:text-primary transition-colors text-left"

@@ -16,15 +16,7 @@ export type UserRole = 'customer' | 'admin';
 
 export type GarmentSize = 'S' | 'M' | 'L' | 'XL';
 
-export type CatalogCategory =
-  | 'Semua'
-  | 'Pria'
-  | 'Wanita'
-  | 'Outerwear'
-  | 'Tees'
-  | 'Bottoms'
-  | 'Topi & Aksesoris'
-  | 'Skincare';
+export type CatalogCategory = 'Semua' | 'Pria' | 'Wanita' | 'Outerwear' | 'Tees' | 'Bottoms';
 
 export interface StyleOrchestraSectionItem {
   title: string;

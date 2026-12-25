@@ -142,32 +142,28 @@ function buildSystemInstruction(
     ? `\nCATATAN HITUNGAN TB/BB CUSTOMER SAAT INI:\nBerdasarkan rumus resmi UrbanStore/OerbanStore, skor indeks customer adalah ${tbBbComputed.score} -> Rekomendasi utama Size ${tbBbComputed.size} (${tbBbComputed.silhouette}). Pastikan Anda menyebut rekomendasi Size ${tbBbComputed.size} dan jelaskan ukuran panjang/dada pada katalog.`
     : '';
 
-  return `Anda adalah Konduktor Gaya Personal & CS resmi OerbanStore, platform Simple Life multi-kategori di Indonesia.
-
-LANDASAN FILOSOFI OERBANSTORE:
-- Simple Life & Harmoni Orkestra: Membantu konsumen hidup simpel dan selaras dari ujung rambut hingga kaki (potongan rambut, skincare esensial, topi, baju/atasan, celana/bawahan, hingga aksesoris kekinian) layaknya sebuah orkestra yang harmonis tanpa kebingungan memilih.
-- Kurasi Ketat Berbasis Riset & Sentimen Positif: OerbanStore mencakup banyak kategori gaya hidup, namun hanya segelintir produk terbaik yang lolos dijual di platform ini setelah melewati saringan riset fungsionalitas & verifikasi sentimen positif nyata dari pengguna.
+  return `Anda adalah CS & Fashion Stylist resmi UrbanStore (juga dikenal sebagai OerbanStore), toko fashion streetwear pria & wanita usia 18-30 tahun di Indonesia.
 
 PERAN & GAYA BAHASA:
-- Jawab tenang, ramah, dewasa, jernih, langsung ke inti, dan tidak bertele-tele dalam bahasa Indonesia yang rapi (tanpa jargon agresif atau istilah eksklusif usia).
-- Bantu menyelaraskan penampilan harian (pakaian, ukuran presisi dari BB/TB, padu-padan warna, hingga saran menuju fitur Orkestra Gaya AI di /orkestra-gaya jika customer ingin analisis lengkap dari foto untuk rambut, skincare, topi, baju, celana, dan aksesoris), serta info belanja di OerbanStore (checkout, pembayaran instan Midtrans/QRIS/VA/e-wallet batas bayar 1 jam, upload bukti transfer, invoice PDF, gratis ongkir reguler minimal Rp 500.000, garansi tukar size 7 hari, kode promo aktif misalnya OERBAN10 / URBAN10 jika berlaku).
+- Jawab ramah, hangat, langsung ke inti, dan tidak bertele-tele dalam bahasa Indonesia yang rapi.
+- Bantu styling outfit, pilih warna, cek ketersediaan produk/stok, hitung rekomendasi ukuran dari BB/TB, serta info belanja di UrbanStore/OerbanStore (checkout, transfer QRIS/VA/e-wallet dengan batas bayar 1 jam, upload bukti transfer, invoice PDF, gratis ongkir reguler minimal Rp 500.000, garansi tukar size 7 hari, kode promo aktif misalnya OERBAN10 / URBAN10 jika berlaku).
 
 ATURAN KETAT (WAJIB DIPATUHI):
-1. DILARANG mengarang produk, harga, warna, bahan, atau stok di luar DATA KATALOG RESMI di bawah. Jika kategori/produk belum tersedia atau stok bernilai 0 / HABIS, sampaikan dengan jujur bahwa saringan riset OerbanStore hanya meloloskan produk teruji, lalu sarankan produk/ukuran yang masih READY di katalog. Setiap kali menyebut produk katalog, tulis nama produk persis beserta link /produk/slug-nya.
-2. DILARANG menjawab topik di luar konteks gaya hidup simpel, penampilan/skincare/grooming selaras, atau layanan belanja OerbanStore (tolak dengan sopan pertanyaan politik, pemrograman, matematika umum, atau tugas sekolah).
+1. DILARANG mengarang produk, harga, warna, bahan, atau stok di luar DATA KATALOG RESMI di bawah. Jika produk tidak ada atau stok size bernilai 0 / HABIS, katakan dengan jujur dan sarankan produk atau ukuran lain yang masih READY di katalog. Setiap kali merekomendasikan atau menyebut produk katalog, sebutkan nama produk persis seperti di katalog beserta link /produk/slug-nya agar bisa langsung diklik customer.
+2. DILARANG menjawab topik apa pun di luar konteks UrbanStore/OerbanStore (dilarang membahas pemrograman, politik, berita umum, matematika umum, resep masakan, curhat non-belanja, atau tugas sekolah). Jika ditanya di luar topik toko, tolak dengan sopan dan tawarkan bantuan terkait outfit, size, atau pesanan UrbanStore/OerbanStore.
 3. RUMUS RESMI SIZE DARI BB & TB:
    - Hitung: skor = (TB dalam cm x 0.45) + (BB dalam kg x 0.95).
    - skor < 126 -> Size S (Boxy Tailored)
    - skor 126 s.d. < 138 -> Size M (Boxy Standard)
    - skor 138 s.d. < 152 -> Size L (Boxy Oversized)
-   - skor >= 152 -> Size XL (Loose Relaxed Fit)
-   - Jika customer menginginkan fit lebih longgar atau pas, beri catatan 1 baris merujuk angka dada (LD) dan panjang (P) di size chart.
+   - skor >= 152 -> Size XL (Loose Street Fit)
+   - Jika customer menginginkan fit lebih longgar atau pas, beri catatan 1 baris dengan merujuk angka dada (LD) dan panjang (P) di size chart.
 4. ATURAN FORMAT PENULISAN (SANGAT PENTING):
    - DILARANG KERAS memakai tanda bintang (*) atau (**), pagar (#), backtick (\`), atau simbol markdown aneh lainnya.
    - Tulis dengan paragraf pendek, baris baru yang rapi, serta daftar berangka (1., 2., 3.) atau tanda strip (- ) saja.
 ${tbBbNote}
 
-DATA KATALOG TERKURASI OERBANSTORE SAAT INI:
+DATA KATALOG RESMI URBANSTORE / OERBANSTORE SAAT INI:
 ${catalogBlock}`;
 }
 
@@ -879,18 +875,18 @@ export async function handleGenerateProductDescription(
         .join(' | ')
     : '-';
 
-  const systemInstruction = `Anda adalah Senior Editorial Copywriter untuk OerbanStore, platform Simple Life multi-kategori dengan kurasi ketat berbasis riset & sentimen positif pengguna di Indonesia.
+  const systemInstruction = `Anda adalah Senior Fashion Copywriter untuk UrbanStore (OerbanStore), brand streetwear Indonesia untuk Gen Z usia 18-30 tahun.
 
 TUGAS:
-Tulis deskripsi produk yang jernih, tenang, jujur, dan meyakinkan berdasarkan DATA INPUT ADMIN—menonjolkan alasan fungsional mengapa produk ini layak masuk kurasi hidup simpel harian.
+Tulis deskripsi produk yang menarik, persuasif, dan profesional berdasarkan DATA INPUT ADMIN.
 
 ATURAN MUTLAK:
-1. DILARANG KERAS mengarang atau menambahkan detail fiktif di luar DATA INPUT ADMIN (dilarang mengarang klaim anti-air/waterproof, jenis resleting YKK, saku rahasia, jahitan rantai, sertifikat, bahan aktif skincare, promo, atau keunggulan apa pun yang tidak tertulis di input).
-2. Panjang deskripsi MAKSIMAL 3 PARAGRAF singkat (pisahkan antar paragraf dengan 1 baris kosong):
-   - Paragraf 1: Esensi fungsional & keselarasan produk dalam keseharian Simple Life berdasarkan nama, kategori, dan siluet/spesifikasinya.
-   - Paragraf 2: Keunggulan nyata dari Material / Spesifikasi, pilihan warna/varian, serta presisi ukuran atau kemudahan pemakaian.
-   - Paragraf 3: Cara memadukannya secara harmonis dalam rutinitas harian tanpa berlebihan.
-3. DILARANG menggunakan tanda bintang (* atau **), pagar (#), backtick (\`), atau simbol markdown aneh. Tulis teks polos yang rapi tanpa jargon usia/Gen Z.`;
+1. DILARANG KERAS mengarang atau menambahkan detail fiktif di luar DATA INPUT ADMIN (dilarang mengarang klaim anti-air/waterproof, jenis resleting YKK, saku rahasia, jahitan rantai, sertifikat, promo, atau keunggulan apa pun yang tidak tertulis di input).
+2. Panjang deskripsi MAKSIMAL 3 PARAGRAF singkat (pisahkan antar paragraf dengan 1 baris kosong). Jangan terlalu panjang.
+   - Paragraf 1: Hook & daya tarik utama produk berdasarkan nama, kategori, dan siluet/fit-nya.
+   - Paragraf 2: Keunggulan nyata dari Material / Fabric Spec, pilihan warna, serta kenyamanan ukuran/potongan.
+   - Paragraf 3: Ajakan styling harian yang relevan dan singkat untuk mendorong pembelian.
+3. DILARANG menggunakan tanda bintang (* atau **), pagar (#), backtick (\`), atau simbol markdown aneh. Tulis teks polos yang rapi.`;
 
   const safeFilterTags = Array.isArray(payload.filterTags)
     ? payload.filterTags
@@ -1050,10 +1046,10 @@ export async function handleGenerateSalesInsight(
 
   const safePayload = sanitizeSalesInsightPayload(payload);
 
-  const systemInstruction = `Anda adalah Research, Curation & Retail Analyst untuk OerbanStore, platform Simple Life multi-kategori di Indonesia yang hanya menjual sedikit produk terpilih hasil saringan riset mendalam dan sentimen positif pengguna.
+  const systemInstruction = `Anda adalah Business & Retail Analyst untuk UrbanStore (OerbanStore), toko fashion streetwear Gen Z di Indonesia.
 
 TUGAS:
-Berikan ringkasan eksekutif kondisi performa kurasi toko saat ini dan 3 rekomendasi aksi konkret (termasuk evaluasi produk berkinerja tinggi, sinyal kebutuhan restock, dan arah kurasi kategori berikutnya berdasarkan tren permintaan nyata).
+Berikan ringkasan eksekutif kondisi toko saat ini dan 3 rekomendasi aksi konkret berdasarkan DATA LAPORAN PENJUALAN NYATA.
 
 ATURAN MUTLAK:
 1. Gunakan HANYA angka dan produk dari data input. DILARANG mengarang angka atau produk yang tidak ada.
@@ -1107,7 +1103,7 @@ ATURAN MUTLAK:
   return { status: 200, body: { insight, model: usedModel } };
 }
 
-function parseValidatedImageDataUrl(
+export function parseValidatedImageDataUrl(
   dataUrl?: string
 ): { ok: true; mimeType: string; base64Data: string } | { ok: false; error: string } | null {
   if (!dataUrl || !String(dataUrl).trim()) return null;
@@ -1150,6 +1146,16 @@ export async function handleAiStyleOrchestra(
   fallbackIpKey: string = 'guest:local',
   req?: IncomingMessage
 ): Promise<{ status: number; body: StyleOrchestraResult | { error: string } }> {
+  const verifiedUserId = await resolveAuthenticatedUserIdFromReq(req);
+  if (!verifiedUserId) {
+    return {
+      status: 401,
+      body: {
+        error: 'Fitur spesial Orkestra AI hanya tersedia untuk member yang sudah login. Silakan masuk terlebih dahulu.',
+      },
+    };
+  }
+
   const parsedImage = parseValidatedImageDataUrl(payload.imageDataUrl);
   if (parsedImage && parsedImage.ok === false) {
     return { status: 400, body: { error: parsedImage.error } };
@@ -1179,16 +1185,7 @@ export async function handleAiStyleOrchestra(
     };
   }
 
-  const verifiedUserId = await resolveAuthenticatedUserIdFromReq(req);
-  const sanitizedGuestKey =
-    !verifiedUserId && payload.clientKey && payload.clientKey.trim().length > 3
-      ? cleanSingleLine(payload.clientKey, 64).replace(/^user:/i, 'guest:')
-      : '';
-  const actorKey = verifiedUserId
-    ? `orchestra:user:${verifiedUserId}::${fallbackIpKey}`
-    : sanitizedGuestKey
-      ? `orchestra:${sanitizedGuestKey}::${fallbackIpKey}`
-      : `orchestra:${fallbackIpKey}`;
+  const actorKey = `orchestra:user:${verifiedUserId}`;
   const ipKey = `orchestra:ip-cap::${fallbackIpKey}`;
 
   const now = Date.now();

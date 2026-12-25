@@ -3,12 +3,12 @@ import type { Product } from '../types.ts';
 export const DEFAULT_SITE_ORIGIN = 'https://www.oerbanstore.my.id';
 export const DEFAULT_SITE_NAME = 'OerbanStore';
 export const DEFAULT_TWITTER_HANDLE = '@oerbanstore';
-export const DEFAULT_SITE_TITLE = 'OerbanStore — Simple Life, Orkestra Gaya AI & Kurasi Ketat';
+export const DEFAULT_SITE_TITLE = 'OerbanStore — Streetwear Heavyweight 24s & Fit Presisi 1:1';
 export const DEFAULT_SITE_DESCRIPTION =
-  'Unggah foto & data singkat: AI menyelaraskan rambut, skincare, topi, baju, celana & aksesoris. Banyak kategori, hanya produk lolos riset & sentimen positif!';
+  'Streetwear heavyweight 24s anti-melar dengan kalkulator fit BB/TB presisi 1:1, garansi tukar size gratis 7 hari, & kirim cepat se-Indonesia. Cek koleksi!';
 export const DEFAULT_OG_IMAGE_PATH = '/og-banner.png';
 export const DEFAULT_OG_IMAGE_ALT =
-  'OerbanStore — Platform Simple Life & AI Style Orchestra dengan Kurasi Ketat Berbasis Riset dan Sentimen Positif';
+  'OerbanStore — Streetwear Heavyweight 24s dengan Cutting Presisi 1:1, Kalkulator Fit BB/TB, dan Garansi Tukar Size Gratis 7 Hari';
 
 export function inferImageMimeType(imageUrl: string): string {
   const clean = String(imageUrl || '').split('?')[0].toLowerCase();
@@ -62,9 +62,9 @@ export function buildHomeJsonLd(origin?: string): Record<string, unknown> {
         url: base,
         logo: `${base}/favicon.svg`,
         image: `${base}${DEFAULT_OG_IMAGE_PATH}`,
-        slogan: 'Simple Life, Orchestrated by AI.',
+        slogan: 'Cutting Presisi 1:1. Anti Salah Size.',
         description:
-          'Platform Simple Life multi-kategori di Indonesia dengan fitur AI Style Orchestra (penyelaras rambut, skincare, topi, baju, celana, dan aksesoris dari foto) serta kurasi produk super ketat berbasis riset dan sentimen positif pengguna.',
+          'Brand streetwear heavyweight Indonesia dengan bahan katun 24s anti-melar, kalkulator fit BB/TB presisi 1:1, dan garansi tukar size gratis 7 hari.',
       },
       {
         '@type': 'WebSite',

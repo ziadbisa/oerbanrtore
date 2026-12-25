@@ -114,7 +114,6 @@ export default function App() {
         {/* Storefront Public & Protected User Routes */}
         <Route element={<StorefrontLayout />}>
           <Route path="/" element={<LookbookPage />} />
-          <Route path="/orkestra-gaya" element={<StyleOrchestraPage />} />
           <Route path="/koleksi" element={<CatalogPage />} />
           <Route path="/produk/:slug" element={<ProductDetailPage />} />
           <Route path="/keranjang" element={<CartPage />} />
@@ -135,6 +134,7 @@ export default function App() {
 
           {/* Protected User Routes */}
           <Route element={<ProtectedRoute />}>
+            <Route path="/orkestra-gaya" element={<StyleOrchestraPage />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/pesanan" element={<OrdersPage />} />
             <Route path="/pesanan/:orderNumber" element={<OrderDetailPage />} />

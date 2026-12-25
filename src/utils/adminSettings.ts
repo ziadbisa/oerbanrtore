@@ -60,7 +60,7 @@ export const ADMIN_SETTINGS_STORAGE_KEY = 'oerbanstore_admin_settings_v1';
 export const DEFAULT_ADMIN_SETTINGS: AdminStoreSettings = {
   storefront: {
     storeName: 'OERBANSTORE',
-    tagline: 'Simple Life & AI Style Orchestra · Kurasi Riset Ketat',
+    tagline: 'Editorial Streetwear Indonesia · Info Size Super Jelas',
     logoUrl: '/favicon.ico',
     faviconUrl: '/favicon.ico',
     whatsappCs: '6281234567890',
@@ -75,9 +75,9 @@ export const DEFAULT_ADMIN_SETTINGS: AdminStoreSettings = {
     banners: [
       {
         id: 'hero-1',
-        title: 'SIMPLE LIFE — HARMONI GAYA SEHARI-HARI',
-        subtitle: 'Orkestra gaya personal AI & multi-kategori pilihan hasil riset ketat dan sentimen positif.',
-        ctaLabel: 'Mulai Orkestra AI',
+        title: 'DROP 04 — HEAVYWEIGHT SERIES',
+        subtitle: 'Kaos boxy 24s & outerwear utilitarian dengan panduan ukuran presisi.',
+        ctaLabel: 'Jelajah Koleksi',
         imageUrl: '',
         isActive: true,
       },
@@ -109,16 +109,7 @@ export const DEFAULT_ADMIN_SETTINGS: AdminStoreSettings = {
     autoCompleteDays: 5,
   },
   products: {
-    activeCategories: [
-      'Semua',
-      'Pria',
-      'Wanita',
-      'Outerwear',
-      'Tees',
-      'Bottoms',
-      'Topi & Aksesoris',
-      'Skincare',
-    ],
+    activeCategories: ['Semua', 'Pria', 'Wanita', 'Outerwear', 'Tees', 'Bottoms'],
     defaultSizes: ['S', 'M', 'L', 'XL'],
     defaultColors: 'Obsidian Black, Washed Charcoal, Stone Grey, Olive Drab, Sand',
     lowStockThreshold: 2,
