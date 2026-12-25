@@ -93,16 +93,16 @@ test('resolveAllowedMidtransFinishOrigin prevents open-redirect origin injection
   assert.equal(
     resolveAllowedMidtransFinishOrigin({
       requestedOrigin: 'https://evil-phishing.example',
-      configuredSiteUrl: 'https://oerbanrtore.vercel.app',
-      requestHost: 'oerbanrtore.vercel.app',
+      configuredSiteUrl: 'https://www.oerbanstore.my.id',
+      requestHost: 'www.oerbanstore.my.id',
     }),
-    'https://oerbanrtore.vercel.app'
+    'https://www.oerbanstore.my.id'
   );
 
   assert.equal(
     resolveAllowedMidtransFinishOrigin({
       requestedOrigin: 'http://localhost:3000',
-      configuredSiteUrl: 'https://oerbanrtore.vercel.app',
+      configuredSiteUrl: 'https://www.oerbanstore.my.id',
       requestHost: 'localhost:3000',
     }),
     'http://localhost:3000'
@@ -112,7 +112,17 @@ test('resolveAllowedMidtransFinishOrigin prevents open-redirect origin injection
   assert.equal(
     resolveAllowedMidtransFinishOrigin({
       requestedOrigin: 'http://localhost:3000',
-      configuredSiteUrl: 'https://oerbanrtore.vercel.app',
+      configuredSiteUrl: 'https://www.oerbanstore.my.id',
+      requestHost: 'www.oerbanstore.my.id',
+    }),
+    'https://www.oerbanstore.my.id'
+  );
+
+  // Still permits Vercel preview host when matching request host
+  assert.equal(
+    resolveAllowedMidtransFinishOrigin({
+      requestedOrigin: 'https://oerbanrtore.vercel.app',
+      configuredSiteUrl: 'https://www.oerbanstore.my.id',
       requestHost: 'oerbanrtore.vercel.app',
     }),
     'https://oerbanrtore.vercel.app'

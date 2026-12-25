@@ -16,7 +16,7 @@ const PAYMENT_CHANNEL_MAP: Record<PaymentMethodId, MidtransSnapEnabledPayment[]>
   shopeepay: ['shopeepay'],
 };
 
-const CANONICAL_DEFAULT_ORIGIN = 'https://oerbanrtore.vercel.app';
+const CANONICAL_DEFAULT_ORIGIN = 'https://www.oerbanstore.my.id';
 
 /**
  * Maps OerbanStore payment method identifiers to Midtrans Snap `enabled_payments`.
@@ -88,10 +88,11 @@ export function resolveAllowedMidtransFinishOrigin(params: {
   const host = (params.requestHost || '').trim().toLowerCase();
   if (host) {
     const isLocalHost = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
+    const isCustomDomain = /^(www\.)?oerbanstore\.my\.id$/.test(host);
     const isAllowedVercelPreview = /^oerbanrtore(-[a-z0-9-]+)?\.vercel\.app$/.test(host);
     if (isLocalHost) {
       allowedOrigins.add(`http://${host}`);
-    } else if (isAllowedVercelPreview) {
+    } else if (isCustomDomain || isAllowedVercelPreview) {
       allowedOrigins.add(`https://${host}`);
     }
   }

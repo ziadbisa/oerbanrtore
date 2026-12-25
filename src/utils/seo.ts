@@ -1,6 +1,6 @@
 import type { Product } from '../types.ts';
 
-export const DEFAULT_SITE_ORIGIN = 'https://oerbanrtore.vercel.app';
+export const DEFAULT_SITE_ORIGIN = 'https://www.oerbanstore.my.id';
 export const DEFAULT_SITE_NAME = 'OerbanStore';
 export const DEFAULT_TWITTER_HANDLE = '@oerbanstore';
 export const DEFAULT_SITE_TITLE = 'OerbanStore — Streetwear Heavyweight 24s & Fit Presisi 1:1';

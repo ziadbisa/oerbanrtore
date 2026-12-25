@@ -80,7 +80,7 @@ export function SeoHead({
       try {
         return new URL(origin).host;
       } catch {
-        return 'oerbanrtore.vercel.app';
+        return 'www.oerbanstore.my.id';
       }
     })();
     const cleanDescription = truncateMetaDescription(description, 158);

@@ -7,28 +7,28 @@ import {
 } from './ogMetaService.ts';
 
 test('buildOgPayloadForPath emits complete website OG and Twitter metadata for home and static routes', async () => {
-  const origin = 'https://oerbanrtore.vercel.app';
+  const origin = 'https://www.oerbanstore.my.id';
   const home = await buildOgPayloadForPath('/', origin);
   assert.equal(home.ogType, 'website');
-  assert.equal(home.canonicalUrl, 'https://oerbanrtore.vercel.app/');
-  assert.equal(home.imageUrl, 'https://oerbanrtore.vercel.app/og-banner.png');
+  assert.equal(home.canonicalUrl, 'https://www.oerbanstore.my.id/');
+  assert.equal(home.imageUrl, 'https://www.oerbanstore.my.id/og-banner.png');
   assert.equal(home.imageMimeType, 'image/png');
   assert.equal(home.imageWidth, 1200);
   assert.equal(home.imageHeight, 630);
 
   const sizeGuide = await buildOgPayloadForPath('/panduan-ukuran', origin);
-  assert.equal(sizeGuide.canonicalUrl, 'https://oerbanrtore.vercel.app/panduan-ukuran');
+  assert.equal(sizeGuide.canonicalUrl, 'https://www.oerbanstore.my.id/panduan-ukuran');
   assert.match(sizeGuide.title, /Panduan Ukuran/);
 });
 
 test('buildOgPayloadForPath emits product OG metadata and renders XSS-safe HTML document', async () => {
-  const origin = 'https://oerbanrtore.vercel.app';
+  const origin = 'https://www.oerbanstore.my.id';
   const prod = await buildOgPayloadForPath('/produk/heavyweight-boxy-tee-charcoal', origin);
   assert.equal(prod.ogType, 'product');
   assert.equal(prod.productPrice, 189000);
   assert.equal(prod.productAvailability, 'instock');
   assert.equal(prod.imageMimeType, 'image/webp');
-  assert.match(prod.imageUrl, /^https:\/\/oerbanrtore\.vercel\.app\/og-products\/boxy-tee-charcoal\.webp$/);
+  assert.match(prod.imageUrl, /^https:\/\/www\.oerbanstore\.my\.id\/og-products\/boxy-tee-charcoal\.webp$/);
 
   const html = renderOgHtmlDocument(prod, origin);
   assert.match(html, /property="og:image:url"/);

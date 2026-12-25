@@ -1,47 +1,47 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://oerbanrtore.vercel.app/</loc>
+    <loc>https://www.oerbanstore.my.id/</loc>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://oerbanrtore.vercel.app/koleksi</loc>
+    <loc>https://www.oerbanstore.my.id/koleksi</loc>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://oerbanrtore.vercel.app/panduan-ukuran</loc>
+    <loc>https://www.oerbanstore.my.id/panduan-ukuran</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://oerbanrtore.vercel.app/kebijakan-retur</loc>
+    <loc>https://www.oerbanstore.my.id/kebijakan-retur</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://oerbanrtore.vercel.app/produk/heavyweight-boxy-tee-charcoal</loc>
+    <loc>https://www.oerbanstore.my.id/produk/heavyweight-boxy-tee-charcoal</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://oerbanrtore.vercel.app/produk/cropped-utility-jacket-stone-grey</loc>
+    <loc>https://www.oerbanstore.my.id/produk/cropped-utility-jacket-stone-grey</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://oerbanrtore.vercel.app/produk/acid-hoodie-sand</loc>
+    <loc>https://www.oerbanstore.my.id/produk/acid-wash-hoodie-vintage-sand</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://oerbanrtore.vercel.app/produk/relaxed-cargo-pants-olive-drab</loc>
+    <loc>https://www.oerbanstore.my.id/produk/relaxed-cargo-pants-olive-drab</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://oerbanrtore.vercel.app/produk/boxy-workshirt-obsidian</loc>
+    <loc>https://www.oerbanstore.my.id/produk/boxy-ripstop-workshirt-obsidian</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>

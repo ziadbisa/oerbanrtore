@@ -12,4 +12,4 @@ Disallow: /register
 Disallow: /lupa-password
 Disallow: /reset-password
 
-Sitemap: https://oerbanrtore.vercel.app/sitemap.xml
+Sitemap: https://www.oerbanstore.my.id/sitemap.xml

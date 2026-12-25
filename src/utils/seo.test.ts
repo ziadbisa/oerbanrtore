@@ -37,10 +37,10 @@ const SAMPLE_PRODUCT: Product = {
 
 test('buildCanonicalUrl strips query params, hashes, and trailing slashes', () => {
   assert.equal(
-    buildCanonicalUrl('/produk/acid-hoodie-sand?size=L#detail', 'https://oerbanrtore.vercel.app/'),
-    'https://oerbanrtore.vercel.app/produk/acid-hoodie-sand'
+    buildCanonicalUrl('/produk/acid-wash-hoodie-vintage-sand?size=L#detail', 'https://www.oerbanstore.my.id/'),
+    'https://www.oerbanstore.my.id/produk/acid-wash-hoodie-vintage-sand'
   );
-  assert.equal(buildCanonicalUrl('/', 'https://oerbanrtore.vercel.app'), 'https://oerbanrtore.vercel.app/');
+  assert.equal(buildCanonicalUrl('/', 'https://www.oerbanstore.my.id'), 'https://www.oerbanstore.my.id/');
 });
 
 test('truncateMetaDescription collapses whitespace and truncates cleanly at word boundary', () => {
@@ -58,13 +58,13 @@ test('buildHomeJsonLd and buildProductJsonLd emit valid Schema.org graph structu
   assert.equal(inferImageMimeType('/assets/tee.webp?v=1'), 'image/webp');
   assert.equal(inferImageMimeType('/assets/banner.jpg'), 'image/jpeg');
 
-  const home = buildHomeJsonLd('https://oerbanrtore.vercel.app') as { '@graph': Array<Record<string, unknown>> };
+  const home = buildHomeJsonLd('https://www.oerbanstore.my.id') as { '@graph': Array<Record<string, unknown>> };
   assert.equal(home['@graph'].length, 2);
   assert.equal(home['@graph'][0]['@type'], 'Organization');
-  assert.equal(home['@graph'][0]['image'], 'https://oerbanrtore.vercel.app/og-banner.png');
+  assert.equal(home['@graph'][0]['image'], 'https://www.oerbanstore.my.id/og-banner.png');
   assert.equal(home['@graph'][1]['@type'], 'WebSite');
 
-  const inStockGraph = buildProductJsonLd(SAMPLE_PRODUCT, 'https://oerbanrtore.vercel.app') as {
+  const inStockGraph = buildProductJsonLd(SAMPLE_PRODUCT, 'https://www.oerbanstore.my.id') as {
     '@graph': Array<Record<string, unknown>>;
   };
   assert.equal(inStockGraph['@graph'][0]['@type'], 'BreadcrumbList');
@@ -74,7 +74,7 @@ test('buildHomeJsonLd and buildProductJsonLd emit valid Schema.org graph structu
 
   const soldOutGraph = buildProductJsonLd(
     { ...SAMPLE_PRODUCT, soldOut: true },
-    'https://oerbanrtore.vercel.app'
+    'https://www.oerbanstore.my.id'
   ) as { '@graph': Array<Record<string, unknown>> };
   const soldOutNode = soldOutGraph['@graph'][1] as { offers: { availability: string } };
   assert.equal(soldOutNode.offers.availability, 'https://schema.org/OutOfStock');

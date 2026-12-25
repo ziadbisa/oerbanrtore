@@ -319,7 +319,7 @@ export function renderOgHtmlDocument(meta: OgRenderPayload, origin: string): str
     try {
       return new URL(origin).host;
     } catch {
-      return 'oerbanrtore.vercel.app';
+      return 'www.oerbanstore.my.id';
     }
   })();
 
@@ -406,7 +406,7 @@ export function renderOgHtmlDocument(meta: OgRenderPayload, origin: string): str
 }
 
 export async function handleOgMetaRequest(req: IncomingMessage, res: ServerResponse) {
-  const reqUrl = new URL(req.url || '/', 'https://oerbanrtore.vercel.app');
+  const reqUrl = new URL(req.url || '/', 'https://www.oerbanstore.my.id');
   const rawPathParam = reqUrl.searchParams.get('path') || '/';
   const rawForwarded = req.headers['x-forwarded-host'];
   const rawHost = Array.isArray(rawForwarded)
