@@ -52,7 +52,7 @@ const INITIAL_WELCOME_MESSAGE: ChatMessage = {
   id: 'welcome',
   role: 'assistant',
   text: [
-    'Halo! Saya CS & Stylist UrbanStore (OerbanStore).',
+    'Halo! Saya CS & Stylist resmi OerbanStore.',
     'Saya siap bantu cek stok katalog, rekomendasi outfit, dan hitung ukuran ideal dari tinggi & berat badan Anda.',
     '',
     'Contoh: "Kak TB 172 BB 65 enaknya pakai size apa?"',
@@ -341,7 +341,7 @@ export function AiCustomerServiceWidget() {
                   id="ai-cs-dialog-title"
                   className="font-display text-xs font-bold uppercase tracking-wider truncate"
                 >
-                  CS &amp; Stylist UrbanStore
+                  CS &amp; Stylist OerbanStore
                 </h2>
                 <span className="font-mono text-[10px] text-white/80 block tabular-nums">
                   {evaluatedQuota.exhausted

@@ -208,7 +208,7 @@ export function buildWhatsAppHandoffUrl(
   lastUserMessage?: string
 ): string {
   const lines = [
-    'Halo Admin CS UrbanStore (OerbanStore),',
+    'Halo Admin CS OerbanStore,',
     `Saya ingin lanjut konsultasi via WhatsApp (No. WA saya: +${customerWaNormalized}).`,
   ];
   if (lastUserMessage?.trim()) {

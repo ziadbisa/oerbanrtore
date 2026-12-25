@@ -10,7 +10,16 @@
       ]
     },
     {
-      "source": "/(admin|api)/(.*)",
+      "source": "/admin/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/api/(ai-|midtrans-)(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -50,7 +59,29 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|robots\\.txt|sitemap\\.xml|favicon\\.|og-banner\\.png).*)",
+      "source": "/(koleksi|panduan-ukuran|kebijakan-retur)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|Discordbot|LinkedInBot|Pinterest|Applebot|Googlebot|bingbot|OpenGraph|opengraph|Metatags|Iframely|curl|Wget|python-requests|node-fetch|axios|undici|PostmanRuntime|SemrushBot|AhrefsBot).*"
+        }
+      ],
+      "destination": "/api/og-meta?path=/$1"
+    },
+    {
+      "source": "/produk/(.*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|Discordbot|LinkedInBot|Pinterest|Applebot|Googlebot|bingbot|OpenGraph|opengraph|Metatags|Iframely|curl|Wget|python-requests|node-fetch|axios|undici|PostmanRuntime|SemrushBot|AhrefsBot).*"
+        }
+      ],
+      "destination": "/api/og-meta?path=/produk/$1"
+    },
+    {
+      "source": "/((?!api/|robots\\.txt|sitemap\\.xml|favicon\\.|og-banner\\.png|og-products/).*)",
       "destination": "/index.html"
     }
   ]

@@ -7,6 +7,7 @@ import {
   buildCanonicalUrl,
   buildHomeJsonLd,
   buildProductJsonLd,
+  inferImageMimeType,
   truncateMetaDescription,
 } from './seo.ts';
 import type { Product } from '../types.ts';
@@ -53,6 +54,9 @@ test('buildHomeJsonLd and buildProductJsonLd emit valid Schema.org graph structu
   assert.equal(DEFAULT_OG_IMAGE_PATH, '/og-banner.png');
   assert.ok(DEFAULT_SITE_TITLE.length >= 40 && DEFAULT_SITE_TITLE.length <= 65);
   assert.ok(DEFAULT_SITE_DESCRIPTION.length >= 110 && DEFAULT_SITE_DESCRIPTION.length <= 160);
+  assert.equal(inferImageMimeType('/og-banner.png'), 'image/png');
+  assert.equal(inferImageMimeType('/assets/tee.webp?v=1'), 'image/webp');
+  assert.equal(inferImageMimeType('/assets/banner.jpg'), 'image/jpeg');
 
   const home = buildHomeJsonLd('https://oerbanrtore.vercel.app') as { '@graph': Array<Record<string, unknown>> };
   assert.equal(home['@graph'].length, 2);

@@ -79,11 +79,14 @@ export function LookbookView({
 
             {/* Mobile-only Hero Overlay Copy (aria-hidden so DOM has exactly one semantic H1) */}
             <div aria-hidden="true" className="relative z-10 flex flex-col gap-3 lg:hidden">
+              <span className="self-start px-2.5 py-1 rounded-full bg-volt-accent text-primary font-mono text-[10px] font-bold uppercase tracking-wider">
+                HEAVYWEIGHT 24S · FIT PRESISI 1:1
+              </span>
               <p className="font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-surface-white leading-[0.95] text-balance">
                 REBUT GAYA LO.
               </p>
               <p className="text-sm text-surface-container-highest/90 line-clamp-2 max-w-md">
-                Streetwear heavyweight dengan ukuran presisi dan cutting nyaman untuk aktivitas harian.
+                Katun tebal anti-melar dengan kalkulator fit BB/TB &amp; garansi tukar size gratis 7 hari.
               </p>
               <div className="flex items-center gap-2.5 pt-2">
                 <button
@@ -111,12 +114,15 @@ export function LookbookView({
           {/* Primary Semantic Hero Copy Panel (single H1 in DOM) */}
           <div className="sr-only lg:not-sr-only lg:flex lg:col-span-5 flex-col justify-between p-12 bg-primary text-on-primary order-1">
             <div className="flex flex-col gap-5 my-auto py-8">
+              <span className="self-start px-3 py-1 rounded-full bg-volt-accent text-primary font-mono text-[11px] font-bold uppercase tracking-wider">
+                HEAVYWEIGHT 24S · FIT PRESISI 1:1
+              </span>
               <h1 className="font-display text-5xl xl:text-6xl font-bold uppercase tracking-tight text-surface-white leading-[0.95] text-balance">
                 <span className="sr-only">OerbanStore Streetwear Heavyweight Indonesia — </span>
                 REBUT GAYA LO.
               </h1>
               <p className="text-base text-surface-container-highest/85 leading-relaxed max-w-md">
-                Streetwear heavyweight dengan ukuran presisi dan cutting nyaman untuk aktivitas harian.
+                Katun tebal anti-melar dengan kalkulator fit BB/TB presisi 1:1 dan garansi tukar size gratis 7 hari.
               </p>
               <div className="flex items-center gap-3 pt-2">
                 <button

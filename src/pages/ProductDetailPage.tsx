@@ -77,6 +77,7 @@ export function ProductDetailPage() {
         productPrice={product.price}
         productCurrency="IDR"
         productAvailability={product.soldOut ? 'oos' : 'instock'}
+        productCategory={product.category}
         jsonLd={productJsonLd}
       />
       <GarmentView

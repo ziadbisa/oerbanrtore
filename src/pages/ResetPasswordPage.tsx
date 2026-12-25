@@ -90,7 +90,7 @@ export const ResetPasswordPage: React.FC = () => {
               <div className="text-xs leading-relaxed">
                 <p className="font-semibold mb-1">Password berhasil diperbarui</p>
                 <p>
-                  Password baru Anda sudah aktif. Anda dapat langsung melanjutkan berbelanja di UrbanStore.
+                  Password baru Anda sudah aktif. Anda dapat langsung melanjutkan berbelanja di OerbanStore.
                 </p>
               </div>
             </div>

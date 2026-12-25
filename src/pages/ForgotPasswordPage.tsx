@@ -104,7 +104,7 @@ export const ForgotPasswordPage: React.FC = () => {
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <p className="text-xs text-on-surface-variant leading-relaxed">
-              Masukkan email akun UrbanStore yang terdaftar. Kami akan mengirimkan tautan aman untuk membuat password baru.
+              Masukkan email akun OerbanStore yang terdaftar. Kami akan mengirimkan tautan aman untuk membuat password baru.
             </p>
 
             {error && (

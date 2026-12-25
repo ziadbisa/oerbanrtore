@@ -361,7 +361,7 @@ export function AdminSecurityTab() {
               </button>
             </form>
             <p className="text-[11px] text-text-muted -mt-2">
-              Catatan: Pengguna harus sudah mendaftar/login minimal satu kali di UrbanStore sebelum dipromosikan menjadi Admin.
+              Catatan: Pengguna harus sudah mendaftar/login minimal satu kali di OerbanStore sebelum dipromosikan menjadi Admin.
             </p>
 
             <div className="flex flex-col gap-2.5">

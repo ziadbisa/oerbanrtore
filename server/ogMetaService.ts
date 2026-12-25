@@ -1,0 +1,430 @@
+import { createClient } from '@supabase/supabase-js';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { GarmentSize, Product } from '../src/types.ts';
+import { formatIDR } from '../src/utils/formatters.ts';
+import { resolveAllowedMidtransFinishOrigin } from '../src/utils/midtrans.ts';
+import { isSafeInternalPath } from '../src/utils/security.ts';
+import {
+  DEFAULT_OG_IMAGE_ALT,
+  DEFAULT_OG_IMAGE_PATH,
+  DEFAULT_SITE_DESCRIPTION,
+  DEFAULT_SITE_NAME,
+  DEFAULT_SITE_TITLE,
+  DEFAULT_TWITTER_HANDLE,
+  buildCanonicalUrl,
+  buildHomeJsonLd,
+  buildProductJsonLd,
+  inferImageMimeType,
+  truncateMetaDescription,
+} from '../src/utils/seo.ts';
+import { resolveEnvValue } from './aiCsService.ts';
+
+interface StaticSeedProduct {
+  id: string;
+  slug: string;
+  name: string;
+  category: 'PRIA' | 'WANITA' | 'UNISEX';
+  price: number;
+  rating: number | null;
+  soldCount: number;
+  soldOut?: boolean;
+  image: string;
+  imageAlt: string;
+  fabricSpec: string;
+  fitSilhouette: string;
+  description: string;
+  colorway: string;
+}
+
+const FALLBACK_PRODUCTS: StaticSeedProduct[] = [
+  {
+    id: 'boxy-tee-charcoal',
+    slug: 'heavyweight-boxy-tee-charcoal',
+    name: 'Heavyweight Boxy Tee - Charcoal',
+    category: 'PRIA',
+    price: 189000,
+    rating: 4.9,
+    soldCount: 78,
+    image: '/og-products/boxy-tee-charcoal.webp',
+    imageAlt: 'Flatlay studio kaos boxy heavyweight warna charcoal dengan kerah tebal dan potongan presisi',
+    fabricSpec: '100% Heavy Combed Cotton 24s',
+    fitSilhouette: 'Boxy Oversized',
+    colorway: 'Washed Charcoal',
+    description:
+      'Kaos boxy berstruktur dengan bahan katun tebal yang jatuh tegas tanpa menerawang dan kerah rib 3cm anti-melar.',
+  },
+  {
+    id: 'utility-jacket-stone',
+    slug: 'cropped-utility-jacket-stone-grey',
+    name: 'Cropped Utility Jacket - Stone Grey',
+    category: 'WANITA',
+    price: 349000,
+    rating: 5.0,
+    soldCount: 142,
+    image: '/og-products/utility-jacket-stone.webp',
+    imageAlt: 'Jaket utilitas potongan crop warna abu batu dengan resleting hitam matte dan saku kargo simetris',
+    fabricSpec: 'Water-Repellent Cotton Twill',
+    fitSilhouette: 'Cropped Boxy',
+    colorway: 'Stone Grey',
+    description:
+      'Jaket utilitas berpotongan cropped dengan dua saku dada bervolume, resleting YKK two-way matte black, dan lapisan breathable.',
+  },
+  {
+    id: 'cargo-pants-olive',
+    slug: 'relaxed-cargo-pants-olive-drab',
+    name: 'Relaxed Cargo Pants - Olive Drab',
+    category: 'PRIA',
+    price: 279000,
+    rating: 4.8,
+    soldCount: 64,
+    image: '/og-products/cargo-pants-olive.webp',
+    imageAlt: 'Celana kargo relaxed fit warna olive drab dengan lipatan lutut ergonomis dan belt webbing',
+    fabricSpec: 'Heavy Ripstop Cotton',
+    fitSilhouette: 'Relaxed Wide Straight',
+    colorway: 'Olive Drab',
+    description:
+      'Celana kargo siluet lurus lebar dengan lipatan artikulasi lutut, sabuk webbing terintegrasi, dan saku gusseted.',
+  },
+  {
+    id: 'acid-hoodie-sand',
+    slug: 'acid-wash-hoodie-vintage-sand',
+    name: 'Acid-Wash Hoodie - Vintage Sand',
+    category: 'UNISEX',
+    price: 319000,
+    rating: null,
+    soldCount: 210,
+    soldOut: true,
+    image: '/og-products/acid-hoodie-sand.webp',
+    imageAlt: 'Hoodie oversized acid wash warna pasir antik dengan detail raw hem',
+    fabricSpec: 'Heavyweight Fleece Terry',
+    fitSilhouette: 'Drop-Shoulder Oversized',
+    colorway: 'Vintage Sand',
+    description:
+      'Hoodie fleece tebal dengan proses enzyme acid-wash eksklusif dan detail raw hem pada pinggang serta manset.',
+  },
+  {
+    id: 'ripstop-workshirt-obsidian',
+    slug: 'boxy-ripstop-workshirt-obsidian',
+    name: 'Boxy Ripstop Workshirt - Obsidian',
+    category: 'UNISEX',
+    price: 249000,
+    rating: 4.9,
+    soldCount: 41,
+    image: '/og-products/ripstop-workshirt-obsidian.webp',
+    imageAlt: 'Kemeja kerja boxy lengan pendek bahan ripstop hitam obsidian dengan saku dada utilitas',
+    fabricSpec: 'Micro-Grid Cotton Ripstop',
+    fitSilhouette: 'Boxy Camp Collar',
+    colorway: 'Obsidian Black',
+    description:
+      'Kemeja kerja lengan pendek dari tenunan micro-grid ripstop yang ringan namun tahan sobek dengan dua saku utilitas simetris.',
+  },
+];
+
+export function escapeHtmlAttr(value: string): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function serializeJsonLdSafe(data: Record<string, unknown>): string {
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
+
+function resolveProductOgImage(imageUrl: string, productId: string, origin: string): string {
+  if (/^https?:\/\//i.test(imageUrl)) {
+    return imageUrl;
+  }
+  if (imageUrl.startsWith('local:')) {
+    const id = imageUrl.slice('local:'.length);
+    return `${origin}/og-products/${encodeURIComponent(id)}.webp`;
+  }
+  if (imageUrl.startsWith('/')) {
+    return `${origin}${imageUrl}`;
+  }
+  const fallback = FALLBACK_PRODUCTS.find((p) => p.id === productId);
+  return fallback ? `${origin}${fallback.image}` : `${origin}${DEFAULT_OG_IMAGE_PATH}`;
+}
+
+async function fetchProductBySlugForOg(slug: string, origin: string): Promise<Product | null> {
+  const cleanSlug = slug.trim().toLowerCase();
+  if (!cleanSlug) return null;
+
+  const supabaseUrl = resolveEnvValue(['supabase_project_url', 'VITE_SUPABASE_URL']);
+  const supabaseKey = resolveEnvValue([
+    'supabase_publishable_key',
+    'VITE_SUPABASE_PUBLISHABLE_KEY',
+    'VITE_SUPABASE_ANON_KEY',
+  ]);
+
+  if (supabaseUrl && supabaseKey) {
+    try {
+      const client = createClient(supabaseUrl, supabaseKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: {
+          fetch: (input, init) =>
+            fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(2500) }),
+        },
+      });
+      const { data, error } = await client
+        .from('products')
+        .select('id, slug, name, category, price, rating, sold_count, image_url, image_alt, fabric_spec, fit_silhouette, description, colorway, product_variants(size, stock)')
+        .eq('slug', cleanSlug)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      if (!error && data) {
+        const variants = (data.product_variants || []) as Array<{ size: GarmentSize; stock: number }>;
+        const totalStock = variants.reduce((sum, v) => sum + Math.max(0, v.stock || 0), 0);
+        return {
+          id: data.id,
+          slug: data.slug,
+          name: data.name,
+          category: data.category,
+          filterTags: ['Semua'],
+          price: data.price,
+          rating: data.rating !== null ? Number(data.rating) : null,
+          soldCount: data.sold_count || 0,
+          soldOut: variants.length > 0 ? totalStock === 0 : false,
+          image: resolveProductOgImage(data.image_url, data.id, origin),
+          imageAlt: data.image_alt || data.name,
+          fabricSpec: data.fabric_spec,
+          fitSilhouette: data.fit_silhouette,
+          description: data.description,
+          colorway: data.colorway,
+          measurements: {} as Product['measurements'],
+        };
+      }
+    } catch {
+      // Fallback safely to static seed data
+    }
+  }
+
+  const seed = FALLBACK_PRODUCTS.find((p) => p.slug === cleanSlug || p.id === cleanSlug);
+  if (!seed) return null;
+
+  return {
+    id: seed.id,
+    slug: seed.slug,
+    name: seed.name,
+    category: seed.category,
+    filterTags: ['Semua'],
+    price: seed.price,
+    rating: seed.rating,
+    soldCount: seed.soldCount,
+    soldOut: seed.soldOut,
+    image: `${origin}${seed.image}`,
+    imageAlt: seed.imageAlt,
+    fabricSpec: seed.fabricSpec,
+    fitSilhouette: seed.fitSilhouette,
+    description: seed.description,
+    colorway: seed.colorway,
+    measurements: {} as Product['measurements'],
+  };
+}
+
+export interface OgRenderPayload {
+  title: string;
+  description: string;
+  canonicalUrl: string;
+  ogType: 'website' | 'product';
+  imageUrl: string;
+  imageAlt: string;
+  imageMimeType: string;
+  imageWidth?: number;
+  imageHeight?: number;
+  productPrice?: number;
+  productAvailability?: 'instock' | 'oos';
+  productCategory?: string;
+  jsonLd: Record<string, unknown>;
+}
+
+export async function buildOgPayloadForPath(rawPath: string, origin: string): Promise<OgRenderPayload> {
+  const safePath = isSafeInternalPath(rawPath) ? rawPath.split('?')[0].split('#')[0] : '/';
+  const normalizedPath = safePath === '/' ? '/' : safePath.replace(/\/+$/, '');
+
+  if (normalizedPath.startsWith('/produk/')) {
+    const slug = normalizedPath.slice('/produk/'.length).split('/')[0] || '';
+    const product = await fetchProductBySlugForOg(slug, origin);
+    if (product) {
+      const priceText = formatIDR(product.price);
+      const imageUrl = product.image;
+      const isDefaultBanner = imageUrl.endsWith(DEFAULT_OG_IMAGE_PATH);
+      return {
+        title: `${product.name} — ${priceText} | ${DEFAULT_SITE_NAME}`,
+        description: truncateMetaDescription(
+          `${priceText} · ${product.fabricSpec}, fit ${product.fitSilhouette}. ${product.description} Garansi tukar size gratis 7 hari.`,
+          158
+        ),
+        canonicalUrl: buildCanonicalUrl(`/produk/${product.slug}`, origin),
+        ogType: 'product',
+        imageUrl,
+        imageAlt: product.imageAlt,
+        imageMimeType: inferImageMimeType(imageUrl),
+        imageWidth: isDefaultBanner ? 1200 : undefined,
+        imageHeight: isDefaultBanner ? 630 : undefined,
+        productPrice: product.price,
+        productAvailability: product.soldOut ? 'oos' : 'instock',
+        productCategory: product.category,
+        jsonLd: buildProductJsonLd(product, origin),
+      };
+    }
+  }
+
+  const routeMap: Record<string, { title: string; description: string; path: string }> = {
+    '/koleksi': {
+      title: `Koleksi Streetwear Heavyweight Pria & Wanita | ${DEFAULT_SITE_NAME}`,
+      description:
+        'Kaos boxy 24s, jaket utility, hoodie & cargo heavyweight OerbanStore. Lengkap ukuran cm flatlay & garansi tukar size gratis 7 hari. Pilih gayamu!',
+      path: '/koleksi',
+    },
+    '/panduan-ukuran': {
+      title: `Panduan Ukuran & Kalkulator Fit BB/TB | ${DEFAULT_SITE_NAME}`,
+      description:
+        'Anti salah size! Hitung rekomendasi ukuran streetwear otomatis dari tinggi & berat badan plus tabel ukuran flatlay cm presisi 1:1 di OerbanStore.',
+      path: '/panduan-ukuran',
+    },
+    '/kebijakan-retur': {
+      title: `Garansi Tukar Size Gratis 7 Hari | ${DEFAULT_SITE_NAME}`,
+      description:
+        'Salah ukuran? Tukar size 100% gratis ongkir PP selama 7 hari di OerbanStore. Belanja streetwear heavyweight tanpa ragu, proses cepat via WhatsApp.',
+      path: '/kebijakan-retur',
+    },
+  };
+
+  const matchedRoute = routeMap[normalizedPath];
+  const title = matchedRoute?.title ?? DEFAULT_SITE_TITLE;
+  const description = matchedRoute?.description ?? DEFAULT_SITE_DESCRIPTION;
+  const canonicalUrl = buildCanonicalUrl(matchedRoute?.path ?? normalizedPath, origin);
+  const bannerUrl = `${origin}${DEFAULT_OG_IMAGE_PATH}`;
+
+  return {
+    title,
+    description,
+    canonicalUrl,
+    ogType: 'website',
+    imageUrl: bannerUrl,
+    imageAlt: DEFAULT_OG_IMAGE_ALT,
+    imageMimeType: 'image/png',
+    imageWidth: 1200,
+    imageHeight: 630,
+    jsonLd: buildHomeJsonLd(origin),
+  };
+}
+
+export function renderOgHtmlDocument(meta: OgRenderPayload, origin: string): string {
+  const host = (() => {
+    try {
+      return new URL(origin).host;
+    } catch {
+      return 'oerbanrtore.vercel.app';
+    }
+  })();
+
+  const t = escapeHtmlAttr(meta.title);
+  const d = escapeHtmlAttr(meta.description);
+  const u = escapeHtmlAttr(meta.canonicalUrl);
+  const img = escapeHtmlAttr(meta.imageUrl);
+  const alt = escapeHtmlAttr(meta.imageAlt);
+  const mime = escapeHtmlAttr(meta.imageMimeType);
+
+  const imageDimensionTags =
+    meta.imageWidth && meta.imageHeight
+      ? `
+    <meta property="og:image:width" content="${meta.imageWidth}" />
+    <meta property="og:image:height" content="${meta.imageHeight}" />`
+      : '';
+
+  const productMetaTags =
+    meta.ogType === 'product' && typeof meta.productPrice === 'number'
+      ? `
+    <meta property="product:brand" content="${escapeHtmlAttr(DEFAULT_SITE_NAME)}" />
+    <meta property="product:condition" content="new" />
+    <meta property="product:price:amount" content="${meta.productPrice}" />
+    <meta property="product:price:currency" content="IDR" />
+    <meta property="og:price:amount" content="${meta.productPrice}" />
+    <meta property="og:price:currency" content="IDR" />${
+      meta.productCategory
+        ? `\n    <meta property="product:category" content="${escapeHtmlAttr(meta.productCategory)}" />`
+        : ''
+    }${
+      meta.productAvailability
+        ? `\n    <meta property="product:availability" content="${meta.productAvailability}" />\n    <meta property="og:availability" content="${meta.productAvailability}" />`
+        : ''
+    }`
+      : '';
+
+  return `<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="application-name" content="${escapeHtmlAttr(DEFAULT_SITE_NAME)}" />
+    <title>${t}</title>
+    <meta name="description" content="${d}" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <link rel="canonical" href="${u}" />
+    <link rel="icon" type="image/svg+xml" href="${escapeHtmlAttr(origin)}/favicon.svg" />
+
+    <meta property="og:site_name" content="${escapeHtmlAttr(DEFAULT_SITE_NAME)}" />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:type" content="${meta.ogType}" />
+    <meta property="og:url" content="${u}" />
+    <meta property="og:title" content="${t}" />
+    <meta property="og:description" content="${d}" />
+    <meta property="og:image" content="${img}" />
+    <meta property="og:image:url" content="${img}" />
+    <meta property="og:image:secure_url" content="${img}" />
+    <meta property="og:image:type" content="${mime}" />
+    <meta property="og:image:alt" content="${alt}" />${imageDimensionTags}${productMetaTags}
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="${DEFAULT_TWITTER_HANDLE}" />
+    <meta name="twitter:creator" content="${DEFAULT_TWITTER_HANDLE}" />
+    <meta name="twitter:domain" content="${escapeHtmlAttr(host)}" />
+    <meta name="twitter:url" content="${u}" />
+    <meta name="twitter:title" content="${t}" />
+    <meta name="twitter:description" content="${d}" />
+    <meta name="twitter:image" content="${img}" />
+    <meta name="twitter:image:src" content="${img}" />
+    <meta name="twitter:image:alt" content="${alt}" />
+
+    <script type="application/ld+json">${serializeJsonLdSafe(meta.jsonLd)}</script>
+  </head>
+  <body>
+    <main>
+      <h1>${t}</h1>
+      <p>${d}</p>
+      <p><a href="${u}">${u}</a></p>
+    </main>
+  </body>
+</html>`;
+}
+
+export async function handleOgMetaRequest(req: IncomingMessage, res: ServerResponse) {
+  const reqUrl = new URL(req.url || '/', 'https://oerbanrtore.vercel.app');
+  const rawPathParam = reqUrl.searchParams.get('path') || '/';
+  const rawForwarded = req.headers['x-forwarded-host'];
+  const rawHost = Array.isArray(rawForwarded)
+    ? rawForwarded[0]
+    : rawForwarded || (Array.isArray(req.headers.host) ? req.headers.host[0] : req.headers.host);
+  const requestHost = rawHost ? rawHost.split(',')[0].trim() : null;
+
+  const origin = resolveAllowedMidtransFinishOrigin({
+    configuredSiteUrl: resolveEnvValue(['VITE_SITE_URL']),
+    requestHost,
+  });
+
+  const payload = await buildOgPayloadForPath(rawPathParam, origin);
+  const html = renderOgHtmlDocument(payload, origin);
+
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('X-Robots-Tag', 'index, follow');
+  res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+  res.end(html);
+}
