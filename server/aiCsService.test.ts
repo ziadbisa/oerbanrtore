@@ -289,3 +289,33 @@ test('buildLookImagePromptText enforces checked product image references, modest
   assert.match(prompt, /NO bag/i);
   assert.match(prompt, /NO wristwatch/i);
 });
+
+test('handleAiLookStylistPayload supports renderOnly mode with wornItems', async () => {
+  const renderRes = await handleAiLookStylistPayload(
+    {
+      targetProductId: 'boxy-tee-charcoal',
+      gender: 'pria',
+      heightCm: 173,
+      weightKg: 66,
+      renderOnly: true,
+      wornItems: [
+        {
+          productId: 'boxy-tee-charcoal',
+          name: 'Heavyweight Boxy Tee - Charcoal',
+          categoryRole: 'top',
+          colorway: 'Washed Charcoal',
+          isModestyFallback: false,
+        },
+      ],
+      excludedCategories: ['headwear', 'bag'],
+    },
+    '10.0.0.6',
+    undefined,
+    { skipRemoteAi: true }
+  );
+
+  assert.equal(renderRes.status, 200);
+  if ('recommendedProductIds' in renderRes.body) {
+    assert.deepEqual(renderRes.body.recommendedProductIds, ['boxy-tee-charcoal']);
+  }
+});

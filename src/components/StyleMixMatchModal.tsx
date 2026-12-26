@@ -208,6 +208,23 @@ export function StyleMixMatchModal({
     };
   }, [isOpen]);
 
+  const sanitizedCatalog = useMemo<LookStylistCatalogItem[]>(
+    () =>
+      products.map((p) => ({
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        category: p.category,
+        filterTags: p.filterTags,
+        price: p.price,
+        colorway: p.colorway,
+        fabricSpec: p.fabricSpec,
+        fitSilhouette: p.fitSilhouette,
+        soldOut: p.soldOut,
+      })),
+    [products]
+  );
+
   const runLookGeneration = useCallback(
     async (
       targetGender: 'pria' | 'wanita',
@@ -226,19 +243,6 @@ export function StyleMixMatchModal({
         if (token) {
           headers.Authorization = `Bearer ${token}`;
         }
-
-        const sanitizedCatalog: LookStylistCatalogItem[] = products.map((p) => ({
-          id: p.id,
-          slug: p.slug,
-          name: p.name,
-          category: p.category,
-          filterTags: p.filterTags,
-          price: p.price,
-          colorway: p.colorway,
-          fabricSpec: p.fabricSpec,
-          fitSilhouette: p.fitSilhouette,
-          soldOut: p.soldOut,
-        }));
 
         const res = await fetch('/api/ai-look-stylist', {
           method: 'POST',
@@ -272,7 +276,7 @@ export function StyleMixMatchModal({
         setLoading(false);
       }
     },
-    [product.id, products, savedOrchestra?.harmonyTheme]
+    [product.id, sanitizedCatalog, savedOrchestra?.harmonyTheme]
   );
 
   // Sync defaults & run initial AI Look when modal opens for a product
@@ -419,6 +423,7 @@ export function StyleMixMatchModal({
               heightCm: parsedHeight,
               weightKg: parsedWeight,
               memberPhotoDataUrl: memberPhoto || undefined,
+              catalog: sanitizedCatalog,
               renderOnly: true,
               wornItems: wornItemsPayload,
               excludedCategories: visualComposition.excludedCategories,
@@ -459,6 +464,7 @@ export function StyleMixMatchModal({
     parsedHeight,
     parsedWeight,
     memberPhoto,
+    sanitizedCatalog,
   ]);
 
   // Unique cart products available for swapping
@@ -751,51 +757,49 @@ export function StyleMixMatchModal({
                             to={`/produk/${slot.product.slug}`}
                             onClick={onClose}
                             aria-label={`Buka halaman ${slot.product.name}`}
-                            className="w-12 h-14 rounded-lg overflow-hidden bg-surface-container border border-border-subtle/60 shrink-0 hover:border-primary transition-colors"
+                            title={`Buka halaman ${slot.product.name}`}
+                            className="flex items-center gap-3 min-w-0 flex-1 group rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                           >
-                            <ResilientImage
-                              src={slot.product.image}
-                              alt={slot.product.imageAlt}
-                              className="w-full h-full object-cover"
-                              fallbackLabel={slot.product.name}
-                            />
-                          </Link>
-
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-text-muted">
-                                {inferCategoryBadge(slot.product)}
-                              </span>
-                              {slot.isTargetProduct && (
-                                <span className="px-1.5 py-0.2 rounded bg-primary text-volt-accent font-mono text-[9px] font-bold uppercase">
-                                  Dilihat
-                                </span>
-                              )}
-                              {slot.isSwappedFromCart && (
-                                <span className="px-1.5 py-0.2 rounded bg-secondary text-on-primary font-mono text-[9px] font-bold uppercase">
-                                  Keranjang
-                                </span>
-                              )}
+                            <div className="w-12 h-14 rounded-lg overflow-hidden bg-surface-container border border-border-subtle/60 shrink-0 group-hover:border-primary transition-colors">
+                              <ResilientImage
+                                src={slot.product.image}
+                                alt={slot.product.imageAlt}
+                                className="w-full h-full object-cover"
+                                fallbackLabel={slot.product.name}
+                              />
                             </div>
 
-                            <Link
-                              to={`/produk/${slot.product.slug}`}
-                              onClick={onClose}
-                              title={`Buka halaman ${slot.product.name}`}
-                              className="group inline-flex items-center gap-1 max-w-full mt-0.5 text-on-surface hover:text-primary"
-                            >
-                              <span className="font-display text-xs sm:text-sm font-bold truncate group-hover:underline">
-                                {slot.product.name}
-                              </span>
-                              <ArrowUpRight
-                                className="w-3.5 h-3.5 shrink-0 text-text-muted group-hover:text-primary"
-                                aria-hidden="true"
-                              />
-                            </Link>
-                            <p className="font-mono text-xs font-semibold text-on-surface-variant tabular-nums">
-                              {formatIDR(slot.product.price)}
-                            </p>
-                          </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-text-muted group-hover:text-primary transition-colors">
+                                  {inferCategoryBadge(slot.product)}
+                                </span>
+                                {slot.isTargetProduct && (
+                                  <span className="px-1.5 py-0.2 rounded bg-primary text-volt-accent font-mono text-[9px] font-bold uppercase">
+                                    Dilihat
+                                  </span>
+                                )}
+                                {slot.isSwappedFromCart && (
+                                  <span className="px-1.5 py-0.2 rounded bg-secondary text-on-primary font-mono text-[9px] font-bold uppercase">
+                                    Keranjang
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1 max-w-full mt-0.5 text-on-surface group-hover:text-primary">
+                                <span className="font-display text-xs sm:text-sm font-bold truncate group-hover:underline">
+                                  {slot.product.name}
+                                </span>
+                                <ArrowUpRight
+                                  className="w-3.5 h-3.5 shrink-0 text-text-muted group-hover:text-primary"
+                                  aria-hidden="true"
+                                />
+                              </div>
+                              <p className="font-mono text-xs font-semibold text-on-surface-variant tabular-nums">
+                                {formatIDR(slot.product.price)}
+                              </p>
+                            </div>
+                          </Link>
 
                           <div className="flex items-center gap-1 shrink-0">
                             {slot.isSwappedFromCart && (
