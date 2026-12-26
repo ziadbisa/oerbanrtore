@@ -321,11 +321,11 @@ export function GarmentView({
                 <button
                   type="button"
                   onClick={() => setStyleMixOpen(true)}
+                  title="Padu Padan AI"
                   aria-label="Padu Padan AI — Cocokkan produk ini menjadi satu penampilan lengkap"
-                  className="px-3 py-1.5 rounded-full bg-volt-accent text-primary font-mono text-[11px] font-bold inline-flex items-center gap-1.5 shadow-2xs hover:brightness-95 active:scale-95 transition-all cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-volt-accent text-primary inline-flex items-center justify-center shadow-2xs hover:brightness-95 active:scale-95 transition-all cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Padu Padan AI</span>
+                  <Sparkles className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
 
