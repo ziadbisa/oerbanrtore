@@ -24,7 +24,7 @@ function getActiveTabFromPath(pathname: string): ActiveTab {
   if (pathname.startsWith('/settings')) return 'settings';
   if (pathname.startsWith('/login') || pathname.startsWith('/register')) return 'auth';
   if (pathname.startsWith('/admin')) return 'admin';
-  return 'wanita';
+  return 'lookbook';
 }
 
 export function StorefrontLayout() {
@@ -35,8 +35,9 @@ export function StorefrontLayout() {
   const activeTab = getActiveTabFromPath(location.pathname);
 
   const handleSelectTab = (tab: ActiveTab) => {
-    if (tab === 'wanita' || tab === 'lookbook') navigate('/');
+    if (tab === 'lookbook') navigate('/');
     else if (tab === 'pria') navigate('/pria');
+    else if (tab === 'wanita') navigate('/wanita');
     else if (tab === 'orchestra') navigate('/orkestra-gaya');
     else if (tab === 'garment') navigate('/koleksi');
     else if (tab === 'cart') navigate('/keranjang');

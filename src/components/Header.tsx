@@ -64,7 +64,7 @@ export function Header({
           className="hidden md:flex items-center justify-center gap-8 lg:gap-12 justify-self-center"
           aria-label="Navigasi Utama"
         >
-          {renderNavLink('wanita', '/', 'Wanita')}
+          {renderNavLink('pria', '/pria', 'Pria')}
 
           {isAuthenticated ? (
             <Link
@@ -89,7 +89,7 @@ export function Header({
             </div>
           )}
 
-          {renderNavLink('pria', '/pria', 'Pria')}
+          {renderNavLink('wanita', '/wanita', 'Wanita')}
         </nav>
 
         {/* Zone 3: Minimal Right-Aligned Utilities (Search, Notifications, Bag, Settings/Login) */}

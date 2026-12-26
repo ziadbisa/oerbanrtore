@@ -1,6 +1,6 @@
 -- ============================================================================
 -- OerbanStore — Multi-Category Sample Catalog Seed (Wanita & Pria)
--- Categories: Head, Baju, Celana, Sepatu, Asesoris, Perhiasan, Skincare, Tools
+-- Categories: Baju, Celana, Sepatu, Aksesori, Skincare, Tools
 -- ============================================================================
 
 -- 1. Update filter_tags on the original 5 core products so they map cleanly
@@ -57,7 +57,7 @@ INSERT INTO public.products (
   'Best Seller',
   'primary',
   'PRIA',
-  ARRAY['Semua', 'Pria', 'Head'],
+  ARRAY['Semua', 'Pria', 'Aksesori'],
   139000,
   4.9,
   134,
@@ -77,7 +77,7 @@ INSERT INTO public.products (
   'Best Seller',
   'volt',
   'WANITA',
-  ARRAY['Semua', 'Wanita', 'Head'],
+  ARRAY['Semua', 'Wanita', 'Aksesori'],
   149000,
   4.9,
   118,
@@ -157,7 +157,7 @@ INSERT INTO public.products (
   'Best Seller',
   'secondary',
   'PRIA',
-  ARRAY['Semua', 'Pria', 'Asesoris'],
+  ARRAY['Semua', 'Pria', 'Aksesori'],
   199000,
   4.9,
   129,
@@ -177,7 +177,7 @@ INSERT INTO public.products (
   'Limited',
   'primary',
   'PRIA',
-  ARRAY['Semua', 'Pria', 'Asesoris'],
+  ARRAY['Semua', 'Pria', 'Aksesori'],
   429000,
   5.0,
   91,
@@ -197,7 +197,7 @@ INSERT INTO public.products (
   'Best Seller',
   'primary',
   'WANITA',
-  ARRAY['Semua', 'Wanita', 'Asesoris'],
+  ARRAY['Semua', 'Wanita', 'Aksesori'],
   289000,
   4.9,
   147,
@@ -217,7 +217,7 @@ INSERT INTO public.products (
   'Best Seller',
   'volt',
   'WANITA',
-  ARRAY['Semua', 'Wanita', 'Perhiasan'],
+  ARRAY['Semua', 'Wanita', 'Aksesori'],
   159000,
   5.0,
   196,

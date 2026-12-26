@@ -11,6 +11,9 @@ const AdminLayout = lazy(() =>
 const CatalogPage = lazy(() =>
   import('./pages/CatalogPage').then((m) => ({ default: m.CatalogPage }))
 );
+const DepartmentPage = lazy(() =>
+  import('./pages/DepartmentPage').then((m) => ({ default: m.DepartmentPage }))
+);
 const ProductDetailPage = lazy(() =>
   import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
 );
@@ -113,9 +116,9 @@ export default function App() {
       <Routes>
         {/* Storefront Public & Protected User Routes */}
         <Route element={<StorefrontLayout />}>
-          <Route path="/" element={<LookbookPage segment="WANITA" />} />
-          <Route path="/wanita" element={<LookbookPage segment="WANITA" />} />
-          <Route path="/pria" element={<LookbookPage segment="PRIA" />} />
+          <Route path="/" element={<LookbookPage />} />
+          <Route path="/pria" element={<DepartmentPage segment="PRIA" />} />
+          <Route path="/wanita" element={<DepartmentPage segment="WANITA" />} />
           <Route path="/koleksi" element={<CatalogPage />} />
           <Route path="/produk/:slug" element={<ProductDetailPage />} />
           <Route path="/keranjang" element={<CartPage />} />

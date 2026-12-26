@@ -75,10 +75,8 @@ export function GarmentView({
   const activeSpecs = product.measurements[selectedSize];
   const isBottoms = product.filterTags.includes('Bottoms') || product.filterTags.includes('Celana');
   const isNonApparel =
-    product.filterTags.includes('Head') ||
     product.filterTags.includes('Sepatu') ||
-    product.filterTags.includes('Asesoris') ||
-    product.filterTags.includes('Perhiasan') ||
+    product.filterTags.includes('Aksesori') ||
     product.filterTags.includes('Skincare') ||
     product.filterTags.includes('Tools');
   const isShoes = product.filterTags.includes('Sepatu');

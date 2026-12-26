@@ -307,15 +307,15 @@ export async function buildOgPayloadForPath(rawPath: string, origin: string): Pr
 
   const routeMap: Record<string, { title: string; description: string; path: string }> = {
     '/wanita': {
-      title: `Koleksi Wanita Best Seller — Head, Baju, Perhiasan & Skincare | ${DEFAULT_SITE_NAME}`,
+      title: `Koleksi Wanita Best Seller — Baju, Celana, Sepatu, Aksesori & Skincare | ${DEFAULT_SITE_NAME}`,
       description:
-        'Kurasi Best Seller Wanita OerbanStore: head, baju, celana, sepatu, asesoris, perhiasan titanium, skincare & beauty tools. Garansi tukar size gratis 7 hari.',
+        'Kurasi Best Seller Wanita OerbanStore: baju, celana, sepatu, aksesori & perhiasan, skincare & beauty tools. Garansi tukar size gratis 7 hari.',
       path: '/wanita',
     },
     '/pria': {
-      title: `Koleksi Pria Best Seller — Head, Baju, Sepatu, Skincare & Tools | ${DEFAULT_SITE_NAME}`,
+      title: `Koleksi Pria Best Seller — Baju, Celana, Sepatu, Aksesori & Skincare | ${DEFAULT_SITE_NAME}`,
       description:
-        'Kurasi Best Seller Pria OerbanStore: head, baju, celana, sepatu, asesoris, skincare & grooming tools dengan ukuran presisi 1:1 dan garansi tukar size 7 hari.',
+        'Kurasi Best Seller Pria OerbanStore: baju, celana, sepatu, aksesori, skincare & grooming tools dengan ukuran presisi 1:1 dan garansi tukar size 7 hari.',
       path: '/pria',
     },
     '/koleksi': {

@@ -25,12 +25,10 @@ export type CatalogCategory =
   | 'Outerwear'
   | 'Tees'
   | 'Bottoms'
-  | 'Head'
   | 'Baju'
   | 'Celana'
   | 'Sepatu'
-  | 'Asesoris'
-  | 'Perhiasan'
+  | 'Aksesori'
   | 'Skincare'
   | 'Tools';
 

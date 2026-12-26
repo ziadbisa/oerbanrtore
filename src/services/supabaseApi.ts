@@ -94,7 +94,11 @@ function mapDbProduct(row: DbProductRow): Product {
   const colorOptions =
     row.color_options && row.color_options.length > 0 ? row.color_options : [row.colorway];
 
-  const normalizedTags = [...((row.filter_tags || ['Semua']) as CatalogCategory[])];
+  const rawTags = Array.isArray(row.filter_tags) && row.filter_tags.length > 0 ? row.filter_tags : ['Semua'];
+  const mappedTags = rawTags.map((t) =>
+    t === 'Head' || t === 'Perhiasan' || t === 'Asesoris' ? 'Aksesori' : t
+  );
+  const normalizedTags = Array.from(new Set(mappedTags)) as CatalogCategory[];
   if (
     (normalizedTags.includes('Outerwear') || normalizedTags.includes('Tees')) &&
     !normalizedTags.includes('Baju')
@@ -151,9 +155,7 @@ export async function fetchCatalogProducts(): Promise<{
 
   const dbProducts = (data as DbProductRow[]).map(mapDbProduct);
   const hasExtendedCategories = dbProducts.some((p) =>
-    p.filterTags.some((tag) =>
-      ['Head', 'Sepatu', 'Asesoris', 'Perhiasan', 'Skincare', 'Tools'].includes(tag)
-    )
+    p.filterTags.some((tag) => ['Sepatu', 'Aksesori', 'Skincare', 'Tools'].includes(tag))
   );
 
   if (!hasExtendedCategories) {

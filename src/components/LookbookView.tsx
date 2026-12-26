@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowRight,
@@ -17,7 +17,6 @@ import { ResilientImage } from './ResilientImage';
 import { SizeSpotlight } from './SizeSpotlight';
 
 interface LookbookViewProps {
-  segment?: 'WANITA' | 'PRIA';
   products: Product[];
   selectedSize: GarmentSize;
   onSelectSize: (size: GarmentSize) => void;
@@ -30,29 +29,19 @@ interface LookbookViewProps {
   onNotify: (message: string) => void;
 }
 
-const WANITA_MENU_CATEGORIES: CatalogCategory[] = [
-  'Head',
+const DASHBOARD_FILTER_OPTIONS: CatalogCategory[] = [
+  'Semua',
+  'Pria',
+  'Wanita',
   'Baju',
   'Celana',
   'Sepatu',
-  'Asesoris',
-  'Perhiasan',
-  'Skincare',
-  'Tools',
-];
-
-const PRIA_MENU_CATEGORIES: CatalogCategory[] = [
-  'Head',
-  'Baju',
-  'Celana',
-  'Sepatu',
-  'Asesoris',
+  'Aksesori',
   'Skincare',
   'Tools',
 ];
 
 export function LookbookView({
-  segment = 'WANITA',
   products,
   selectedSize,
   onSelectSize,
@@ -64,36 +53,27 @@ export function LookbookView({
   onQuickAdd,
   onNotify,
 }: LookbookViewProps) {
-  const [activeFilter, setActiveFilter] = useState<CatalogCategory | null>(null);
-
-  useEffect(() => {
-    setActiveFilter(null);
-  }, [segment]);
-
-  const menuCategories = segment === 'WANITA' ? WANITA_MENU_CATEGORIES : PRIA_MENU_CATEGORIES;
-  const segmentLabel = segment === 'WANITA' ? 'Wanita' : 'Pria';
+  const [activeFilter, setActiveFilter] = useState<CatalogCategory>('Semua');
 
   const wishlistSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);
   const restockSet = useMemo(() => new Set(restockAlertIds), [restockAlertIds]);
 
-  const bestSellerSegmentProducts = useMemo(() => {
-    return [...products]
-      .filter((p) => p.category === segment || p.category === 'UNISEX')
-      .sort((a, b) => {
-        const aBest = a.shortTag === 'Best Seller' ? 1 : 0;
-        const bBest = b.shortTag === 'Best Seller' ? 1 : 0;
-        if (aBest !== bBest) return bBest - aBest;
-        const aSold = a.soldOut ? 1 : 0;
-        const bSold = b.soldOut ? 1 : 0;
-        if (aSold !== bSold) return aSold - bSold;
-        return b.soldCount - a.soldCount;
-      });
-  }, [products, segment]);
+  const sortedProducts = useMemo(() => {
+    return [...products].sort((a, b) => {
+      const aBest = a.shortTag === 'Best Seller' ? 1 : 0;
+      const bBest = b.shortTag === 'Best Seller' ? 1 : 0;
+      if (aBest !== bBest) return bBest - aBest;
+      const aSold = a.soldOut ? 1 : 0;
+      const bSold = b.soldOut ? 1 : 0;
+      if (aSold !== bSold) return aSold - bSold;
+      return b.soldCount - a.soldCount;
+    });
+  }, [products]);
 
-  const filteredProducts = useMemo(() => {
-    if (!activeFilter) return bestSellerSegmentProducts;
-    return bestSellerSegmentProducts.filter((p) => p.filterTags.includes(activeFilter));
-  }, [bestSellerSegmentProducts, activeFilter]);
+  const filteredProducts = useMemo(
+    () => sortedProducts.filter((p) => p.filterTags.includes(activeFilter)),
+    [sortedProducts, activeFilter]
+  );
 
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
@@ -123,7 +103,7 @@ export function LookbookView({
             {/* Mobile-only Hero Overlay Copy (aria-hidden so DOM has exactly one semantic H1) */}
             <div aria-hidden="true" className="relative z-10 flex flex-col gap-3 lg:hidden">
               <span className="self-start px-2.5 py-1 rounded-full bg-volt-accent text-primary font-mono text-[10px] font-bold uppercase tracking-wider">
-                KOLEKSI {segmentLabel.toUpperCase()} · BEST SELLER
+                HEAVYWEIGHT 24S · FIT PRESISI 1:1
               </span>
               <p className="font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-surface-white leading-[0.95] text-balance">
                 REBUT GAYA LO.
@@ -158,10 +138,10 @@ export function LookbookView({
           <div className="sr-only lg:not-sr-only lg:flex lg:col-span-5 flex-col justify-between p-12 bg-primary text-on-primary order-1">
             <div className="flex flex-col gap-5 my-auto py-8">
               <span className="self-start px-3 py-1 rounded-full bg-volt-accent text-primary font-mono text-[11px] font-bold uppercase tracking-wider">
-                KOLEKSI {segmentLabel.toUpperCase()} · BEST SELLER
+                HEAVYWEIGHT 24S · FIT PRESISI 1:1
               </span>
               <h1 className="font-display text-5xl xl:text-6xl font-bold uppercase tracking-tight text-surface-white leading-[0.95] text-balance">
-                <span className="sr-only">OerbanStore Koleksi {segmentLabel} Indonesia — </span>
+                <span className="sr-only">OerbanStore Streetwear Heavyweight Indonesia — </span>
                 REBUT GAYA LO.
               </h1>
               <p className="text-base text-surface-container-highest/85 leading-relaxed max-w-md">
@@ -268,54 +248,47 @@ export function LookbookView({
         className="w-full px-4 sm:px-6 lg:px-10 py-10 lg:py-16 bg-surface-container-low"
       >
         <div className="max-w-6xl mx-auto flex flex-col gap-6">
-          <div className="flex items-baseline justify-between gap-4">
-            <div className="flex items-center gap-3 flex-wrap">
-              <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-on-surface">
-                {activeFilter ? (
-                  <>
-                    {activeFilter}{' '}
-                    <span className="italic font-normal">{segmentLabel.toLowerCase()}.</span>
-                  </>
-                ) : (
-                  <>
-                    Best Seller{' '}
-                    <span className="italic font-normal">{segmentLabel.toLowerCase()}.</span>
-                  </>
-                )}
-              </h2>
-              {activeFilter && (
-                <button
-                  type="button"
-                  onClick={() => setActiveFilter(null)}
-                  className="px-3 py-1 rounded-full bg-surface-white border border-border-subtle text-[11px] font-display font-bold uppercase tracking-wider text-on-surface-variant hover:text-primary hover:border-primary/40 transition-colors"
-                >
-                  ← Best Seller {segmentLabel}
-                </button>
-              )}
+          <div className="flex items-baseline justify-between gap-4 flex-wrap">
+            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-on-surface">
+              Koleksi <span className="italic font-normal">terpilih.</span>
+            </h2>
+            <div className="flex items-center gap-4">
+              <Link
+                to="/pria"
+                className="font-display text-xs font-bold uppercase tracking-wider text-on-surface-variant hover:text-primary transition-colors"
+              >
+                Halaman Pria →
+              </Link>
+              <Link
+                to="/wanita"
+                className="font-display text-xs font-bold uppercase tracking-wider text-on-surface-variant hover:text-primary transition-colors"
+              >
+                Halaman Wanita →
+              </Link>
+              <Link
+                to="/koleksi"
+                className="font-display text-xs font-bold uppercase tracking-wider text-primary inline-flex items-center gap-1 min-h-8 hover:translate-x-0.5 transition-transform whitespace-nowrap shrink-0"
+              >
+                <span>Semua ({products.length})</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
             </div>
-            <Link
-              to={`/koleksi?kategori=${segmentLabel}`}
-              className="font-display text-xs font-bold uppercase tracking-wider text-primary inline-flex items-center gap-1 min-h-8 hover:translate-x-0.5 transition-transform whitespace-nowrap shrink-0"
-            >
-              <span>Semua ({bestSellerSegmentProducts.length})</span>
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </Link>
           </div>
 
           {/* Interactive Filter Controls */}
           <div
             className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
             role="group"
-            aria-label={`Filter Kategori ${segmentLabel}`}
+            aria-label="Filter Kategori Produk"
           >
-            {menuCategories.map((category) => {
+            {DASHBOARD_FILTER_OPTIONS.map((category) => {
               const isSelected = activeFilter === category;
               return (
                 <button
                   key={category}
                   type="button"
                   aria-pressed={isSelected}
-                  onClick={() => setActiveFilter((prev) => (prev === category ? null : category))}
+                  onClick={() => setActiveFilter(category)}
                   className={`px-4 h-10 rounded-lg font-display text-xs font-bold uppercase tracking-wider shrink-0 transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary ${
                     isSelected
                       ? 'bg-primary text-on-primary shadow-sm'

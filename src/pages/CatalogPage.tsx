@@ -8,14 +8,12 @@ import { CatalogCategory } from '../types';
 
 const FILTER_OPTIONS: CatalogCategory[] = [
   'Semua',
-  'Wanita',
   'Pria',
-  'Head',
+  'Wanita',
   'Baju',
   'Celana',
   'Sepatu',
-  'Asesoris',
-  'Perhiasan',
+  'Aksesori',
   'Skincare',
   'Tools',
 ];

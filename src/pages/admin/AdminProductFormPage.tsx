@@ -27,12 +27,10 @@ const SIZES: GarmentSize[] = ['S', 'M', 'L', 'XL'];
 const FILTER_OPTIONS: CatalogCategory[] = [
   'Pria',
   'Wanita',
-  'Head',
   'Baju',
   'Celana',
   'Sepatu',
-  'Asesoris',
-  'Perhiasan',
+  'Aksesori',
   'Skincare',
   'Tools',
   'Outerwear',

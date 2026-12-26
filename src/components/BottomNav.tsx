@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { LayoutGrid, Shirt } from 'lucide-react';
+import { Layers, LayoutGrid, Shirt } from 'lucide-react';
 import { ActiveTab } from '../types';
 import { BuildingCrestLogo } from './BuildingCrestLogo';
 
@@ -37,7 +37,7 @@ export function BottomNav({ activeTab, isAuthenticated }: BottomNavProps) {
       aria-label="Navigasi Mobile"
     >
       <div className="grid grid-cols-[1fr_auto_1fr] items-center h-16 px-4 gap-4">
-        {renderTab('wanita', '/', 'Wanita', LayoutGrid)}
+        {renderTab('pria', '/pria', 'Pria', Shirt)}
 
         {isAuthenticated ? (
           <Link
@@ -59,7 +59,7 @@ export function BottomNav({ activeTab, isAuthenticated }: BottomNavProps) {
           </div>
         )}
 
-        {renderTab('pria', '/pria', 'Pria', Shirt)}
+        {renderTab('wanita', '/wanita', 'Wanita', Layers)}
       </div>
     </nav>
   );
