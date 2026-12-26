@@ -157,8 +157,9 @@ export async function fetchCatalogProducts(): Promise<{
   const hasExtendedCategories = dbProducts.some((p) =>
     p.filterTags.some((tag) => ['Sepatu', 'Aksesori', 'Skincare', 'Tools'].includes(tag))
   );
+  const hasParfumCategory = dbProducts.some((p) => p.filterTags.includes('Parfum'));
 
-  if (!hasExtendedCategories) {
+  if (!hasExtendedCategories || !hasParfumCategory) {
     const existingIds = new Set(dbProducts.map((p) => p.id));
     const missingSamples = CATALOG_PRODUCTS.filter((p) => !existingIds.has(p.id));
     return {

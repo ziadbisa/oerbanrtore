@@ -38,6 +38,7 @@ const DASHBOARD_FILTER_OPTIONS: CatalogCategory[] = [
   'Sepatu',
   'Aksesori',
   'Skincare',
+  'Parfum',
   'Tools',
 ];
 

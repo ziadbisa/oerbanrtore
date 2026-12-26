@@ -16,6 +16,7 @@ const DEPARTMENT_MENU_CATEGORIES: CatalogCategory[] = [
   'Sepatu',
   'Aksesori',
   'Skincare',
+  'Parfum',
   'Tools',
 ];
 
@@ -89,11 +90,11 @@ export function DepartmentPage({ segment }: DepartmentPageProps) {
 
   const canonicalPath = isPria ? '/pria' : '/wanita';
   const seoTitle = isPria
-    ? 'Koleksi Pria Best Seller — Baju, Celana, Sepatu, Aksesori, Skincare & Tools | OerbanStore'
-    : 'Koleksi Wanita Best Seller — Baju, Celana, Sepatu, Aksesori, Skincare & Tools | OerbanStore';
+    ? 'Koleksi Pria Best Seller — Baju, Celana, Sepatu, Aksesori, Skincare, Parfum & Tools | OerbanStore'
+    : 'Koleksi Wanita Best Seller — Baju, Celana, Sepatu, Aksesori, Skincare, Parfum & Tools | OerbanStore';
   const seoDescription = isPria
-    ? 'Kurasi Best Seller Pria OerbanStore: baju, celana, sepatu, aksesori, skincare & grooming tools dengan ukuran presisi 1:1 dan garansi tukar size 7 hari.'
-    : 'Kurasi Best Seller Wanita OerbanStore: baju, celana, sepatu, aksesori & perhiasan, skincare & beauty tools dengan garansi tukar size gratis 7 hari.';
+    ? 'Kurasi Best Seller Pria OerbanStore: baju, celana, sepatu, aksesori, skincare, parfum & grooming tools dengan ukuran presisi 1:1 dan garansi tukar size 7 hari.'
+    : 'Kurasi Best Seller Wanita OerbanStore: baju, celana, sepatu, aksesori & perhiasan, skincare, parfum & beauty tools dengan garansi tukar size gratis 7 hari.';
 
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-12 bg-surface">
@@ -132,7 +133,7 @@ export function DepartmentPage({ segment }: DepartmentPageProps) {
               <p className="text-xs sm:text-sm text-on-surface-variant max-w-xl">
                 {activeFilter
                   ? `Menampilkan kurasi ${activeFilter.toLowerCase()} paling diminati untuk ${segmentLabel.toLowerCase()}.`
-                  : `Menampilkan produk Best Seller ${segmentLabel.toLowerCase()} dari Baju, Celana, Sepatu, Aksesori, Skincare hingga Tools.`}
+                  : `Menampilkan produk Best Seller ${segmentLabel.toLowerCase()} dari Baju, Celana, Sepatu, Aksesori, Skincare, Parfum hingga Tools.`}
               </p>
             </div>
           </div>

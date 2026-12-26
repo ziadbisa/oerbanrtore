@@ -9,6 +9,7 @@ const ALL_CATEGORIES = [
   'Sepatu',
   'Aksesori',
   'Skincare',
+  'Parfum',
   'Tools',
   'Outerwear',
   'Tees',

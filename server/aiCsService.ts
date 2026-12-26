@@ -1253,7 +1253,7 @@ export async function handleAiStyleOrchestra(
     )
     .join('\n');
 
-  const systemInstruction = `Anda adalah Chief Personal Style Conductor di OerbanStore — platform Simple Life di Indonesia yang memadukan seluruh penampilan seseorang layaknya sebuah orkestra yang selaras dan tenang, didukung kurasi produk sangat ketat berbasis riset mendalam & sentimen positif pengguna nyata.
+  const systemInstruction = `Anda adalah Chief Personal Style Conductor di OerbanStore — platform Simple Life di Indonesia yang memadukan seluruh penampilan seseorang layaknya sebuah orkestra yang selaras dan tenang lintas kategori.
 
 TUGAS ANDA:
 Analisis foto pengguna (jika dilampirkan: perhatikan proporsi wajah/siluet umum, tone warna yang harmonis, dan kesan rapi harian secara sopan tanpa menghakimi fisik) serta data singkat pengguna, lalu susun ORKESTRA GAYA SIMPLE LIFE yang menyatu dari atas ke bawah:
@@ -1262,7 +1262,9 @@ Analisis foto pengguna (jika dilampirkan: perhatikan proporsi wajah/siluet umum,
 3. hat: Model & warna topi/headwear yang proporsional jika beraktivitas luar ruang.
 4. top: Pilihan baju/atasan (warna, bahan, potongan${tbBbComputed ? `, sebutkan rekomendasi Size ${tbBbComputed.size}` : ''}) yang bersih dan nyaman.
 5. bottom: Pilihan celana/bawahan yang menyeimbangkan siluet atasan dan postur.
-6. accessories: Aksesoris kekinian fungsional (maksimal 2-3 aksen seperti jam tangan minimalis, kacamata, atau tas harian) agar rapi tanpa berlebihan.
+6. shoes: Model & warna sepatu yang selaras dengan celana, nyaman dipakai harian, dan menjaga proporsi kaki.
+7. accessories: Aksesoris kekinian fungsional (maksimal 2-3 aksen seperti jam tangan minimalis, kacamata, atau tas harian) agar rapi tanpa berlebihan.
+8. perfume: Karakter aroma parfum (top/heart/base notes ringan dan tahan lama) yang menyatu dengan aktivitas dan iklim tropis.
 
 ATURAN OUTPUT JSON WAJIB:
 - Kembalikan HANYA 1 objek JSON valid tanpa teks pembuka/penutup dan tanpa markdown bintang (*).
@@ -1276,7 +1278,9 @@ ATURAN OUTPUT JSON WAJIB:
     "hat": { "title": "Siluet & warna topi", "recommendation": "Alasan proporsi dengan wajah & outfit", "tip": "Kapan & cara memakainya agar tetap rapi" },
     "top": { "title": "Pilihan baju / atasan utama", "recommendation": "Rekomendasi bahan, warna, dan potongan presisi", "tip": "Tips jatuhnya bahu/panjang baju" },
     "bottom": { "title": "Pilihan celana / bawahan", "recommendation": "Siluet & warna bawahan penyeimbang atasan", "tip": "Tips jatuhnya potongan di sepatu" },
-    "accessories": { "title": "Aksesoris kekinian penyempurna", "recommendation": "Kombinasi 2 aksesoris modern minimalis", "tip": "Aturan satu aksen utama agar tetap simple life" }
+    "shoes": { "title": "Pilihan sepatu", "recommendation": "Siluet, material, dan warna sepatu yang menyatu dengan bawahan", "tip": "Tips kenyamanan & perawatan ringan" },
+    "accessories": { "title": "Aksesoris kekinian penyempurna", "recommendation": "Kombinasi 2 aksesoris modern minimalis", "tip": "Aturan satu aksen utama agar tetap simple life" },
+    "perfume": { "title": "Karakter aroma parfum", "recommendation": "Profil wangi yang bersih, segar, dan berkarakter sesuai aktivitas harian", "tip": "Titik semprot agar tahan lama tanpa menyengat" }
   },
   "curationNote": "1 kalimat mengapa kombinasi ini mengurangi decision fatigue dan selaras dipakai berulang kali",
   "matchedProductSlugs": ["pilih 1 sampai 3 slug dari DAFTAR PRODUK KURASI OERBANSTORE yang paling selaras"]
@@ -1420,10 +1424,20 @@ ${catalogConcise || '(Katalog kosong)'}`;
           'Celana Potongan Relaxed Straight',
           'Siluet lurus proporsional berwarna earth-tone atau hitam matte untuk mobilitas tinggi.'
         ),
+        shoes: normalizeOrchestraSection(
+          rawSections.shoes,
+          'Sneakers Low-Profile Minimalis',
+          'Sepatu kanvas atau kulit bersih berwarna bone white atau charcoal yang mudah dipadukan dengan berbagai celana.'
+        ),
         accessories: normalizeOrchestraSection(
           rawSections.accessories,
           'Aksesoris Fungsional Minimalis',
           'Jam tangan dial bersih dan tas selempang ringkas berbahan tahan cuaca sebagai aksen fungsional.'
+        ),
+        perfume: normalizeOrchestraSection(
+          rawSections.perfume,
+          'Parfum Clean Woody & Citrus',
+          'Aroma segar bergamot di awal yang berpadu dengan cedarwood lembut agar tetap rapi dan menenangkan sepanjang hari.'
         ),
       },
       curationNote:
@@ -1437,7 +1451,7 @@ ${catalogConcise || '(Katalog kosong)'}`;
 }
 
 function getPrimaryCategoryRole(filterTags: string[]): string {
-  const ordered = ['Aksesori', 'Baju', 'Celana', 'Sepatu', 'Skincare', 'Tools'];
+  const ordered = ['Aksesori', 'Baju', 'Celana', 'Sepatu', 'Skincare', 'Parfum', 'Tools'];
   for (const tag of ordered) {
     if (filterTags.includes(tag)) return tag;
   }
@@ -1450,7 +1464,7 @@ function buildDeterministicLookSelection(
   targetItem: LookStylistCatalogItem,
   candidates: LookStylistCatalogItem[]
 ): string[] {
-  const rolePriority = ['Baju', 'Celana', 'Aksesori', 'Sepatu', 'Skincare', 'Tools'];
+  const rolePriority = ['Baju', 'Celana', 'Aksesori', 'Sepatu', 'Skincare', 'Parfum', 'Tools'];
   const targetRole = getPrimaryCategoryRole(targetItem.filterTags);
   const pickedIds: string[] = [];
   const usedIds = new Set<string>([targetItem.id]);
@@ -1494,6 +1508,7 @@ const LOOK_EXCLUSION_RULES: Record<string, string> = {
   jewelry: 'NO necklace, NO chain, NO pendant, NO earrings, bare neck',
   shoes: 'NO styled sneakers or fashion shoes (plain barefoot or simple neutral socks)',
   skincare: 'NO skincare bottles, NO cosmetic jars or droppers',
+  perfume: 'NO perfume bottles, NO fragrance atomizers',
   tools: 'NO grooming tools, NO brushes, NO trimmers, NO handheld steamer or accessories',
 };
 
@@ -1752,7 +1767,7 @@ export async function handleAiLookStylistPayload(
 Customer sedang melihat produk: "${targetItem.name}" (kategori ${getPrimaryCategoryRole(targetItem.filterTags)}, warna ${targetItem.colorway}, ${targetItem.fabricSpec}).
 Profil belanja: Gender ${gender.toUpperCase()}, Tinggi ${heightCm} cm, Berat ${weightKg} kg (Rekomendasi Size ${tbBbComputed.size} - ${tbBbComputed.silhouette})${payload.orchestraTheme ? `, Tema Orkestra AI member: ${cleanSingleLine(payload.orchestraTheme, 80)}` : ''}.
 
-Pilih TEPAT 3 ID produk pelengkap berbeda kategori dari DAFTAR PRODUK HALAMAN ${gender.toUpperCase()} yang paling serasi disandingkan dengan produk utama agar membentuk 1 look utuh (Baju, Celana, Sepatu, Aksesori, Skincare, atau Tools).
+Pilih TEPAT 3 ID produk pelengkap berbeda kategori dari DAFTAR PRODUK HALAMAN ${gender.toUpperCase()} yang paling serasi disandingkan dengan produk utama agar membentuk 1 look utuh (Baju, Celana, Sepatu, Aksesori, Skincare, Parfum, atau Tools).
 
 Balas HANYA JSON valid:
 {

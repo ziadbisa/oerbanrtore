@@ -21,6 +21,7 @@ export type ProductSwapCategory =
   | 'watch'
   | 'jewelry'
   | 'skincare'
+  | 'perfume'
   | 'tools'
   | 'accessory';
 
@@ -60,6 +61,7 @@ const OPTIONAL_VISUAL_CATEGORIES: ReadonlyArray<ProductSwapCategory> = [
   'watch',
   'jewelry',
   'skincare',
+  'perfume',
   'tools',
 ];
 
@@ -72,6 +74,7 @@ const SWAP_CATEGORY_LABELS: Record<ProductSwapCategory, string> = {
   watch: 'Jam Tangan',
   jewelry: 'Perhiasan',
   skincare: 'Skincare',
+  perfume: 'Parfum',
   tools: 'Tools',
   accessory: 'Aksesori',
 };
@@ -116,6 +119,16 @@ export function getProductSwapCategory(
     text.includes('beanie')
   ) {
     return 'headwear';
+  }
+
+  if (
+    tags.includes('Parfum') ||
+    text.includes('parfum') ||
+    text.includes('perfume') ||
+    text.includes('extrait') ||
+    text.includes('cologne')
+  ) {
+    return 'perfume';
   }
 
   if (
@@ -339,6 +352,8 @@ export function getBaseHotspotForProduct(
       return { top: 12, left: 50, zone: 'headwear' };
     case 'skincare':
       return { top: 20, left: 47, zone: 'skincare' };
+    case 'perfume':
+      return { top: 32, left: 66, zone: 'perfume' };
     case 'tools':
       if (
         text.includes('guasha') ||

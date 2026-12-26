@@ -30,6 +30,7 @@ export type CatalogCategory =
   | 'Sepatu'
   | 'Aksesori'
   | 'Skincare'
+  | 'Parfum'
   | 'Tools';
 
 export interface StyleOrchestraSectionItem {
@@ -59,7 +60,9 @@ export interface StyleOrchestraResult {
     hat: StyleOrchestraSectionItem;
     top: StyleOrchestraSectionItem;
     bottom: StyleOrchestraSectionItem;
+    shoes?: StyleOrchestraSectionItem;
     accessories: StyleOrchestraSectionItem;
+    perfume?: StyleOrchestraSectionItem;
   };
   curationNote: string;
   matchedProductSlugs: string[];

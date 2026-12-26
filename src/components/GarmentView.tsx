@@ -80,6 +80,7 @@ export function GarmentView({
     product.filterTags.includes('Sepatu') ||
     product.filterTags.includes('Aksesori') ||
     product.filterTags.includes('Skincare') ||
+    product.filterTags.includes('Parfum') ||
     product.filterTags.includes('Tools');
   const isShoes = product.filterTags.includes('Sepatu');
   const selectedSizeStock = product.stockBySize

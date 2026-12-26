@@ -6,12 +6,14 @@ import {
   CheckCircle2,
   Compass,
   Droplets,
+  Footprints,
   Layers,
   Loader2,
   Scissors,
   ShieldCheck,
   Shirt,
   Sparkles,
+  SprayCan,
   Watch,
   X,
 } from 'lucide-react';
@@ -246,7 +248,7 @@ export function StyleOrchestraPage() {
     <section className="w-full px-4 sm:px-6 lg:px-10 py-8 lg:py-12 bg-surface">
       <SeoHead
         title="AI Style Orchestra — Fitur Spesial Member | OerbanStore"
-        description="Unggah 1 foto & data singkat: AI OerbanStore mengorkestrasi potongan rambut, skincare, topi, baju, celana, hingga aksesoris kekinian yang selaras dengan produk hasil riset ketat."
+        description="Unggah 1 foto & data singkat: AI OerbanStore mengorkestrasi potongan rambut, skincare, topi, baju, celana, sepatu, aksesoris kekinian, hingga parfum yang selaras."
         canonicalPath="/orkestra-gaya"
         noindex
       />
@@ -264,9 +266,9 @@ export function StyleOrchestraPage() {
           <p className="text-sm sm:text-base text-on-surface-variant leading-relaxed">
             Unggah foto dan isi sedikit data singkat. AI mengorkestrasi harmoni dari{' '}
             <strong className="text-on-surface">
-              potongan rambut, skincare esensial, topi, baju, celana, hingga aksesoris kekinian
+              potongan rambut, skincare esensial, topi, baju, celana, sepatu, aksesoris kekinian, hingga parfum
             </strong>
-            —dipadukan langsung dengan produk lintas kategori yang lolos saringan riset &amp; sentimen positif OerbanStore.
+            —dipadukan langsung dengan produk lintas kategori OerbanStore.
           </p>
         </div>
 
@@ -491,19 +493,19 @@ export function StyleOrchestraPage() {
             </button>
           </form>
 
-          {/* Right Column: 6-Instrument Orchestra Result or Blueprint Preview */}
+          {/* Right Column: 8-Instrument Orchestra Result or Blueprint Preview */}
           <div className="lg:col-span-7 flex flex-col gap-5">
             {!result ? (
               <div className="bg-surface-white rounded-2xl p-6 sm:p-8 border border-border-subtle/70 shadow-xs flex flex-col gap-6">
                 <div className="flex flex-col gap-2">
                   <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-secondary">
-                    6 ELEMEN HARMONI PENAMPILAN
+                    8 ELEMEN HARMONI PENAMPILAN
                   </span>
                   <h2 className="font-display text-xl sm:text-2xl font-bold text-on-surface">
                     Dirancang Menyatu dari Atas hingga Bawah
                   </h2>
                   <p className="text-xs sm:text-sm text-on-surface-variant leading-relaxed">
-                    Alih-alih membeli banyak barang yang tidak cocok satu sama lain, AI menyelaraskan enam elemen utama penampilan Anda sekaligus:
+                    Alih-alih membeli banyak barang yang tidak cocok satu sama lain, AI menyelaraskan delapan elemen utama penampilan Anda sekaligus:
                   </p>
                 </div>
 
@@ -535,9 +537,19 @@ export function StyleOrchestraPage() {
                       desc: 'Proporsi potongan bawahan yang menyeimbangkan siluet bahu dan tinggi badan.',
                     },
                     {
+                      icon: Footprints,
+                      label: 'Sepatu',
+                      desc: 'Siluet dan warna alas kaki yang menopang proporsi outfit serta nyaman melangkah.',
+                    },
+                    {
                       icon: Watch,
                       label: 'Aksesoris Kekinian',
                       desc: 'Sentuhan fungsional modern yang melengkapi tampilan tanpa terkesan ramai.',
+                    },
+                    {
+                      icon: SprayCan,
+                      label: 'Parfum',
+                      desc: 'Karakter aroma bersih dan tahan lama yang menyatu dengan kepribadian & cuaca tropis.',
                     },
                   ].map((item) => (
                     <div
@@ -557,18 +569,6 @@ export function StyleOrchestraPage() {
                       </div>
                     </div>
                   ))}
-                </div>
-
-                <div className="p-4 rounded-xl bg-primary text-on-primary flex items-start gap-3">
-                  <ShieldCheck className="w-5 h-5 text-volt-accent shrink-0 mt-0.5" aria-hidden="true" />
-                  <div className="text-xs leading-relaxed">
-                    <strong className="font-display text-sm block text-surface-white mb-0.5">
-                      Saringan Riset &amp; Sentimen Positif OerbanStore
-                    </strong>
-                    <span className="text-white/80">
-                      Kami mencakup banyak kategori gaya hidup, namun hanya meloloskan sedikit produk terbaik yang teruji riset fungsional dan memiliki rekam sentimen positif nyata dari pengguna.
-                    </span>
-                  </div>
                 </div>
               </div>
             ) : (
@@ -593,7 +593,7 @@ export function StyleOrchestraPage() {
                   </p>
                 </div>
 
-                {/* 6 Harmonies Grid */}
+                {/* 8 Harmonies Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   {(
                     [
@@ -602,10 +602,13 @@ export function StyleOrchestraPage() {
                       { key: 'hat', label: '3. Topi / Headwear', Icon: Compass },
                       { key: 'top', label: '4. Baju / Atasan', Icon: Shirt },
                       { key: 'bottom', label: '5. Celana / Bawahan', Icon: Layers },
-                      { key: 'accessories', label: '6. Aksesoris Kekinian', Icon: Watch },
+                      { key: 'shoes', label: '6. Sepatu', Icon: Footprints },
+                      { key: 'accessories', label: '7. Aksesoris Kekinian', Icon: Watch },
+                      { key: 'perfume', label: '8. Parfum', Icon: SprayCan },
                     ] as const
                   ).map(({ key, label, Icon }) => {
                     const sec = result.sections[key];
+                    if (!sec) return null;
                     return (
                       <div
                         key={key}
@@ -652,7 +655,7 @@ export function StyleOrchestraPage() {
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-secondary block">
-                  LOLOS RISET &amp; SENTIMEN POSITIF PENGGUNA
+                  REKOMENDASI LINTAS KATEGORI
                 </span>
                 <h2 className="font-display text-xl sm:text-2xl font-bold text-on-surface mt-0.5">
                   Produk Terkurasi yang Selaras dengan Orkestra Anda

@@ -92,6 +92,15 @@ const SAMPLE_PRODUCTS = [
     colorway: 'Bone White',
     soldOut: false,
   },
+  {
+    id: 'parfum-1',
+    slug: 'obsidian-cedar-eau-de-parfum-100ml',
+    name: 'Obsidian Cedar Eau de Parfum 100ml',
+    category: 'UNISEX' as const,
+    filterTags: ['Semua' as const, 'Pria' as const, 'Wanita' as const, 'Parfum' as const],
+    colorway: 'Smoked Obsidian 100ml',
+    soldOut: false,
+  },
 ];
 
 test('getBaseHotspotForProduct places categories on appropriate anatomical zones', () => {
@@ -132,6 +141,7 @@ test('filterCartOptionsBySameCategory restricts cart swap choices strictly to sa
 
   assert.equal(getProductSwapCategory(SAMPLE_PRODUCTS[0]), 'headwear');
   assert.equal(getProductSwapCategory(SAMPLE_PRODUCTS[7]), 'bag');
+  assert.equal(getProductSwapCategory(SAMPLE_PRODUCTS[9]), 'perfume');
 });
 
 test('resolveLookVisualComposition wears checked items, excludes unchecked optional items, and auto-adds modesty base top/bottom', () => {

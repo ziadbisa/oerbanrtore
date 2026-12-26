@@ -118,6 +118,7 @@ export const DEFAULT_ADMIN_SETTINGS: AdminStoreSettings = {
       'Sepatu',
       'Aksesori',
       'Skincare',
+      'Parfum',
       'Tools',
       'Outerwear',
       'Tees',

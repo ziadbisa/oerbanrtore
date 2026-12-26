@@ -108,6 +108,8 @@ function inferCategoryBadge(product: Product): string {
       return 'SEPATU';
     case 'skincare':
       return 'SKINCARE';
+    case 'perfume':
+      return 'PARFUM';
     case 'tools':
       return 'TOOLS';
     default:

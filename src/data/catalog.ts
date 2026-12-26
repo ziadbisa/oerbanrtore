@@ -23,6 +23,7 @@ import guashaRoseQuartzImg from '../assets/images/product_guasha_rose_quartz.web
 import cordlessTrimmerImg from '../assets/images/product_cordless_trimmer.webp';
 import garmentSteamerImg from '../assets/images/product_garment_steamer.webp';
 import marbleBrushToolsImg from '../assets/images/product_marble_brush_tools.webp';
+import parfumObsidianCedarImg from '../assets/images/product_parfum_obsidian_cedar.jpg';
 
 export const HERO_LOOKBOOK_IMAGE = heroLookbookImg;
 export const LOOK_MODEL_WANITA_IMAGE = lookModelWanitaImg;
@@ -473,6 +474,29 @@ export const CATALOG_PRODUCTS: Product[] = [
     colorOptions: ['300 ml Pump'],
     description:
       'Pembersih wajah bebas sabun dengan pH seimbang yang mengangkat minyak berlebih, debu komuter, dan membantu meredakan komedo tanpa membuat kulit terasa kering ketarik.',
+    measurements: STD_ONE_SIZE_SPECS,
+  },
+
+  // === PARFUM (UNISEX) ===
+  {
+    id: 'obsidian-cedar-edp-100ml',
+    slug: 'obsidian-cedar-eau-de-parfum-100ml',
+    name: 'Obsidian Cedar Eau de Parfum 100ml',
+    shortTag: 'Best Seller',
+    tagVariant: 'primary',
+    category: 'UNISEX',
+    filterTags: ['Semua', 'Pria', 'Wanita', 'Parfum'],
+    price: 279000,
+    rating: 4.9,
+    soldCount: 168,
+    image: parfumObsidianCedarImg,
+    imageAlt: 'Botol kaca smoked obsidian parfum Obsidian Cedar Eau de Parfum 100ml dengan tutup hitam matte di atas batu travertine',
+    fabricSpec: 'Bergamot · Atlas Cedarwood · White Musk',
+    fitSilhouette: '100 ml Eau de Parfum · Tahan 8–10 Jam',
+    colorway: 'Smoked Obsidian 100ml',
+    colorOptions: ['100 ml Full Bottle'],
+    description:
+      'Parfum harian berkarakter woody-clean yang dibuka dengan kesegaran bergamot lembut lalu mengendap menjadi aroma cedarwood hangat dan white musk yang bersih. Ringan dipakai di iklim tropis untuk pria maupun wanita.',
     measurements: STD_ONE_SIZE_SPECS,
   },
 
