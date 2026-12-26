@@ -6,8 +6,11 @@ import {
   ArrowUpRight,
   Check,
   Loader2,
+  Lock,
+  LogIn,
   RotateCcw,
   Sparkles,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { LOOK_MODEL_PRIA_IMAGE, LOOK_MODEL_WANITA_IMAGE, formatIDR } from '../data/catalog';
@@ -249,7 +252,7 @@ export function StyleMixMatchModal({
       try {
         const token = await getSupabaseAccessToken();
         if (!token) {
-          setError('Sesi login tidak ditemukan. Silakan masuk kembali untuk memakai Padu Padan AI.');
+          setError('Sesi login tidak ditemukan. Silakan masuk kembali untuk memakai AI Look Stylist.');
           return;
         }
         const headers: Record<string, string> = {
@@ -277,14 +280,14 @@ export function StyleMixMatchModal({
         };
 
         if (!res.ok || !Array.isArray(data.recommendedProductIds)) {
-          setError(data.error || 'Gagal menyusun padu padan AI.');
+          setError(data.error || 'Gagal menyusun rekomendasi AI Look Stylist.');
           return;
         }
 
         setLookResult(data as LookStylistResult);
         setSlotOverrides({});
       } catch {
-        setError('Koneksi ke fitur Padu Padan AI terputus. Coba ulang sebentar lagi.');
+        setError('Koneksi ke fitur AI Look Stylist terputus. Coba ulang sebentar lagi.');
       } finally {
         setLoading(false);
       }
@@ -580,12 +583,89 @@ export function StyleMixMatchModal({
 
   if (!isOpen) return null;
 
+  if (!isMember) {
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-xs p-4 overflow-y-auto"
+        role="dialog"
+        aria-modal="true"
+        aria-label="AI Look Stylist — Login Diperlukan"
+        onClick={onClose}
+      >
+        <div
+          className="w-full max-w-md bg-surface-white rounded-2xl shadow-2xl border border-border-subtle overflow-hidden my-auto"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="px-5 py-4 border-b border-border-subtle bg-surface-container-low/70 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded-full bg-volt-accent text-primary inline-flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="font-display text-sm font-bold text-on-surface tracking-tight">
+                  AI Look Stylist
+                </h2>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-text-muted">
+                  Khusus Member Login
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup AI Look Stylist"
+              className="w-9 h-9 rounded-xl bg-surface-white border border-border-subtle flex items-center justify-center text-on-surface hover:bg-surface-container shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-6 flex flex-col items-center text-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-primary text-volt-accent flex items-center justify-center">
+              <Lock className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <h3 className="font-display text-lg font-bold text-on-surface">
+                Masuk untuk Menggunakan AI Look Stylist
+              </h3>
+              <p className="text-xs sm:text-sm text-on-surface-variant leading-relaxed">
+                Fitur <strong className="text-on-surface">AI Look Stylist</strong> meracik kombinasi produk lintas kategori untuk{' '}
+                <strong className="text-on-surface">{product.name}</strong> lengkap dengan visualisasi look personal dan rekomendasi ukuran sesuai TB/BB Anda.
+              </p>
+            </div>
+
+            <div className="w-full flex flex-col gap-2.5 pt-1">
+              <Link
+                to="/login"
+                state={{ from: location.pathname }}
+                onClick={onClose}
+                className="w-full h-11 px-4 rounded-xl bg-primary text-on-primary hover:bg-primary-container font-display text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <LogIn className="w-4 h-4" aria-hidden="true" />
+                <span>Masuk ke Akun</span>
+              </Link>
+              <Link
+                to="/register"
+                state={{ from: location.pathname }}
+                onClick={onClose}
+                className="w-full h-11 px-4 rounded-xl bg-surface-white border border-border-strong text-on-surface hover:bg-surface-container-low font-display text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <UserPlus className="w-4 h-4" aria-hidden="true" />
+                <span>Daftar Akun Member</span>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-xs p-3 sm:p-5 overflow-y-auto"
       role="dialog"
       aria-modal="true"
-      aria-label="Padu Padan AI"
+      aria-label="AI Look Stylist"
       onClick={onClose}
     >
       <div
@@ -639,49 +719,35 @@ export function StyleMixMatchModal({
               <span className="font-mono text-[10px] text-text-muted">kg</span>
             </label>
 
-            {isMember ? (
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => void runLookGeneration(gender, parsedHeight, parsedWeight, memberPhoto)}
-                className="h-9 px-3.5 rounded-lg bg-primary text-on-primary hover:bg-primary-container font-display text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
-              >
-                {loading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-volt-accent" aria-hidden="true" />
-                ) : (
-                  <Sparkles className="w-3.5 h-3.5 text-volt-accent" aria-hidden="true" />
-                )}
-                <span>{memberPhoto ? 'Sesuaikan Look' : 'Generate AI'}</span>
-              </button>
-            ) : (
-              <Link
-                to="/login"
-                state={{ from: location.pathname }}
-                onClick={onClose}
-                className="h-9 px-3.5 rounded-lg bg-primary text-on-primary hover:bg-primary-container font-display text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors"
-              >
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void runLookGeneration(gender, parsedHeight, parsedWeight, memberPhoto)}
+              className="h-9 px-3.5 rounded-lg bg-primary text-on-primary hover:bg-primary-container font-display text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              {loading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-volt-accent" aria-hidden="true" />
+              ) : (
                 <Sparkles className="w-3.5 h-3.5 text-volt-accent" aria-hidden="true" />
-                <span>Masuk untuk Visual AI</span>
-              </Link>
-            )}
+              )}
+              <span>{memberPhoto ? 'Sesuaikan Look' : 'Generate AI'}</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-2.5 ml-auto">
-            {isMember && (
-              <Link
-                to="/orkestra-gaya"
-                onClick={onClose}
-                className="font-mono text-[11px] font-bold text-secondary hover:underline inline-flex items-center gap-1"
-              >
-                <span>{memberPhoto ? 'Perbarui Foto' : 'Foto Orkestra AI'}</span>
-                <ArrowRight className="w-3 h-3" aria-hidden="true" />
-              </Link>
-            )}
+            <Link
+              to="/orkestra-gaya"
+              onClick={onClose}
+              className="font-mono text-[11px] font-bold text-secondary hover:underline inline-flex items-center gap-1"
+            >
+              <span>{memberPhoto ? 'Perbarui Foto' : 'Foto Orkestra AI'}</span>
+              <ArrowRight className="w-3 h-3" aria-hidden="true" />
+            </Link>
 
             <button
               type="button"
               onClick={onClose}
-              aria-label="Tutup Padu Padan AI"
+              aria-label="Tutup AI Look Stylist"
               className="w-9 h-9 rounded-xl bg-surface-white border border-border-subtle flex items-center justify-center text-on-surface hover:bg-surface-container shrink-0 cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -691,23 +757,6 @@ export function StyleMixMatchModal({
 
         {/* Body: Two-Column Editorial Layout */}
         <div className="p-4 sm:p-6 overflow-y-auto flex-1">
-          {!isMember && (
-            <div className="mb-4 p-3.5 rounded-xl bg-surface-container-low border border-border-subtle flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-on-surface-variant leading-relaxed">
-                <strong className="text-on-surface">Mode Pratinjau Tamu:</strong> Anda tetap dapat memilih padu padan katalog di bawah. Masuk ke akun member untuk mengaktifkan racikan stylist &amp; render foto outfit AI personal.
-              </p>
-              <Link
-                to="/login"
-                state={{ from: location.pathname }}
-                onClick={onClose}
-                className="h-8 px-3 rounded-lg bg-primary text-on-primary font-display text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0"
-              >
-                <span>Masuk Sekarang</span>
-                <ArrowRight className="w-3 h-3" aria-hidden="true" />
-              </Link>
-            </div>
-          )}
-
           {error && (
             <div
               role="alert"
@@ -724,7 +773,7 @@ export function StyleMixMatchModal({
                 <div className="w-full h-[360px] sm:h-[460px] lg:h-[480px] overflow-y-auto">
                   <ResilientImage
                     src={leftLookImageSrc}
-                    alt={`Visual padu padan AI untuk ${gender} ${parsedHeight} cm ${parsedWeight} kg`}
+                    alt={`Visual AI Look Stylist untuk ${gender} ${parsedHeight} cm ${parsedWeight} kg`}
                     className="w-full h-auto block"
                     fallbackLabel="OerbanStore Look"
                   />
@@ -734,7 +783,7 @@ export function StyleMixMatchModal({
                   <div className="absolute inset-0 bg-surface-white/65 backdrop-blur-xs flex flex-col items-center justify-center gap-2 z-30">
                     <Loader2 className="w-7 h-7 animate-spin text-primary" />
                     <span className="font-mono text-xs font-bold uppercase tracking-wider text-primary">
-                      Meracik Padu Padan AI...
+                      Meracik AI Look Stylist...
                     </span>
                   </div>
                 )}

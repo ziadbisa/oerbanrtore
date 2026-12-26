@@ -448,7 +448,7 @@ export function hasSavedShippingAddress(
 }
 
 /**
- * Menghitung harga total Padu Padan AI mengikuti item yang diceklist
+ * Menghitung harga total AI Look Stylist mengikuti item yang diceklist
  * dan menambahkan ongkos kirim jika alamat telah disimpan.
  */
 export function calculateMixMatchPricing(params: {

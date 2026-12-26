@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowUpRight,
   ExternalLink,
   Loader2,
+  Lock,
+  LogIn,
   MessageCircle,
   Phone,
   RotateCcw,
   Send,
   Sparkles,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -43,19 +46,19 @@ const GUEST_ID_STORAGE_KEY = 'oerbanstore_ai_guest_id_v1';
 const QUOTA_STORAGE_PREFIX = 'oerbanstore_ai_quota_v1_';
 
 const QUICK_PROMPTS = [
-  'Rekomendasi size untuk TB 170 BB 62',
-  'Produk apa yang masih ready stok saat ini?',
-  'Info ongkir, bayar, & tukar size 7 hari',
+  'Rekomendasi size baju untuk TB 170 BB 62',
+  'Rekomendasi skincare, parfum, atau aksesori ready stok',
+  'Info ongkir, pembayaran Midtrans, & kebijakan retur',
 ];
 
 const INITIAL_WELCOME_MESSAGE: ChatMessage = {
   id: 'welcome',
   role: 'assistant',
   text: [
-    'Halo! Saya CS & Stylist resmi OerbanStore.',
-    'Saya siap bantu cek stok katalog, rekomendasi outfit, dan hitung ukuran ideal dari tinggi & berat badan Anda.',
+    'Halo! Saya AI Customer Service & Lifestyle Stylist resmi OerbanStore.',
+    'Saya siap bantu cek stok katalog lintas kategori (Baju, Celana, Sepatu, Aksesori, Skincare, Parfum, Tools), rekomendasi gaya, serta hitung ukuran ideal dari tinggi & berat badan Anda.',
     '',
-    'Contoh: "Kak TB 172 BB 65 enaknya pakai size apa?"',
+    'Contoh: "Kak TB 172 BB 65 enaknya pakai size apa?" atau "Ada parfum/skincare ready?"',
   ].join('\n'),
   timestamp: 'Sekarang',
 };
@@ -110,8 +113,10 @@ function formatTimeNow(): string {
 
 export function AiCustomerServiceWidget() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const { products, buyerProfile } = useStore();
+  const isMember = Boolean(user);
 
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_WELCOME_MESSAGE]);
@@ -177,7 +182,7 @@ export function AiCustomerServiceWidget() {
 
   const sendMessage = async (rawText: string) => {
     const trimmed = rawText.trim();
-    if (!trimmed || sending) return;
+    if (!trimmed || sending || !isMember) return;
 
     const now = Date.now();
     setNowTick(now);
@@ -224,10 +229,14 @@ export function AiCustomerServiceWidget() {
       }));
 
       const accessToken = await getSupabaseAccessToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (accessToken) {
-        headers.Authorization = `Bearer ${accessToken}`;
+      if (!accessToken) {
+        setErrorMsg('Sesi login Anda berakhir. Silakan masuk kembali untuk memakai AI Customer Service.');
+        return;
       }
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      };
 
       const res = await fetch('/api/ai-chat', {
         method: 'POST',
@@ -312,10 +321,12 @@ export function AiCustomerServiceWidget() {
           </span>
           <div className="text-left leading-tight">
             <span className="font-display text-xs font-bold tracking-wider uppercase block">
-              CS Stylist AI
+              AI Customer Service
             </span>
             <span className="font-mono text-[10px] text-white/75 block">
-              {evaluatedQuota.remaining}/{AI_CHAT_MAX_MESSAGES} chat
+              {isMember
+                ? `${evaluatedQuota.remaining}/${AI_CHAT_MAX_MESSAGES} chat`
+                : 'Login member'}
             </span>
           </div>
           <MessageCircle className="w-4 h-4 text-white/80 hidden sm:block" />
@@ -341,28 +352,32 @@ export function AiCustomerServiceWidget() {
                   id="ai-cs-dialog-title"
                   className="font-display text-xs font-bold uppercase tracking-wider truncate"
                 >
-                  CS &amp; Stylist OerbanStore
+                  AI Customer Service
                 </h2>
                 <span className="font-mono text-[10px] text-white/80 block tabular-nums">
-                  {evaluatedQuota.exhausted
-                    ? `Kuota habis · Reset ${formatCountdownClock(evaluatedQuota.resetAt, nowTick)}`
-                    : evaluatedQuota.count > 0
-                      ? `Sisa ${evaluatedQuota.remaining}/${AI_CHAT_MAX_MESSAGES} chat · Reset ${formatCountdownClock(evaluatedQuota.resetAt, nowTick)}`
-                      : `Sisa ${evaluatedQuota.remaining} dari ${AI_CHAT_MAX_MESSAGES} chat`}
+                  {!isMember
+                    ? 'Khusus member yang sudah login'
+                    : evaluatedQuota.exhausted
+                      ? `Kuota habis · Reset ${formatCountdownClock(evaluatedQuota.resetAt, nowTick)}`
+                      : evaluatedQuota.count > 0
+                        ? `Sisa ${evaluatedQuota.remaining}/${AI_CHAT_MAX_MESSAGES} chat · Reset ${formatCountdownClock(evaluatedQuota.resetAt, nowTick)}`
+                        : `Sisa ${evaluatedQuota.remaining} dari ${AI_CHAT_MAX_MESSAGES} chat`}
                 </span>
               </div>
             </div>
 
             <div className="flex items-center gap-1 shrink-0 relative z-20">
-              <button
-                type="button"
-                onClick={handleClearChatView}
-                title="Bersihkan tampilan obrolan"
-                aria-label="Bersihkan tampilan obrolan"
-                className="w-8 h-8 rounded-lg hover:bg-white/15 active:scale-95 flex items-center justify-center text-white/90 hover:text-white cursor-pointer transition-colors"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
+              {isMember && (
+                <button
+                  type="button"
+                  onClick={handleClearChatView}
+                  title="Bersihkan tampilan obrolan"
+                  aria-label="Bersihkan tampilan obrolan"
+                  className="w-8 h-8 rounded-lg hover:bg-white/15 active:scale-95 flex items-center justify-center text-white/90 hover:text-white cursor-pointer transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -378,6 +393,51 @@ export function AiCustomerServiceWidget() {
             </div>
           </div>
 
+          {!isMember ? (
+            <div className="flex-1 p-6 bg-surface-alabaster flex flex-col items-center justify-center text-center gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-primary text-volt-accent flex items-center justify-center shadow-xs">
+                <Lock className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="flex flex-col gap-1.5 max-w-xs">
+                <h3 className="font-display text-base font-bold text-on-surface">
+                  Masuk untuk Menggunakan AI Customer Service
+                </h3>
+                <p className="text-xs text-on-surface-variant leading-relaxed">
+                  Konsultasi stok katalog multi-kategori, rekomendasi produk, hingga kalkulasi ukuran TB/BB bersama AI Customer Service tersedia khusus untuk member login (hingga {AI_CHAT_MAX_MESSAGES} chat / 24 jam).
+                </p>
+              </div>
+              <div className="w-full max-w-xs flex flex-col gap-2.5 pt-1">
+                <Link
+                  to="/login"
+                  state={{ from: location.pathname }}
+                  onClick={() => setIsOpen(false)}
+                  className="w-full h-11 px-4 rounded-xl bg-primary text-on-primary hover:bg-primary-container font-display text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <LogIn className="w-4 h-4" aria-hidden="true" />
+                  <span>Masuk ke Akun</span>
+                </Link>
+                <Link
+                  to="/register"
+                  state={{ from: location.pathname }}
+                  onClick={() => setIsOpen(false)}
+                  className="w-full h-11 px-4 rounded-xl bg-surface-white border border-border-strong text-on-surface hover:bg-surface-container-low font-display text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <UserPlus className="w-4 h-4" aria-hidden="true" />
+                  <span>Daftar Akun Member</span>
+                </Link>
+              </div>
+              <a
+                href={`https://wa.me/${STORE_WHATSAPP_NUMBER}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] font-semibold text-emerald-primary hover:underline inline-flex items-center gap-1 pt-1"
+              >
+                <span>Atau hubungi CS via WhatsApp</span>
+                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+              </a>
+            </div>
+          ) : (
+            <>
           {/* Messages List */}
           <div
             role="log"
@@ -554,6 +614,8 @@ export function AiCustomerServiceWidget() {
                 <Send className="w-4 h-4" aria-hidden="true" />
               </button>
             </form>
+          )}
+            </>
           )}
         </div>
       )}

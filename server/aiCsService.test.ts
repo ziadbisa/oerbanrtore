@@ -90,11 +90,18 @@ test('readJsonBodyWithLimit enforces byte size limit (413) and valid JSON object
   }
 });
 
-test('handleAiChatPayload and handleGenerateProductDescription validate input bounds', async () => {
-  const emptyChat = await handleAiChatPayload({ message: '   ' }, '10.0.0.1');
+test('handleAiChatPayload requires member auth (401) and validates input bounds alongside product description', async () => {
+  const unauthChat = await handleAiChatPayload({ message: 'Halo CS' }, '10.0.0.1');
+  assert.equal(unauthChat.status, 401);
+
+  const emptyChat = await handleAiChatPayload({ message: '   ' }, '10.0.0.1', undefined, {
+    testActorUserId: 'member-chat-1',
+  });
   assert.equal(emptyChat.status, 400);
 
-  const longChat = await handleAiChatPayload({ message: 'a'.repeat(601) }, '10.0.0.1');
+  const longChat = await handleAiChatPayload({ message: 'a'.repeat(601) }, '10.0.0.1', undefined, {
+    testActorUserId: 'member-chat-1',
+  });
   assert.equal(longChat.status, 400);
 
   const missingName = await handleGenerateProductDescription({ fabricSpec: 'Cotton 20s' });

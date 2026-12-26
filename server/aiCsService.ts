@@ -153,16 +153,16 @@ function buildSystemInstruction(
     ? `\nCATATAN HITUNGAN TB/BB CUSTOMER SAAT INI:\nBerdasarkan rumus resmi UrbanStore/OerbanStore, skor indeks customer adalah ${tbBbComputed.score} -> Rekomendasi utama Size ${tbBbComputed.size} (${tbBbComputed.silhouette}). Pastikan Anda menyebut rekomendasi Size ${tbBbComputed.size} dan jelaskan ukuran panjang/dada pada katalog.`
     : '';
 
-  return `Anda adalah CS & Fashion Stylist resmi UrbanStore (juga dikenal sebagai OerbanStore), toko fashion streetwear pria & wanita usia 18-30 tahun di Indonesia.
+  return `Anda adalah AI Customer Service & Lifestyle Stylist resmi OerbanStore (sebelumnya UrbanStore), toko multi-category lifestyle untuk pria & wanita usia 18-30 tahun di Indonesia yang menyediakan Baju, Celana, Sepatu, Aksesori, Skincare, Parfum, dan Tools.
 
 PERAN & GAYA BAHASA:
 - Jawab ramah, hangat, langsung ke inti, dan tidak bertele-tele dalam bahasa Indonesia yang rapi.
-- Bantu styling outfit, pilih warna, cek ketersediaan produk/stok, hitung rekomendasi ukuran dari BB/TB, serta info belanja di UrbanStore/OerbanStore (checkout, transfer QRIS/VA/e-wallet dengan batas bayar 1 jam, upload bukti transfer, invoice PDF, gratis ongkir reguler minimal Rp 500.000, garansi tukar size 7 hari, kode promo aktif misalnya OERBAN10 / URBAN10 jika berlaku).
+- Bantu rekomendasi produk lintas kategori (Baju, Celana, Sepatu, Aksesori, Skincare, Parfum, Tools), styling outfit, cek ketersediaan produk/stok, hitung rekomendasi ukuran pakaian dari BB/TB, serta info belanja di OerbanStore (checkout, pembayaran Midtrans Snap atau transfer manual QRIS/VA/e-wallet dengan batas bayar 1 jam, upload bukti transfer, invoice PDF, gratis ongkir reguler minimal Rp 500.000, garansi tukar size 7 hari untuk pakaian, kode promo aktif misalnya OERBAN10 / URBAN10 jika berlaku).
 
 ATURAN KETAT (WAJIB DIPATUHI):
 1. DILARANG mengarang produk, harga, warna, bahan, atau stok di luar DATA KATALOG RESMI di bawah. Jika produk tidak ada atau stok size bernilai 0 / HABIS, katakan dengan jujur dan sarankan produk atau ukuran lain yang masih READY di katalog. Setiap kali merekomendasikan atau menyebut produk katalog, sebutkan nama produk persis seperti di katalog beserta link /produk/slug-nya agar bisa langsung diklik customer.
-2. DILARANG menjawab topik apa pun di luar konteks UrbanStore/OerbanStore (dilarang membahas pemrograman, politik, berita umum, matematika umum, resep masakan, curhat non-belanja, atau tugas sekolah). Jika ditanya di luar topik toko, tolak dengan sopan dan tawarkan bantuan terkait outfit, size, atau pesanan UrbanStore/OerbanStore.
-3. RUMUS RESMI SIZE DARI BB & TB:
+2. DILARANG menjawab topik apa pun di luar konteks OerbanStore (dilarang membahas pemrograman, politik, berita umum, matematika umum, resep masakan, curhat non-belanja, atau tugas sekolah). Jika ditanya di luar topik toko, tolak dengan sopan dan tawarkan bantuan terkait produk, styling, size, atau pesanan OerbanStore.
+3. RUMUS RESMI SIZE PAKAIAN DARI BB & TB:
    - Hitung: skor = (TB dalam cm x 0.45) + (BB dalam kg x 0.95).
    - skor < 126 -> Size S (Boxy Tailored)
    - skor 126 s.d. < 138 -> Size M (Boxy Standard)
@@ -174,7 +174,7 @@ ATURAN KETAT (WAJIB DIPATUHI):
    - Tulis dengan paragraf pendek, baris baru yang rapi, serta daftar berangka (1., 2., 3.) atau tanda strip (- ) saja.
 ${tbBbNote}
 
-DATA KATALOG RESMI URBANSTORE / OERBANSTORE SAAT INI:
+DATA KATALOG RESMI OERBANSTORE SAAT INI:
 ${catalogBlock}`;
 }
 
@@ -740,11 +740,24 @@ export async function verifyAdminApiRequest(
 export async function handleAiChatPayload(
   payload: AiChatRequestPayload,
   fallbackIpKey: string = 'guest:local',
-  req?: IncomingMessage
+  req?: IncomingMessage,
+  options?: { testActorUserId?: string }
 ): Promise<{ status: number; body: AiChatSuccessResult | { error: string; quota?: ReturnType<typeof getQuotaStatus> } }> {
   const originCheck = validateSameOriginBrowserRequest(req);
   if (originCheck.ok === false) {
     return { status: originCheck.status, body: { error: originCheck.error } };
+  }
+
+  const verifiedUserId =
+    options?.testActorUserId || (await resolveAuthenticatedUserIdFromReq(req));
+  if (!verifiedUserId) {
+    return {
+      status: 401,
+      body: {
+        error:
+          'Fitur AI Customer Service hanya tersedia untuk member yang sudah login. Silakan masuk terlebih dahulu.',
+      },
+    };
   }
 
   const message = String(payload.message || '').trim();
@@ -755,16 +768,7 @@ export async function handleAiChatPayload(
     return { status: 400, body: { error: 'Pesan maksimal 600 karakter agar ringkas.' } };
   }
 
-  const verifiedUserId = await resolveAuthenticatedUserIdFromReq(req);
-  const sanitizedGuestKey =
-    !verifiedUserId && payload.clientKey && payload.clientKey.trim().length > 3
-      ? cleanSingleLine(payload.clientKey, 64).replace(/^user:/i, 'guest:')
-      : '';
-  const safeClientKey = verifiedUserId
-    ? `user:${verifiedUserId}::${fallbackIpKey}`
-    : sanitizedGuestKey
-      ? `${sanitizedGuestKey}::${fallbackIpKey}`
-      : fallbackIpKey;
+  const safeClientKey = `user:${verifiedUserId}::${fallbackIpKey}`;
   const ipCeilingKey = `ip-cap::${fallbackIpKey}`;
 
   const now = Date.now();
@@ -1738,7 +1742,7 @@ export async function handleAiLookStylistPayload(
     return {
       status: 401,
       body: {
-        error: 'Fitur Padu Padan AI hanya tersedia untuk member yang sudah login. Silakan masuk terlebih dahulu.',
+        error: 'Fitur AI Look Stylist hanya tersedia untuk member yang sudah login. Silakan masuk terlebih dahulu.',
       },
     };
   }
@@ -1922,7 +1926,7 @@ export async function handleAiLookStylistPayload(
     return {
       status: 429,
       body: {
-        error: `Batas ${AI_LOOK_MAX_DAILY} generate Padu Padan AI per 24 jam telah tercapai. Coba kembali dalam ${formatResetCountdown(resetAt, now)}.`,
+        error: `Batas ${AI_LOOK_MAX_DAILY} generate AI Look Stylist per 24 jam telah tercapai. Coba kembali dalam ${formatResetCountdown(resetAt, now)}.`,
       },
     };
   }
@@ -1956,7 +1960,7 @@ export async function handleAiLookStylistPayload(
       return {
         status: 429,
         body: {
-          error: `Batas ${AI_LOOK_MAX_DAILY} generate Padu Padan AI per 24 jam telah tercapai. Coba kembali dalam ${formatResetCountdown(resetAt, now)}.`,
+          error: `Batas ${AI_LOOK_MAX_DAILY} generate AI Look Stylist per 24 jam telah tercapai. Coba kembali dalam ${formatResetCountdown(resetAt, now)}.`,
         },
       };
     }
@@ -2243,9 +2247,14 @@ export async function handleNodeAiChatRequest(req: IncomingMessage, res: ServerR
   const remoteIp = extractClientIp(req, 'local');
 
   if (req.method === 'GET' && url.startsWith('/api/ai-chat/quota')) {
-    const parsedUrl = new URL(url, 'http://localhost');
-    const clientKey = parsedUrl.searchParams.get('clientKey') || '';
-    const safeKey = clientKey ? `${clientKey.slice(0, 80)}::${remoteIp}` : remoteIp;
+    const verifiedUserId = await resolveAuthenticatedUserIdFromReq(req);
+    if (!verifiedUserId) {
+      sendJson(res, 401, {
+        error: 'Silakan masuk terlebih dahulu untuk melihat kuota AI Customer Service.',
+      });
+      return true;
+    }
+    const safeKey = `user:${verifiedUserId}::${remoteIp}`;
     sendJson(res, 200, { quota: getQuotaStatus(safeKey) });
     return true;
   }
