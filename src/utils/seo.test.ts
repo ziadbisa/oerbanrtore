@@ -68,9 +68,13 @@ test('buildHomeJsonLd and buildProductJsonLd emit valid Schema.org graph structu
     '@graph': Array<Record<string, unknown>>;
   };
   assert.equal(inStockGraph['@graph'][0]['@type'], 'BreadcrumbList');
-  const prodNode = inStockGraph['@graph'][1] as { offers: { availability: string; price: number } };
+  const prodNode = inStockGraph['@graph'][1] as {
+    offers: { availability: string; price: number };
+    aggregateRating?: unknown;
+  };
   assert.equal(prodNode.offers.availability, 'https://schema.org/InStock');
   assert.equal(prodNode.offers.price, 189000);
+  assert.equal(prodNode.aggregateRating, undefined);
 
   const soldOutGraph = buildProductJsonLd(
     { ...SAMPLE_PRODUCT, soldOut: true },

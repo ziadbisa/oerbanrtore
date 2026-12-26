@@ -4,23 +4,36 @@ import path from 'path';
 import {defineConfig, type Plugin} from 'vite';
 import {handleNodeAiChatRequest} from './server/aiCsService.ts';
 import {handleNodeMidtransRequest} from './server/midtransService.ts';
+import {handleOgMetaRequest} from './server/ogMetaService.ts';
+import {handleSitemapRequest} from './server/sitemapService.ts';
 
 function apiMiddlewaresPlugin(): Plugin {
+  const middleware = async (
+    req: Parameters<typeof handleNodeMidtransRequest>[0],
+    res: Parameters<typeof handleNodeMidtransRequest>[1],
+    next: () => void
+  ) => {
+    const url = req.url || '';
+    if (url.startsWith('/api/og-meta')) {
+      await handleOgMetaRequest(req, res);
+      return;
+    }
+    if (url === '/sitemap.xml' || url.startsWith('/api/sitemap')) {
+      await handleSitemapRequest(req, res);
+      return;
+    }
+    if (await handleNodeMidtransRequest(req, res)) return;
+    const handled = await handleNodeAiChatRequest(req, res);
+    if (!handled) next();
+  };
+
   return {
     name: 'oerbanstore-server-api',
     configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
-        if (await handleNodeMidtransRequest(req, res)) return;
-        const handled = await handleNodeAiChatRequest(req, res);
-        if (!handled) next();
-      });
+      server.middlewares.use(middleware);
     },
     configurePreviewServer(server) {
-      server.middlewares.use(async (req, res, next) => {
-        if (await handleNodeMidtransRequest(req, res)) return;
-        const handled = await handleNodeAiChatRequest(req, res);
-        if (!handled) next();
-      });
+      server.middlewares.use(middleware);
     },
   };
 }

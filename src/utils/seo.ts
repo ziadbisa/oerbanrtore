@@ -3,12 +3,12 @@ import type { Product } from '../types.ts';
 export const DEFAULT_SITE_ORIGIN = 'https://www.oerbanstore.my.id';
 export const DEFAULT_SITE_NAME = 'OerbanStore';
 export const DEFAULT_TWITTER_HANDLE = '@oerbanstore';
-export const DEFAULT_SITE_TITLE = 'OerbanStore — Streetwear Heavyweight 24s & Fit Presisi 1:1';
+export const DEFAULT_SITE_TITLE = 'OerbanStore — Multi-Category Lifestyle Store Indonesia';
 export const DEFAULT_SITE_DESCRIPTION =
-  'Streetwear heavyweight 24s anti-melar dengan kalkulator fit BB/TB presisi 1:1, garansi tukar size gratis 7 hari, & kirim cepat se-Indonesia. Cek koleksi!';
+  'Multi-category lifestyle store terkurasi: baju, celana, sepatu, aksesori, skincare, parfum & tools. Lengkap kalkulator ukuran & kirim cepat se-Indonesia!';
 export const DEFAULT_OG_IMAGE_PATH = '/og-banner.png';
 export const DEFAULT_OG_IMAGE_ALT =
-  'OerbanStore — Streetwear Heavyweight 24s dengan Cutting Presisi 1:1, Kalkulator Fit BB/TB, dan Garansi Tukar Size Gratis 7 Hari';
+  'OerbanStore — Multi-Category Lifestyle Store Indonesia untuk Fashion, Sepatu, Aksesori, Skincare, Parfum, dan Tools Harian';
 
 export function inferImageMimeType(imageUrl: string): string {
   const clean = String(imageUrl || '').split('?')[0].toLowerCase();
@@ -62,9 +62,9 @@ export function buildHomeJsonLd(origin?: string): Record<string, unknown> {
         url: base,
         logo: `${base}/favicon.svg`,
         image: `${base}${DEFAULT_OG_IMAGE_PATH}`,
-        slogan: 'Cutting Presisi 1:1. Anti Salah Size.',
+        slogan: 'Curated Multi-Category Lifestyle Essentials.',
         description:
-          'Brand streetwear heavyweight Indonesia dengan bahan katun 24s anti-melar, kalkulator fit BB/TB presisi 1:1, dan garansi tukar size gratis 7 hari.',
+          'Multi-category lifestyle store Indonesia yang mengkurasi baju, celana, sepatu, aksesori, skincare, parfum, dan tools harian.',
       },
       {
         '@type': 'WebSite',
@@ -77,7 +77,7 @@ export function buildHomeJsonLd(origin?: string): Record<string, unknown> {
           '@type': 'SearchAction',
           target: {
             '@type': 'EntryPoint',
-            urlTemplate: `${base}/koleksi?q={search_term_string}`,
+            urlTemplate: `${base}/store?q={search_term_string}`,
           },
           'query-input': 'required name=search_term_string',
         },
@@ -121,14 +121,6 @@ export function buildProductJsonLd(product: Product, origin?: string): Record<st
     },
   };
 
-  if (product.rating !== null && product.rating > 0) {
-    productSchema.aggregateRating = {
-      '@type': 'AggregateRating',
-      ratingValue: product.rating,
-      reviewCount: Math.max(1, product.soldCount || 1),
-    };
-  }
-
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -144,8 +136,8 @@ export function buildProductJsonLd(product: Product, origin?: string): Record<st
           {
             '@type': 'ListItem',
             position: 2,
-            name: 'Koleksi',
-            item: `${base}/koleksi`,
+            name: 'Store',
+            item: `${base}/store`,
           },
           {
             '@type': 'ListItem',

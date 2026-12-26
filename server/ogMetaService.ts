@@ -165,16 +165,50 @@ function serializeJsonLdSafe(data: Record<string, unknown>): string {
   return JSON.stringify(data).replace(/</g, '\\u003c');
 }
 
-function resolveProductOgImage(imageUrl: string, productId: string, origin: string): string {
+export const LOCAL_ID_TO_OG_IMAGE: Record<string, string> = {
+  'acid-hoodie-sand': '/og-products/acid-hoodie-sand.webp',
+  'boxy-tee-charcoal': '/og-products/boxy-tee-charcoal.webp',
+  'clean-bucket-hat-sand': '/og-products/bucket-hat-sand.webp',
+  'urban-twill-cap-obsidian': '/og-products/cap-obsidian.webp',
+  'cargo-pants-olive': '/og-products/cargo-pants-olive.webp',
+  'precision-cordless-trimmer': '/og-products/cordless-trimmer.webp',
+  'minimal-court-sneakers-white': '/og-products/court-sneakers-white.webp',
+  'salises-oil-control-facewash': '/og-products/facewash-salises.webp',
+  'field-watch-steel': '/og-products/field-watch-steel.webp',
+  'compact-garment-steamer': '/og-products/garment-steamer.webp',
+  'rose-quartz-guasha-set': '/og-products/guasha-rose-quartz.webp',
+  'vanity-brush-grooming-tools': '/og-products/marble-brush-tools.webp',
+  'titanium-snake-necklace-gold': '/og-products/necklace-gold.webp',
+  'barrier-night-serum-30ml': '/og-products/night-serum.webp',
+  'obsidian-cedar-edp-100ml': '/og-products/obsidian-cedar-edp-100ml.jpg',
+  'pebble-leather-bag-dove': '/og-products/pebble-bag-dove.webp',
+  'pleated-trousers-espresso': '/og-products/pleated-trousers-espresso.webp',
+  'poplin-shirt-chalk': '/og-products/poplin-shirt-chalk.webp',
+  'ripstop-workshirt-obsidian': '/og-products/ripstop-workshirt-obsidian.webp',
+  'ripstop-sling-bag-matte': '/og-products/sling-bag-matte.webp',
+  'vulcanized-low-sneakers-bone': '/og-products/sneakers-bone.webp',
+  'daily-sunscreen-spf35': '/og-products/sunscreen-gel.webp',
+  'utility-jacket-stone': '/og-products/utility-jacket-stone.webp',
+};
+
+export function resolveProductOgImage(imageUrl: string, productId: string, origin: string): string {
   if (/^https?:\/\//i.test(imageUrl)) {
     return imageUrl;
   }
   if (imageUrl.startsWith('local:')) {
     const id = imageUrl.slice('local:'.length);
-    return `${origin}/og-products/${encodeURIComponent(id)}.webp`;
+    const mapped = LOCAL_ID_TO_OG_IMAGE[id] || LOCAL_ID_TO_OG_IMAGE[productId];
+    if (mapped) {
+      return `${origin}${mapped}`;
+    }
+    return `${origin}${DEFAULT_OG_IMAGE_PATH}`;
   }
   if (imageUrl.startsWith('/')) {
     return `${origin}${imageUrl}`;
+  }
+  const mapped = LOCAL_ID_TO_OG_IMAGE[productId];
+  if (mapped) {
+    return `${origin}${mapped}`;
   }
   const fallback = FALLBACK_PRODUCTS.find((p) => p.id === productId);
   return fallback ? `${origin}${fallback.image}` : `${origin}${DEFAULT_OG_IMAGE_PATH}`;
@@ -270,6 +304,8 @@ export interface OgRenderPayload {
   productPrice?: number;
   productAvailability?: 'instock' | 'oos';
   productCategory?: string;
+  notFound?: boolean;
+  noindex?: boolean;
   jsonLd: Record<string, unknown>;
 }
 
@@ -287,7 +323,7 @@ export async function buildOgPayloadForPath(rawPath: string, origin: string): Pr
       return {
         title: `${product.name} — ${priceText} | ${DEFAULT_SITE_NAME}`,
         description: truncateMetaDescription(
-          `${priceText} · ${product.fabricSpec}, fit ${product.fitSilhouette}. ${product.description} Garansi tukar size gratis 7 hari.`,
+          `${priceText} · ${product.fabricSpec}, ${product.fitSilhouette}. ${product.description}`,
           158
         ),
         canonicalUrl: buildCanonicalUrl(`/produk/${product.slug}`, origin),
@@ -303,49 +339,69 @@ export async function buildOgPayloadForPath(rawPath: string, origin: string): Pr
         jsonLd: buildProductJsonLd(product, origin),
       };
     }
+
+    const bannerUrl = `${origin}${DEFAULT_OG_IMAGE_PATH}`;
+    return {
+      title: `Produk Tidak Ditemukan | ${DEFAULT_SITE_NAME}`,
+      description: 'Produk yang Anda cari tidak tersedia atau telah dihapus dari katalog OerbanStore.',
+      canonicalUrl: buildCanonicalUrl('/store', origin),
+      ogType: 'website',
+      imageUrl: bannerUrl,
+      imageAlt: DEFAULT_OG_IMAGE_ALT,
+      imageMimeType: 'image/png',
+      imageWidth: 1200,
+      imageHeight: 630,
+      notFound: true,
+      noindex: true,
+      jsonLd: buildHomeJsonLd(origin),
+    };
   }
 
-  const routeMap: Record<string, { title: string; description: string; path: string }> = {
+  const routeMap: Record<
+    string,
+    { title: string; description: string; path: string; noindex?: boolean }
+  > = {
     '/urban': {
       title: `Urban — Lifestyle & Habit | ${DEFAULT_SITE_NAME}`,
       description:
         'Ruang Urban OerbanStore untuk konten dan fitur lifestyle, habit, kesehatan & kebugaran.',
       path: '/urban',
+      noindex: true,
     },
     '/store': {
       title: `Store — Baju, Celana, Sepatu, Aksesori, Skincare, Parfum & Tools | ${DEFAULT_SITE_NAME}`,
       description:
-        'Kurasi Store OerbanStore: baju, celana, sepatu, aksesori, skincare, parfum & tools dengan ukuran presisi 1:1 dan garansi tukar size gratis 7 hari.',
+        'Kurasi Store OerbanStore: baju, celana, sepatu, aksesori, skincare, parfum & tools harian dengan pengiriman cepat se-Indonesia.',
       path: '/store',
     },
     '/wanita': {
       title: `Koleksi Wanita Best Seller — Baju, Celana, Sepatu, Aksesori, Skincare & Parfum | ${DEFAULT_SITE_NAME}`,
       description:
-        'Kurasi Best Seller Wanita OerbanStore: baju, celana, sepatu, aksesori & perhiasan, skincare, parfum & beauty tools. Garansi tukar size gratis 7 hari.',
-      path: '/wanita',
+        'Kurasi Best Seller Wanita OerbanStore: baju, celana, sepatu, aksesori & perhiasan, skincare, parfum & beauty tools.',
+      path: '/store',
     },
     '/pria': {
       title: `Koleksi Pria Best Seller — Baju, Celana, Sepatu, Aksesori, Skincare & Parfum | ${DEFAULT_SITE_NAME}`,
       description:
-        'Kurasi Best Seller Pria OerbanStore: baju, celana, sepatu, aksesori, skincare, parfum & grooming tools dengan ukuran presisi 1:1 dan garansi tukar size 7 hari.',
-      path: '/pria',
+        'Kurasi Best Seller Pria OerbanStore: baju, celana, sepatu, aksesori, skincare, parfum & grooming tools.',
+      path: '/store',
     },
     '/koleksi': {
-      title: `Koleksi Streetwear Heavyweight Pria & Wanita | ${DEFAULT_SITE_NAME}`,
+      title: `Store — Baju, Celana, Sepatu, Aksesori, Skincare, Parfum & Tools | ${DEFAULT_SITE_NAME}`,
       description:
-        'Kaos boxy 24s, jaket utility, hoodie & cargo heavyweight OerbanStore. Lengkap ukuran cm flatlay & garansi tukar size gratis 7 hari. Pilih gayamu!',
-      path: '/koleksi',
+        'Kurasi Store OerbanStore: baju, celana, sepatu, aksesori, skincare, parfum & tools harian dengan pengiriman cepat se-Indonesia.',
+      path: '/store',
     },
     '/panduan-ukuran': {
       title: `Panduan Ukuran & Kalkulator Fit BB/TB | ${DEFAULT_SITE_NAME}`,
       description:
-        'Anti salah size! Hitung rekomendasi ukuran streetwear otomatis dari tinggi & berat badan plus tabel ukuran flatlay cm presisi 1:1 di OerbanStore.',
+        'Anti salah size! Hitung rekomendasi ukuran pakaian otomatis dari tinggi & berat badan plus tabel ukuran flatlay cm presisi 1:1 di OerbanStore.',
       path: '/panduan-ukuran',
     },
     '/kebijakan-retur': {
       title: `Garansi Tukar Size Gratis 7 Hari | ${DEFAULT_SITE_NAME}`,
       description:
-        'Salah ukuran? Tukar size 100% gratis ongkir PP selama 7 hari di OerbanStore. Belanja streetwear heavyweight tanpa ragu, proses cepat via WhatsApp.',
+        'Salah ukuran pakaian? Tukar size 100% gratis ongkir PP selama 7 hari di OerbanStore. Belanja tanpa ragu dengan proses cepat.',
       path: '/kebijakan-retur',
     },
   };
@@ -366,6 +422,7 @@ export async function buildOgPayloadForPath(rawPath: string, origin: string): Pr
     imageMimeType: 'image/png',
     imageWidth: 1200,
     imageHeight: 630,
+    noindex: matchedRoute?.noindex,
     jsonLd: buildHomeJsonLd(origin),
   };
 }
@@ -421,7 +478,7 @@ export function renderOgHtmlDocument(meta: OgRenderPayload, origin: string): str
     <meta name="application-name" content="${escapeHtmlAttr(DEFAULT_SITE_NAME)}" />
     <title>${t}</title>
     <meta name="description" content="${d}" />
-    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="robots" content="${meta.noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large, max-snippet:-1'}" />
     <link rel="canonical" href="${u}" />
     <link rel="icon" type="image/svg+xml" href="${escapeHtmlAttr(origin)}/favicon.svg" />
 
@@ -478,9 +535,12 @@ export async function handleOgMetaRequest(req: IncomingMessage, res: ServerRespo
   const payload = await buildOgPayloadForPath(rawPathParam, origin);
   const html = renderOgHtmlDocument(payload, origin);
 
-  res.statusCode = 200;
+  res.statusCode = payload.notFound ? 404 : 200;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('X-Robots-Tag', 'index, follow');
-  res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+  res.setHeader('X-Robots-Tag', payload.noindex ? 'noindex, nofollow' : 'index, follow');
+  res.setHeader(
+    'Cache-Control',
+    payload.notFound ? 'no-store' : 'public, s-maxage=300, stale-while-revalidate=600'
+  );
   res.end(html);
 }

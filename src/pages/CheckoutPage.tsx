@@ -30,6 +30,7 @@ import {
   validateBuyerProfileInput,
 } from '../utils/checkout';
 import { formatIDR } from '../utils/formatters';
+import { formatVariantSizeLabel } from '../utils/productVariants';
 
 const getItemKey = (productId: string, size: GarmentSize, selectedColor?: string) =>
   `${productId}::${size}::${selectedColor || ''}`;
@@ -763,8 +764,8 @@ export function CheckoutPage() {
                       {item.product.name}
                     </h3>
                     <p className="text-[11px] text-on-surface-variant">
-                      {item.selectedColor || item.product.colorway} · Size {item.size} · ×
-                      {item.quantity}
+                      {item.selectedColor || item.product.colorway} ·{' '}
+                      {formatVariantSizeLabel(item.product, item.size)} · ×{item.quantity}
                     </p>
                   </div>
                   <span className="font-mono text-xs font-bold text-on-surface shrink-0">

@@ -45,13 +45,16 @@ export function BottomNav({ activeTab, isAuthenticated }: BottomNavProps) {
             aria-label="Orkestra AI — Fitur Spesial Member"
             title="Orkestra AI (Member)"
             aria-current={activeTab === 'orchestra' ? 'page' : undefined}
-            className={`flex items-center justify-center min-h-[40px] rounded-xl transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
+            className={`flex flex-col items-center justify-center min-h-[44px] rounded-xl transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
               activeTab === 'orchestra'
-                ? 'px-3 py-1 bg-primary/5 backdrop-blur-xs shadow-sm ring-1 ring-primary/15'
-                : 'px-3'
+                ? 'px-3 py-1 bg-primary/5 backdrop-blur-xs shadow-sm ring-1 ring-primary/15 text-primary font-bold'
+                : 'px-3 text-on-surface-variant hover:text-primary'
             }`}
           >
-            <BuildingCrestLogo className="w-[24px] h-[30px]" />
+            <BuildingCrestLogo className="w-[20px] h-[24px]" />
+            <span className="font-display text-[9px] uppercase tracking-wider mt-0.5 whitespace-nowrap">
+              Orkestra AI
+            </span>
           </Link>
         ) : (
           <div aria-hidden="true" className="flex items-center justify-center px-3">

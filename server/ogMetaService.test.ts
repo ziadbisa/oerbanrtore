@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import {
+  LOCAL_ID_TO_OG_IMAGE,
   buildOgPayloadForPath,
   escapeHtmlAttr,
   renderOgHtmlDocument,
+  resolveProductOgImage,
 } from './ogMetaService.ts';
+import { renderSitemapXml } from './sitemapService.ts';
 
 test('buildOgPayloadForPath emits complete website OG and Twitter metadata for home and static routes', async () => {
   const origin = 'https://www.oerbanstore.my.id';
@@ -22,22 +27,26 @@ test('buildOgPayloadForPath emits complete website OG and Twitter metadata for h
 
   const urban = await buildOgPayloadForPath('/urban', origin);
   assert.equal(urban.canonicalUrl, 'https://www.oerbanstore.my.id/urban');
+  assert.equal(urban.noindex, true);
   assert.match(urban.title, /Urban/);
 
   const store = await buildOgPayloadForPath('/store', origin);
   assert.equal(store.canonicalUrl, 'https://www.oerbanstore.my.id/store');
   assert.match(store.title, /Store/);
 
+  const koleksi = await buildOgPayloadForPath('/koleksi', origin);
+  assert.equal(koleksi.canonicalUrl, 'https://www.oerbanstore.my.id/store');
+
   const wanita = await buildOgPayloadForPath('/wanita', origin);
-  assert.equal(wanita.canonicalUrl, 'https://www.oerbanstore.my.id/wanita');
+  assert.equal(wanita.canonicalUrl, 'https://www.oerbanstore.my.id/store');
   assert.match(wanita.title, /Wanita/);
 
   const pria = await buildOgPayloadForPath('/pria', origin);
-  assert.equal(pria.canonicalUrl, 'https://www.oerbanstore.my.id/pria');
+  assert.equal(pria.canonicalUrl, 'https://www.oerbanstore.my.id/store');
   assert.match(pria.title, /Pria/);
 });
 
-test('buildOgPayloadForPath emits product OG metadata and renders XSS-safe HTML document', async () => {
+test('buildOgPayloadForPath emits product OG metadata, flags unknown slugs as 404/noindex, and maps all local og:images to existing files', async () => {
   const origin = 'https://www.oerbanstore.my.id';
   const prod = await buildOgPayloadForPath('/produk/heavyweight-boxy-tee-charcoal', origin);
   assert.equal(prod.ogType, 'product');
@@ -55,6 +64,25 @@ test('buildOgPayloadForPath emits product OG metadata and renders XSS-safe HTML 
   assert.match(html, /name="twitter:site" content="@oerbanstore"/);
   assert.match(html, /name="twitter:image:src"/);
   assert.match(html, /application\/ld\+json/);
+
+  const missingProd = await buildOgPayloadForPath('/produk/non-existent-slug-999', origin);
+  assert.equal(missingProd.notFound, true);
+  assert.equal(missingProd.noindex, true);
+  const missingHtml = renderOgHtmlDocument(missingProd, origin);
+  assert.match(missingHtml, /name="robots" content="noindex, nofollow"/);
+
+  for (const [productId, relPath] of Object.entries(LOCAL_ID_TO_OG_IMAGE)) {
+    const resolved = resolveProductOgImage(`local:${productId}`, productId, origin);
+    assert.equal(resolved, `${origin}${relPath}`);
+    const diskPath = path.resolve(process.cwd(), 'public', relPath.replace(/^\/+/, ''));
+    assert.ok(fs.existsSync(diskPath), `Missing OG product asset on disk: ${relPath}`);
+  }
+
+  const xml = renderSitemapXml([
+    { loc: `${origin}/store`, lastmod: '2026-12-27', changefreq: 'daily', priority: '0.95' },
+  ]);
+  assert.match(xml, /<loc>https:\/\/www\.oerbanstore\.my\.id\/store<\/loc>/);
+  assert.match(xml, /<lastmod>2026-12-27<\/lastmod>/);
 
   assert.equal(escapeHtmlAttr('<script>"test"</script>'), '&lt;script&gt;&quot;test&quot;&lt;/script&gt;');
 });

@@ -6,19 +6,9 @@
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://www.oerbanstore.my.id/urban</loc>
-    <changefreq>daily</changefreq>
-    <priority>0.95</priority>
-  </url>
-  <url>
     <loc>https://www.oerbanstore.my.id/store</loc>
     <changefreq>daily</changefreq>
     <priority>0.95</priority>
-  </url>
-  <url>
-    <loc>https://www.oerbanstore.my.id/koleksi</loc>
-    <changefreq>daily</changefreq>
-    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://www.oerbanstore.my.id/panduan-ukuran</loc>
@@ -41,17 +31,102 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://www.oerbanstore.my.id/produk/acid-wash-hoodie-vintage-sand</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
     <loc>https://www.oerbanstore.my.id/produk/relaxed-cargo-pants-olive-drab</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.oerbanstore.my.id/produk/boxy-ripstop-workshirt-obsidian</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/relaxed-poplin-overshirt-chalk</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/urban-6-panel-washed-cap-obsidian</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/clean-structured-bucket-hat-sand</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/tailored-pleated-wide-trousers-espresso</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/vulcanized-canvas-low-sneakers-bone-gum</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/minimalist-court-leather-sneakers-white</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/ripstop-matte-crossbody-sling-bag</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/minimalist-matte-steel-field-watch</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/soft-pebble-leather-shoulder-bag-dove</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/dainty-titanium-snake-chain-necklace-gold</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/ceramide-barrier-repair-night-serum-30ml</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/invisible-daily-uv-sunscreen-gel-spf35</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/oil-control-foamy-facial-wash-300ml</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/obsidian-cedar-eau-de-parfum-100ml</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/natural-rose-quartz-gua-sha-facial-roller-set</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/luxury-marble-makeup-grooming-brush-set</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/precision-cordless-hair-beard-trimmer-matte</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.oerbanstore.my.id/produk/compact-handheld-garment-fabric-steamer</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>

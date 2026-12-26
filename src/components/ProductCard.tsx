@@ -2,6 +2,11 @@ import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, BellRing, Heart, Plus, Star } from 'lucide-react';
 import { formatIDR } from '../utils/formatters';
+import {
+  getQuickAddButtonLabel,
+  isOneSizeProduct,
+  resolveVariantSizeForProduct,
+} from '../utils/productVariants';
 import { GarmentSize, Product } from '../types';
 import { ResilientImage } from './ResilientImage';
 
@@ -46,7 +51,10 @@ export const ProductCard = memo(function ProductCard({
   onToggleRestockAlert,
   showBatchLabel = false,
 }: ProductCardProps) {
-  const productHref = `/produk/${product.slug}?size=${selectedSize}`;
+  const isOneSize = isOneSizeProduct(product);
+  const effectiveSize = resolveVariantSizeForProduct(product, selectedSize);
+  const quickAddLabel = getQuickAddButtonLabel(product, effectiveSize);
+  const productHref = isOneSize ? `/produk/${product.slug}` : `/produk/${product.slug}?size=${effectiveSize}`;
 
   const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (
@@ -58,7 +66,7 @@ export const ProductCard = memo(function ProductCard({
       !e.altKey
     ) {
       e.preventDefault();
-      onInspect(product, selectedSize);
+      onInspect(product, effectiveSize);
     }
   };
 
@@ -184,12 +192,16 @@ export const ProductCard = memo(function ProductCard({
           {!product.soldOut ? (
             <button
               type="button"
-              onClick={() => onQuickAdd(product, selectedSize)}
-              aria-label={`Tambah ${product.name} size ${selectedSize} ke keranjang`}
+              onClick={() => onQuickAdd(product, effectiveSize)}
+              aria-label={
+                isOneSize
+                  ? `Tambah ${product.name} ke keranjang`
+                  : `Tambah ${product.name} ${quickAddLabel} ke keranjang`
+              }
               className="h-9 px-2.5 rounded-lg bg-surface-container hover:bg-primary hover:text-on-primary text-on-surface font-display text-[11px] font-bold flex items-center gap-1 transition-colors active:scale-95 shrink-0 whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{selectedSize}</span>
+              <span>{quickAddLabel}</span>
             </button>
           ) : (
             <button

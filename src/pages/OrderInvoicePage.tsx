@@ -8,6 +8,7 @@ import { PAYMENT_DESTINATIONS } from '../data/paymentAccounts';
 import { trackOrderByNumberDb } from '../services/supabaseApi';
 import { OrderReceipt } from '../types';
 import { formatIDR } from '../utils/formatters';
+import { formatVariantSizeLabel } from '../utils/productVariants';
 
 function computeSubtotal(order: OrderReceipt): number {
   if (typeof order.subtotalAmount === 'number') return order.subtotalAmount;
@@ -18,7 +19,7 @@ export function OrderInvoicePage() {
   const { orderNumber } = useParams<{ orderNumber: string }>();
   const navigate = useNavigate();
   const { isAdmin } = useAuth();
-  const { userOrders, latestOrder } = useStore();
+  const { products, userOrders, latestOrder } = useStore();
 
   const localMatch =
     userOrders.find((o) => o.orderNumber.toUpperCase() === orderNumber?.toUpperCase()) ||
@@ -119,7 +120,7 @@ export function OrderInvoicePage() {
               OERBANSTORE
             </div>
             <p className="text-xs text-text-muted mt-1">
-              Editorial Streetwear Indonesia · Garansi Tukar Size 7 Hari
+              Multi-Category Lifestyle Store Indonesia
             </p>
             <h1 className="mt-3 font-mono text-sm font-bold text-on-surface">
               INVOICE #INV-{order.orderNumber}
@@ -194,6 +195,12 @@ export function OrderInvoicePage() {
               Kurir:{' '}
               {order.shippingMethod === 'instant' ? 'Instant Same-Day' : 'Reguler Next-Day'}
             </div>
+            {order.courierName && order.trackingNumber && (
+              <div className="text-xs text-on-surface-variant">
+                Resi ({order.courierName}):{' '}
+                <span className="font-mono font-bold text-on-surface">{order.trackingNumber}</span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -212,7 +219,11 @@ export function OrderInvoicePage() {
                 <td className="py-3 px-2">
                   <div className="font-bold text-on-surface">{item.name}</div>
                   <div className="text-xs text-text-muted">
-                    {item.variantColor ? `${item.variantColor} · ` : ''}Size {item.size}
+                    {item.variantColor ? `${item.variantColor} · ` : ''}
+                    {formatVariantSizeLabel(
+                      products.find((p) => p.id === item.productId),
+                      item.size
+                    )}
                   </div>
                 </td>
                 <td className="py-3 px-2 text-center font-mono">{item.quantity}</td>
@@ -250,7 +261,7 @@ export function OrderInvoicePage() {
 
         <footer className="mt-8 pt-4 border-t border-border-subtle/70 text-[11px] text-text-muted">
           Dokumen ini diterbitkan secara resmi oleh OerbanStore Indonesia. Simpan invoice ini sebagai
-          bukti transaksi dan garansi tukar ukuran 7 hari.
+          bukti transaksi resmi dan referensi layanan purna jual.
         </footer>
       </article>
     </div>

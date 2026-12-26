@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, FileText, MapPin, Package, Truck } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, Copy, FileText, MapPin, Package, Truck, XCircle } from 'lucide-react';
 import { PaymentCountdown } from '../components/PaymentCountdown';
 import { PaymentProofPanel } from '../components/PaymentProofPanel';
 import { ResilientImage } from '../components/ResilientImage';
@@ -8,9 +8,10 @@ import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 import { syncMidtransStatus } from '../services/midtransClient';
-import { trackOrderByNumberDb } from '../services/supabaseApi';
+import { customerCancelOrderRpc, trackOrderByNumberDb } from '../services/supabaseApi';
 import { OrderReceipt } from '../types';
 import { formatIDR } from '../utils/formatters';
+import { formatVariantSizeLabel } from '../utils/productVariants';
 
 const STATUS_STEPS = [
   'Menunggu Pembayaran',
@@ -25,7 +26,8 @@ export function OrderDetailPage() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
-  const { userOrders, latestOrder, updateOrderLocal, expireOrder, showToast } = useStore();
+  const { products, userOrders, latestOrder, updateOrderLocal, expireOrder, loadCatalog, showToast } =
+    useStore();
 
   const localMatch =
     userOrders.find((o) => o.orderNumber.toUpperCase() === orderNumber?.toUpperCase()) ||
@@ -33,6 +35,8 @@ export function OrderDetailPage() {
 
   const [fetchedOrder, setFetchedOrder] = useState<OrderReceipt | null>(null);
   const [loading, setLoading] = useState(!localMatch);
+  const [cancelling, setCancelling] = useState(false);
+  const [copiedTracking, setCopiedTracking] = useState(false);
   const autoSyncedRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -120,6 +124,32 @@ export function OrderDetailPage() {
     }
   }, [expireOrder, order?.id, order?.paymentStatus, order?.status]);
 
+  const canSelfCancel = Boolean(
+    order?.id &&
+      order.status === 'pending_payment' &&
+      (order.paymentStatus === 'unpaid' || order.paymentStatus === 'rejected' || !order.paymentStatus)
+  );
+
+  const handleSelfCancelOrder = async () => {
+    if (!order?.id || !canSelfCancel) return;
+    const confirmed = window.confirm(
+      `Batalkan pesanan ${order.orderNumber}? Stok produk akan dikembalikan otomatis dan pesanan tidak dapat dibayar lagi.`
+    );
+    if (!confirmed) return;
+
+    setCancelling(true);
+    try {
+      await customerCancelOrderRpc(order.id);
+      applyOrderPatch(order.id, { status: 'cancelled', statusStep: 0 });
+      await loadCatalog();
+      showToast(`Pesanan ${order.orderNumber} berhasil dibatalkan.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal membatalkan pesanan.');
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   if (loading) {
     return (
       <section className="w-full px-4 sm:px-6 lg:px-10 py-14 bg-surface text-center">
@@ -176,13 +206,26 @@ export function OrderDetailPage() {
             </div>
           </div>
 
-          <Link
-            to={`/pesanan/${order.orderNumber}/invoice`}
-            className="h-10 px-4 rounded-xl bg-surface-white border border-border-subtle font-display text-xs font-bold text-on-surface hover:bg-surface-container inline-flex items-center gap-1.5"
-          >
-            <FileText className="w-4 h-4" />
-            Lihat Invoice / Cetak PDF
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {canSelfCancel && (
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={handleSelfCancelOrder}
+                className="h-10 px-4 rounded-xl border border-crimson-danger/40 text-crimson-danger bg-surface-white hover:bg-crimson-danger/5 font-display text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <XCircle className="w-4 h-4" aria-hidden="true" />
+                <span>{cancelling ? 'Membatalkan...' : 'Batalkan Pesanan'}</span>
+              </button>
+            )}
+            <Link
+              to={`/pesanan/${order.orderNumber}/invoice`}
+              className="h-10 px-4 rounded-xl bg-surface-white border border-border-subtle font-display text-xs font-bold text-on-surface hover:bg-surface-container inline-flex items-center gap-1.5"
+            >
+              <FileText className="w-4 h-4" />
+              Lihat Invoice / Cetak PDF
+            </Link>
+          </div>
         </div>
 
         {/* Countdown Batas Pembayaran */}
@@ -233,6 +276,35 @@ export function OrderDetailPage() {
               );
             })}
           </div>
+
+          {order.courierName && order.trackingNumber && (
+            <div className="p-3.5 rounded-xl bg-surface-container-low border border-border-subtle flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs">
+                <span className="block font-mono text-[10px] uppercase text-text-muted">
+                  Nomor Resi Pengiriman · {order.courierName}
+                </span>
+                <span className="font-mono text-sm font-bold text-on-surface">
+                  {order.trackingNumber}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(order.trackingNumber || '');
+                  setCopiedTracking(true);
+                  window.setTimeout(() => setCopiedTracking(false), 1500);
+                }}
+                className="h-8 px-3 rounded-lg bg-surface-white border border-border-subtle hover:border-primary font-mono text-[11px] font-bold text-on-surface inline-flex items-center gap-1.5 transition-colors"
+              >
+                {copiedTracking ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-primary" aria-hidden="true" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span>{copiedTracking ? 'Disalin' : 'Salin Resi'}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Shipping Address & Items */}
@@ -276,8 +348,12 @@ export function OrderDetailPage() {
                       {item.name}
                     </p>
                     <p className="text-[11px] text-on-surface-variant">
-                      {item.variantColor ? `${item.variantColor} · ` : ''}Size {item.size} ×{' '}
-                      {item.quantity}
+                      {item.variantColor ? `${item.variantColor} · ` : ''}
+                      {formatVariantSizeLabel(
+                        products.find((p) => p.id === item.productId),
+                        item.size
+                      )}{' '}
+                      × {item.quantity}
                     </p>
                   </div>
                   <span className="font-mono text-xs font-bold text-on-surface">

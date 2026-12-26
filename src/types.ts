@@ -284,6 +284,32 @@ export interface OrderReceipt {
   midtransPaymentType?: string;
   midtransTransactionId?: string;
   midtransOrderId?: string;
+  courierName?: string;
+  trackingNumber?: string;
+  shippedAt?: string;
+}
+
+export interface PublicTrackedOrder {
+  orderNumber: string;
+  createdAt: string;
+  paymentExpiresAt?: string;
+  customerName: string;
+  city: string;
+  shippingMethod: ShippingMethodId;
+  courierName?: string;
+  trackingNumber?: string;
+  shippedAt?: string;
+  totalAmount: number;
+  status: OrderStatus;
+  statusStep: number;
+  paymentStatus: PaymentStatus;
+  items: Array<{
+    productId: string;
+    name: string;
+    size: GarmentSize;
+    variantColor?: string;
+    quantity: number;
+  }>;
 }
 
 export interface PromoCodeRecord {

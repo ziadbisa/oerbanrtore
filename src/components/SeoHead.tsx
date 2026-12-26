@@ -99,6 +99,7 @@ export function SeoHead({
     document.title = title;
     upsertMetaTag('name', 'description', cleanDescription);
     upsertMetaTag('name', 'robots', robotsValue);
+    removeMetaTag('property', 'og:updated_time');
     upsertCanonicalLink(canonicalHref);
 
     upsertMetaTag('property', 'og:title', title);

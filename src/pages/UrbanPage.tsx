@@ -11,6 +11,7 @@ export function UrbanPage() {
         title="Urban — Lifestyle & Habit | OerbanStore"
         description="Ruang Urban OerbanStore untuk konten serta fitur lifestyle & habit yang sedang disiapkan."
         canonicalPath="/urban"
+        noindex
       />
 
       <div className="max-w-6xl mx-auto flex flex-col gap-6">

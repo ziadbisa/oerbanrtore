@@ -7,6 +7,7 @@ import {
   calculatePromoDiscount,
   isValidPromoCode,
 } from '../utils/checkout';
+import { formatVariantSizeLabel } from '../utils/productVariants';
 import { ResilientImage } from './ResilientImage';
 
 interface CartViewProps {
@@ -303,7 +304,7 @@ export function CartView(props: CartViewProps) {
                             {product.name}
                           </h3>
                           <div className="flex items-center gap-2 font-mono text-[11px] text-text-muted mt-0.5">
-                            <span>Size {size}</span>
+                            <span>{formatVariantSizeLabel(product, size)}</span>
                             <span aria-hidden="true">·</span>
                             <span>{colorLabel}</span>
                           </div>

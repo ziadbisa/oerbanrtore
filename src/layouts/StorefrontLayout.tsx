@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { BottomNav } from '../components/BottomNav';
 import { Header } from '../components/Header';
+import { StorefrontFooter } from '../components/StorefrontFooter';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 import { ActiveTab } from '../types';
@@ -72,9 +73,12 @@ export function StorefrontLayout() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex-1 flex flex-col w-full pt-16 pb-24 md:pb-10 outline-none"
+        className="flex-1 flex flex-col w-full pt-16 pb-20 md:pb-0 outline-none"
       >
-        <Outlet />
+        <div className="flex-1 flex flex-col">
+          <Outlet />
+        </div>
+        <StorefrontFooter />
       </main>
 
       <BottomNav

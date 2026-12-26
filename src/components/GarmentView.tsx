@@ -17,6 +17,11 @@ import {
 } from 'lucide-react';
 import { formatIDR } from '../data/catalog';
 import { GarmentSize, Product } from '../types';
+import {
+  getProductSizingMode,
+  getShoeEuSize,
+  resolveVariantSizeForProduct,
+} from '../utils/productVariants';
 import { ResilientImage } from './ResilientImage';
 import { StyleMixMatchModal } from './StyleMixMatchModal';
 
@@ -74,17 +79,14 @@ export function GarmentView({
 
   const isFav = wishlistIds.includes(product.id);
   const hasRestockAlert = restockAlertIds.includes(product.id);
-  const activeSpecs = product.measurements[selectedSize];
+  const sizingMode = getProductSizingMode(product);
+  const isOneSize = sizingMode === 'one_size';
+  const isShoes = sizingMode === 'shoes';
+  const effectiveSize = resolveVariantSizeForProduct(product, selectedSize);
+  const activeSpecs = product.measurements[effectiveSize];
   const isBottoms = product.filterTags.includes('Bottoms') || product.filterTags.includes('Celana');
-  const isNonApparel =
-    product.filterTags.includes('Sepatu') ||
-    product.filterTags.includes('Aksesori') ||
-    product.filterTags.includes('Skincare') ||
-    product.filterTags.includes('Parfum') ||
-    product.filterTags.includes('Tools');
-  const isShoes = product.filterTags.includes('Sepatu');
   const selectedSizeStock = product.stockBySize
-    ? product.stockBySize[selectedSize]
+    ? product.stockBySize[effectiveSize]
     : product.soldOut
       ? 0
       : 10;
@@ -105,7 +107,7 @@ export function GarmentView({
   }, [maxQty]);
 
   const handleAdd = () => {
-    onAddToCart(product, selectedSize, quantity, selectedColor);
+    onAddToCart(product, effectiveSize, quantity, selectedColor);
     setJustAdded(true);
     window.setTimeout(() => setJustAdded(false), 1400);
   };
@@ -267,7 +269,7 @@ export function GarmentView({
             <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-surface-container-low text-xs">
               <div>
                 <span className="block font-mono text-[10px] uppercase text-text-muted">
-                  Material
+                  {isOneSize ? 'Kandungan / Material' : 'Material'}
                 </span>
                 <span className="font-semibold text-on-surface mt-0.5 block">
                   {product.fabricSpec}
@@ -275,7 +277,7 @@ export function GarmentView({
               </div>
               <div>
                 <span className="block font-mono text-[10px] uppercase text-text-muted">
-                  Potongan
+                  {isOneSize ? 'Spesifikasi / Volume' : 'Potongan'}
                 </span>
                 <span className="font-semibold text-on-surface mt-0.5 block">
                   {product.fitSilhouette}
@@ -313,11 +315,11 @@ export function GarmentView({
               </div>
             </div>
 
-            {/* Interactive Size Selector */}
+            {/* Interactive Size / Variant Selector */}
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-xs font-semibold uppercase tracking-wider text-on-surface">
-                  Pilih Ukuran
+                  {isOneSize ? 'Varian & Ketersediaan' : isShoes ? 'Pilih Ukuran Sepatu' : 'Pilih Ukuran'}
                 </span>
                 <button
                   type="button"
@@ -331,75 +333,100 @@ export function GarmentView({
                 </button>
               </div>
 
-              <div className="grid grid-cols-4 gap-2.5">
-                {SIZES.map((size) => {
-                  const active = selectedSize === size;
-                  const szStock = product.stockBySize ? product.stockBySize[size] : undefined;
-                  const szOut = szStock === 0;
-                  return (
-                    <button
-                      key={size}
-                      type="button"
-                      onClick={() => onSelectSize(size)}
-                      aria-pressed={active}
-                      className={`h-12 rounded-xl font-display text-sm font-bold flex flex-col items-center justify-center transition-all ${
-                        active
-                          ? 'bg-primary text-on-primary shadow-md'
-                          : szOut
-                            ? 'bg-surface-container/60 text-text-muted line-through'
-                            : 'bg-surface-container text-on-surface hover:bg-surface-container-high'
-                      }`}
-                    >
-                      <span>{size}</span>
-                      {szStock !== undefined && (
-                        <span
-                          className={`font-mono text-[9px] font-normal leading-none mt-0.5 ${
-                            active ? 'text-volt-accent' : 'text-text-muted'
+              {isOneSize ? (
+                <div className="p-3.5 rounded-xl bg-surface-container-low border border-border-subtle/70 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="font-display text-sm font-bold text-on-surface block">
+                      One Size · {product.fitSilhouette}
+                    </span>
+                    <span className="text-xs text-on-surface-variant">
+                      {product.colorway}
+                    </span>
+                  </div>
+                  <span
+                    className={`font-mono text-xs font-bold shrink-0 px-2.5 py-1 rounded-lg ${
+                      selectedSizeStock > 0
+                        ? 'bg-emerald-primary/10 text-emerald-primary'
+                        : 'bg-crimson-danger/10 text-crimson-danger'
+                    }`}
+                  >
+                    {selectedSizeStock > 0 ? `Stok: ${selectedSizeStock} pcs` : 'Habis'}
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-4 gap-2.5">
+                    {SIZES.map((size) => {
+                      const active = selectedSize === size;
+                      const szStock = product.stockBySize ? product.stockBySize[size] : undefined;
+                      const szOut = szStock === 0;
+                      const sizeLabel = isShoes ? `EU ${getShoeEuSize(product, size)}` : size;
+                      return (
+                        <button
+                          key={size}
+                          type="button"
+                          onClick={() => onSelectSize(size)}
+                          aria-pressed={active}
+                          className={`h-12 rounded-xl font-display text-sm font-bold flex flex-col items-center justify-center transition-all ${
+                            active
+                              ? 'bg-primary text-on-primary shadow-md'
+                              : szOut
+                                ? 'bg-surface-container/60 text-text-muted line-through'
+                                : 'bg-surface-container text-on-surface hover:bg-surface-container-high'
                           }`}
                         >
-                          {szStock === 0 ? 'Habis' : `${szStock} pcs`}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+                          <span>{sizeLabel}</span>
+                          {szStock !== undefined && (
+                            <span
+                              className={`font-mono text-[9px] font-normal leading-none mt-0.5 ${
+                                active ? 'text-volt-accent' : 'text-text-muted'
+                              }`}
+                            >
+                              {szStock === 0 ? 'Habis' : `${szStock} pcs`}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-              {/* Live 1:1 Size Dimensions for Selected Size */}
-              <div className="grid grid-cols-4 gap-2 p-3 rounded-xl bg-surface-container text-center">
-                <div>
-                  <span className="block font-mono text-[10px] text-text-muted uppercase">
-                    {isShoes ? 'Lebar Sol' : isNonApparel ? 'Lebar' : isBottoms ? 'Pinggang' : 'Lebar'}
-                  </span>
-                  <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
-                    {activeSpecs.chest} cm
-                  </span>
-                </div>
-                <div>
-                  <span className="block font-mono text-[10px] text-text-muted uppercase">
-                    {isShoes ? 'Insole' : 'Panjang'}
-                  </span>
-                  <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
-                    {activeSpecs.length} cm
-                  </span>
-                </div>
-                <div>
-                  <span className="block font-mono text-[10px] text-text-muted uppercase">
-                    {isShoes ? 'Outsole' : isNonApparel ? 'Tinggi' : isBottoms ? 'Paha' : 'Bahu'}
-                  </span>
-                  <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
-                    {activeSpecs.shoulder} cm
-                  </span>
-                </div>
-                <div>
-                  <span className="block font-mono text-[10px] text-text-muted uppercase">
-                    {isShoes ? 'Setara EU' : isNonApparel ? 'Tebal' : isBottoms ? 'Open Leg' : 'Lengan'}
-                  </span>
-                  <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
-                    {isShoes ? activeSpecs.sleeve : `${activeSpecs.sleeve} cm`}
-                  </span>
-                </div>
-              </div>
+                  {/* Live 1:1 Size Dimensions for Selected Apparel / Shoes Size */}
+                  <div className="grid grid-cols-4 gap-2 p-3 rounded-xl bg-surface-container text-center">
+                    <div>
+                      <span className="block font-mono text-[10px] text-text-muted uppercase">
+                        {isShoes ? 'Lebar Sol' : isBottoms ? 'Pinggang' : 'Lebar'}
+                      </span>
+                      <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
+                        {activeSpecs.chest} cm
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block font-mono text-[10px] text-text-muted uppercase">
+                        {isShoes ? 'Insole' : 'Panjang'}
+                      </span>
+                      <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
+                        {activeSpecs.length} cm
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block font-mono text-[10px] text-text-muted uppercase">
+                        {isShoes ? 'Outsole' : isBottoms ? 'Paha' : 'Bahu'}
+                      </span>
+                      <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
+                        {activeSpecs.shoulder} cm
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block font-mono text-[10px] text-text-muted uppercase">
+                        {isShoes ? 'Setara EU' : isBottoms ? 'Open Leg' : 'Lengan'}
+                      </span>
+                      <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
+                        {isShoes ? getShoeEuSize(product, effectiveSize) : `${activeSpecs.sleeve} cm`}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Quantity & Purchase Controls */}
@@ -407,7 +434,12 @@ export function GarmentView({
               <div className="flex flex-col gap-3 pt-2 border-t border-border-subtle">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-xs uppercase text-text-muted">
-                    Jumlah {product.stockBySize ? `(Stok ${selectedSize}: ${selectedSizeStock})` : ''}
+                    Jumlah{' '}
+                    {product.stockBySize
+                      ? isOneSize
+                        ? `(Stok: ${selectedSizeStock})`
+                        : `(Stok ${isShoes ? `EU ${getShoeEuSize(product, effectiveSize)}` : effectiveSize}: ${selectedSizeStock})`
+                      : ''}
                   </span>
                   <div className="flex items-center gap-1 bg-surface-container rounded-lg p-1">
                     <button
@@ -458,7 +490,7 @@ export function GarmentView({
 
                   <button
                     type="button"
-                    onClick={() => onBuyNow(product, selectedSize, quantity, selectedColor)}
+                    onClick={() => onBuyNow(product, effectiveSize, quantity, selectedColor)}
                     className="h-12 px-5 rounded-xl bg-volt-accent text-primary font-display text-sm font-bold flex items-center justify-center gap-2 hover:brightness-95 transition-all active:scale-[0.98]"
                   >
                     <span>Beli Langsung</span>
@@ -504,7 +536,11 @@ export function GarmentView({
             <div className="flex flex-col gap-2 pt-2 text-xs text-on-surface-variant">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-secondary shrink-0" />
-                <span>Gratis tukar ukuran dalam 7 hari.</span>
+                <span>
+                  {isOneSize
+                    ? 'Garansi produk 100% original & pengemasan aman.'
+                    : 'Gratis tukar ukuran dalam 7 hari.'}
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <Truck className="w-4 h-4 text-on-surface shrink-0" />

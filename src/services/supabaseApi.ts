@@ -12,6 +12,7 @@ import {
   PaymentStatus,
   Product,
   PromoCodeRecord,
+  PublicTrackedOrder,
   SavedAddress,
   ShippingMethodId,
   SizeMeasurement,
@@ -536,6 +537,9 @@ interface DbOrderRow {
   midtrans_payment_type?: string | null;
   midtrans_transaction_id?: string | null;
   midtrans_order_id?: string | null;
+  courier_name?: string | null;
+  tracking_number?: string | null;
+  shipped_at?: string | null;
   order_items?: Array<{
     product_id: string;
     product_name: string;
@@ -589,6 +593,9 @@ function mapDbOrder(row: DbOrderRow): OrderReceipt {
     midtransPaymentType: row.midtrans_payment_type || undefined,
     midtransTransactionId: row.midtrans_transaction_id || undefined,
     midtransOrderId: row.midtrans_order_id || undefined,
+    courierName: row.courier_name || undefined,
+    trackingNumber: row.tracking_number || undefined,
+    shippedAt: row.shipped_at || undefined,
     items: (row.order_items || []).map((i) => ({
       productId: i.product_id,
       name: i.product_name,
@@ -626,6 +633,82 @@ export async function trackOrderByNumberDb(orderNumber: string): Promise<OrderRe
 
   if (error || !data) return null;
   return mapDbOrder(data as DbOrderRow);
+}
+
+export async function trackOrderPublicRpc(
+  orderNumber: string,
+  phoneLast4: string
+): Promise<PublicTrackedOrder | null> {
+  if (!supabase) return null;
+  const cleanOrder = orderNumber.trim().toUpperCase();
+  const cleanLast4 = phoneLast4.replace(/\D/g, '');
+  if (!cleanOrder || cleanLast4.length !== 4) return null;
+
+  const { data, error } = await supabase.rpc('track_order_public', {
+    p_order_number: cleanOrder,
+    p_phone_last4: cleanLast4,
+  });
+
+  if (error || !data) return null;
+  return data as PublicTrackedOrder;
+}
+
+export async function customerCancelOrderRpc(
+  orderId: string,
+  reason?: string
+): Promise<{ cancelled: boolean; status: OrderStatus; statusStep: number }> {
+  if (!supabase) throw new Error('Supabase belum terkonfigurasi.');
+  const { data, error } = await supabase.rpc('customer_cancel_order', {
+    p_order_id: orderId,
+    p_reason: reason || null,
+  });
+  if (error) {
+    const lower = (error.message || '').toLowerCase();
+    if (lower.includes('could not find the function') || lower.includes('schema cache')) {
+      throw new Error(
+        'Migrasi 017 belum dijalankan di Supabase. Jalankan supabase/migrations/017_phase2_tracking_cancel_cron.sql di SQL Editor.'
+      );
+    }
+    throw new Error(error.message || 'Gagal membatalkan pesanan.');
+  }
+  return data as { cancelled: boolean; status: OrderStatus; statusStep: number };
+}
+
+export async function adminUpdateShippingTrackingRpc(
+  orderId: string,
+  courierName: string,
+  trackingNumber: string,
+  markShipped: boolean = true
+): Promise<{
+  courierName: string;
+  trackingNumber: string;
+  shippedAt: string;
+  status: OrderStatus;
+  statusStep: number;
+}> {
+  if (!supabase) throw new Error('Supabase tidak aktif.');
+  const { data, error } = await supabase.rpc('admin_update_shipping_tracking', {
+    p_order_id: orderId,
+    p_courier_name: courierName,
+    p_tracking_number: trackingNumber,
+    p_mark_shipped: markShipped,
+  });
+  if (error) {
+    const lower = (error.message || '').toLowerCase();
+    if (lower.includes('could not find the function') || lower.includes('schema cache')) {
+      throw new Error(
+        'Migrasi 017 belum dijalankan di Supabase. Jalankan supabase/migrations/017_phase2_tracking_cancel_cron.sql di SQL Editor.'
+      );
+    }
+    throw new Error(error.message || 'Gagal menyimpan nomor resi pengiriman.');
+  }
+  return data as {
+    courierName: string;
+    trackingNumber: string;
+    shippedAt: string;
+    status: OrderStatus;
+    statusStep: number;
+  };
 }
 
 // ============================================================================

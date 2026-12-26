@@ -9,12 +9,14 @@ import {
   FileText,
   RefreshCw,
   Trash2,
+  Truck,
   XCircle,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { usePaymentProofUrl } from '../../hooks/usePaymentProofUrl';
 import { syncMidtransStatus } from '../../services/midtransClient';
 import {
+  adminUpdateShippingTrackingRpc,
   adminVerifyPaymentRpc,
   deleteOrderAdmin,
   trackOrderByNumberDb,
@@ -22,6 +24,18 @@ import {
 } from '../../services/supabaseApi';
 import { OrderReceipt, OrderStatus } from '../../types';
 import { formatIDR } from '../../utils/formatters';
+import { formatVariantSizeLabel } from '../../utils/productVariants';
+
+const COURIER_OPTIONS = [
+  'JNE',
+  'J&T Express',
+  'SiCepat',
+  'AnterAja',
+  'GoSend',
+  'GrabExpress',
+  'Pos Indonesia',
+  'Lainnya',
+];
 
 const ORDER_STATUS_OPTIONS: Array<{ status: OrderStatus; step: number; label: string }> = [
   { status: 'pending_payment', step: 0, label: 'Menunggu Pembayaran' },
@@ -35,11 +49,14 @@ const ORDER_STATUS_OPTIONS: Array<{ status: OrderStatus; step: number; label: st
 export function AdminOrderDetailPage() {
   const { orderNumber } = useParams<{ orderNumber: string }>();
   const navigate = useNavigate();
-  const { showToast, loadCatalog } = useStore();
+  const { products, showToast, loadCatalog } = useStore();
 
   const [order, setOrder] = useState<OrderReceipt | null>(null);
   const [loading, setLoading] = useState(true);
   const [rejectReason, setRejectReason] = useState('');
+  const [courierName, setCourierName] = useState('JNE');
+  const [trackingNumber, setTrackingNumber] = useState('');
+  const [savingTracking, setSavingTracking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [syncingMidtrans, setSyncingMidtrans] = useState(false);
   const safeProofUrl = usePaymentProofUrl(order?.paymentProofUrl);
@@ -67,6 +84,8 @@ export function AdminOrderDetailPage() {
     try {
       const found = orderNumber ? await trackOrderByNumberDb(orderNumber) : null;
       setOrder(found);
+      if (found?.courierName) setCourierName(found.courierName);
+      if (found?.trackingNumber) setTrackingNumber(found.trackingNumber);
     } finally {
       setLoading(false);
     }
@@ -101,6 +120,31 @@ export function AdminOrderDetailPage() {
       showToast(err instanceof Error ? err.message : 'Gagal memverifikasi pembayaran.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleSaveTracking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!order?.id) return;
+    if (!courierName.trim() || !trackingNumber.trim()) {
+      showToast('Isi nama kurir dan nomor resi pengiriman terlebih dahulu.');
+      return;
+    }
+    setSavingTracking(true);
+    try {
+      const shouldMarkShipped = order.status === 'packed' || order.status === 'pending_payment';
+      await adminUpdateShippingTrackingRpc(
+        order.id,
+        courierName.trim(),
+        trackingNumber.trim(),
+        shouldMarkShipped
+      );
+      showToast(`Nomor resi ${courierName} (${trackingNumber.trim()}) berhasil disimpan.`);
+      await loadOrder();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menyimpan nomor resi.');
+    } finally {
+      setSavingTracking(false);
     }
   };
 
@@ -384,6 +428,72 @@ export function AdminOrderDetailPage() {
               ))}
             </select>
           </div>
+
+          <form
+            onSubmit={handleSaveTracking}
+            className="bg-surface-white rounded-2xl p-5 border border-border-subtle/60 shadow-xs flex flex-col gap-3"
+          >
+            <div className="flex items-center gap-2">
+              <Truck className="w-4 h-4 text-on-surface" aria-hidden="true" />
+              <h2 className="font-display text-base font-bold text-on-surface">
+                Kurir &amp; Nomor Resi (AWB)
+              </h2>
+            </div>
+
+            {order.courierName && order.trackingNumber && (
+              <div className="p-3 rounded-xl bg-emerald-primary/10 border border-emerald-primary/25 text-xs text-emerald-primary">
+                Resi aktif: <strong className="font-mono">{order.courierName}</strong> ·{' '}
+                <strong className="font-mono">{order.trackingNumber}</strong>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                  Ekspedisi / Kurir
+                </span>
+                <select
+                  value={courierName}
+                  onChange={(e) => setCourierName(e.target.value)}
+                  disabled={savingTracking || busy}
+                  className="h-10 px-3 rounded-xl bg-surface-container-low border border-border-subtle text-xs font-semibold text-on-surface"
+                >
+                  {COURIER_OPTIONS.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                  Nomor Resi (AWB)
+                </span>
+                <input
+                  type="text"
+                  value={trackingNumber}
+                  onChange={(e) => setTrackingNumber(e.target.value)}
+                  disabled={savingTracking || busy}
+                  placeholder="Contoh: JP1234567890"
+                  maxLength={80}
+                  className="h-10 px-3 rounded-xl bg-surface-container-low border border-border-subtle font-mono text-xs text-on-surface"
+                />
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingTracking || busy || !trackingNumber.trim()}
+              className="h-10 px-4 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider hover:bg-primary-container transition-colors self-start disabled:opacity-50"
+            >
+              {savingTracking
+                ? 'Menyimpan Resi...'
+                : order.status === 'packed'
+                  ? 'Simpan Resi & Tandai Dikirim'
+                  : 'Simpan Nomor Resi'}
+            </button>
+          </form>
         </div>
 
         {/* Right: Customer Info & Items */}
@@ -412,8 +522,12 @@ export function AdminOrderDetailPage() {
                 <div>
                   <span className="font-bold text-on-surface block">{item.name}</span>
                   <span className="text-on-surface-variant">
-                    {item.variantColor ? `${item.variantColor} · ` : ''}Size {item.size} ×{' '}
-                    {item.quantity}
+                    {item.variantColor ? `${item.variantColor} · ` : ''}
+                    {formatVariantSizeLabel(
+                      products.find((p) => p.id === item.productId),
+                      item.size
+                    )}{' '}
+                    × {item.quantity}
                   </span>
                 </div>
                 <span className="font-mono font-bold text-on-surface">
