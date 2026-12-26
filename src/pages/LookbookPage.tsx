@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { LookbookView } from '../components/LookbookView';
 import { SeoHead } from '../components/SeoHead';
 import { useStore } from '../context/StoreContext';
+import { useEditorialFeed } from '../hooks/useEditorialFeed';
 import { GarmentSize, Product } from '../types';
 import { DEFAULT_SITE_DESCRIPTION, DEFAULT_SITE_TITLE, buildHomeJsonLd } from '../utils/seo';
 
@@ -19,6 +20,8 @@ export function LookbookPage() {
     addToCart,
     showToast,
   } = useStore();
+
+  const { items: editorialItems, editionDate, lastUpdatedAt } = useEditorialFeed();
 
   const handleInspectProduct = (product: Product, preferredSize?: GarmentSize) => {
     const sizeToUse = preferredSize || selectedSize;
@@ -40,6 +43,9 @@ export function LookbookPage() {
       />
       <LookbookView
         products={products}
+        editorialItems={editorialItems}
+        editionDate={editionDate}
+        editorialLastUpdatedAt={lastUpdatedAt}
         selectedSize={selectedSize}
         onSelectSize={setSelectedSize}
         wishlistIds={wishlistIds}

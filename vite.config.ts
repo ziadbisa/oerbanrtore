@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig, type Plugin} from 'vite';
 import {handleNodeAiChatRequest} from './server/aiCsService.ts';
+import {handleNodeContentAgentRequest} from './server/contentAgentService.ts';
 import {handleNodeMidtransRequest} from './server/midtransService.ts';
 
 function apiMiddlewaresPlugin(): Plugin {
@@ -11,6 +12,7 @@ function apiMiddlewaresPlugin(): Plugin {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         if (await handleNodeMidtransRequest(req, res)) return;
+        if (await handleNodeContentAgentRequest(req, res)) return;
         const handled = await handleNodeAiChatRequest(req, res);
         if (!handled) next();
       });
@@ -18,6 +20,7 @@ function apiMiddlewaresPlugin(): Plugin {
     configurePreviewServer(server) {
       server.middlewares.use(async (req, res, next) => {
         if (await handleNodeMidtransRequest(req, res)) return;
+        if (await handleNodeContentAgentRequest(req, res)) return;
         const handled = await handleNodeAiChatRequest(req, res);
         if (!handled) next();
       });

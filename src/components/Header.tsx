@@ -64,7 +64,7 @@ export function Header({
           className="hidden md:flex items-center justify-center gap-8 lg:gap-12 justify-self-center"
           aria-label="Navigasi Utama"
         >
-          {renderNavLink('pria', '/pria', 'Pria')}
+          {renderNavLink('konten', '/konten', 'Konten')}
 
           {isAuthenticated ? (
             <Link
@@ -89,15 +89,15 @@ export function Header({
             </div>
           )}
 
-          {renderNavLink('wanita', '/wanita', 'Wanita')}
+          {renderNavLink('produk', '/produk', 'Produk')}
         </nav>
 
         {/* Zone 3: Minimal Right-Aligned Utilities (Search, Notifications, Bag, Settings/Login) */}
         <div className="flex items-center justify-end gap-1 shrink-0 ml-auto md:ml-0 justify-self-end">
           <Link
-            to="/koleksi?focus=search"
-            aria-label="Cari Item Koleksi"
-            title="Cari Koleksi"
+            to="/produk?focus=search"
+            aria-label="Cari Produk"
+            title="Cari Produk"
             className="w-10 h-10 flex items-center justify-center rounded-lg text-on-surface hover:bg-surface-container transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary"
           >
             <Search className="w-5 h-5" strokeWidth={1.8} aria-hidden="true" />
