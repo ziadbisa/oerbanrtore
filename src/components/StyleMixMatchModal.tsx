@@ -668,15 +668,17 @@ export function StyleMixMatchModal({
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            {/* LEFT PANEL: Clean Full-Body Look Photo Only */}
+            {/* LEFT PANEL: Clean Scrollable Full-Body Look Photo Only */}
             <div className="lg:col-span-7 flex flex-col gap-3">
-              <div className="relative w-full aspect-[4/3] sm:aspect-[4/4] lg:aspect-[10/9] rounded-xl overflow-hidden bg-[#EAE8E3] border border-border-subtle/70">
-                <ResilientImage
-                  src={leftLookImageSrc}
-                  alt={`Visual padu padan AI untuk ${gender} ${parsedHeight} cm ${parsedWeight} kg`}
-                  className="w-full h-full object-cover object-top"
-                  fallbackLabel="OerbanStore Look"
-                />
+              <div className="relative w-full rounded-xl overflow-hidden bg-[#EAE8E3] border border-border-subtle/70">
+                <div className="w-full h-[360px] sm:h-[460px] lg:h-[480px] overflow-y-auto">
+                  <ResilientImage
+                    src={leftLookImageSrc}
+                    alt={`Visual padu padan AI untuk ${gender} ${parsedHeight} cm ${parsedWeight} kg`}
+                    className="w-full h-auto block"
+                    fallbackLabel="OerbanStore Look"
+                  />
+                </div>
 
                 {loading && (
                   <div className="absolute inset-0 bg-surface-white/65 backdrop-blur-xs flex flex-col items-center justify-center gap-2 z-30">
