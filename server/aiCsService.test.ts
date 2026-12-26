@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import test from 'node:test';
 import {
+  buildLookImagePromptText,
   extractClientIp,
   handleAiChatPayload,
   handleAiLookStylistPayload,
@@ -252,4 +253,39 @@ test('handleAiLookStylistPayload validates TB/BB bounds and isolates Wanita vs P
     assert.equal(validPria.body.recommendedSize, 'L');
     assert.equal(validPria.body.imageSource, 'studio_fallback');
   }
+});
+
+test('buildLookImagePromptText enforces checked product image references, modesty fallback, and strict exclusions', () => {
+  const prompt = buildLookImagePromptText({
+    gender: 'pria',
+    heightCm: 173,
+    weightKg: 66,
+    hasMemberPhoto: false,
+    wornItems: [
+      {
+        name: 'Urban 6-Panel Washed Cap - Obsidian',
+        categoryRole: 'headwear',
+        colorway: 'Obsidian Black',
+        hasImageRef: true,
+        imageRefIndex: 1,
+        isModestyFallback: false,
+      },
+      {
+        name: 'Heavyweight Boxy Tee - Charcoal',
+        categoryRole: 'top',
+        colorway: 'Washed Charcoal',
+        hasImageRef: true,
+        imageRefIndex: 2,
+        isModestyFallback: true,
+      },
+    ],
+    excludedCategories: ['bag', 'watch'],
+  });
+
+  assert.match(prompt, /Reference Image #1/);
+  assert.match(prompt, /Reference Image #2/);
+  assert.match(prompt, /modest base-layer garment/i);
+  assert.match(prompt, /STRICT EXCLUSIONS/);
+  assert.match(prompt, /NO bag/i);
+  assert.match(prompt, /NO wristwatch/i);
 });

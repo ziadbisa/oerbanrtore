@@ -97,6 +97,15 @@ export interface LookStylistCatalogItem {
   soldOut?: boolean;
 }
 
+export interface LookVisualReferenceItem {
+  productId: string;
+  name: string;
+  categoryRole: string;
+  colorway: string;
+  imageDataUrl?: string;
+  isModestyFallback?: boolean;
+}
+
 export interface LookStylistRequestPayload {
   targetProductId: string;
   gender: 'pria' | 'wanita';
@@ -105,6 +114,10 @@ export interface LookStylistRequestPayload {
   memberPhotoDataUrl?: string;
   orchestraTheme?: string;
   catalog?: LookStylistCatalogItem[];
+  skipImageGeneration?: boolean;
+  renderOnly?: boolean;
+  wornItems?: LookVisualReferenceItem[];
+  excludedCategories?: string[];
 }
 
 export interface LookStylistResult {

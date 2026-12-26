@@ -19,6 +19,7 @@ import type {
   LookStylistCatalogItem,
   LookStylistRequestPayload,
   LookStylistResult,
+  LookVisualReferenceItem,
   Product,
   StyleOrchestraRequestPayload,
   StyleOrchestraResult,
@@ -36,7 +37,7 @@ const ADMIN_AI_MAX_REQUESTS = 20;
 export const MAX_JSON_BODY_BYTES = 64 * 1024;
 export const MAX_ORCHESTRA_JSON_BYTES = 1800 * 1024;
 export const AI_ORCHESTRA_MAX_DAILY = 5;
-export const AI_LOOK_MAX_DAILY = 15;
+export const AI_LOOK_MAX_DAILY = 30;
 const MAX_ORCHESTRA_IMAGE_BYTES = 850 * 1024;
 
 const serverQuotaStore = new Map<string, QuotaWindowRecord>();
@@ -1482,6 +1483,76 @@ function describeBodyBuild(heightCm: number, weightKg: number): string {
   return 'broad fuller build';
 }
 
+const LOOK_EXCLUSION_RULES: Record<string, string> = {
+  headwear: 'NO hat, NO cap, NO bucket hat, NO headwear of any kind (bare natural hair/head)',
+  bag: 'NO bag, NO sling bag, NO handbag, NO crossbody strap, empty shoulders and hands',
+  watch: 'NO wristwatch, bare wrists',
+  jewelry: 'NO necklace, NO chain, NO pendant, NO earrings, bare neck',
+  shoes: 'NO styled sneakers or fashion shoes (plain barefoot or simple neutral socks)',
+  skincare: 'NO skincare bottles, NO cosmetic jars or droppers',
+  tools: 'NO grooming tools, NO brushes, NO trimmers, NO handheld steamer or accessories',
+};
+
+export function buildLookImagePromptText(params: {
+  gender: 'pria' | 'wanita';
+  heightCm: number;
+  weightKg: number;
+  hasMemberPhoto: boolean;
+  wornItems: Array<{
+    name: string;
+    categoryRole: string;
+    colorway: string;
+    hasImageRef: boolean;
+    imageRefIndex?: number;
+    isModestyFallback?: boolean;
+  }>;
+  excludedCategories: string[];
+}): string {
+  const { gender, heightCm, weightKg, hasMemberPhoto, wornItems, excludedCategories } = params;
+  const buildDesc = describeBodyBuild(heightCm, weightKg);
+  const genderSubject =
+    gender === 'wanita'
+      ? 'Indonesian young adult woman model'
+      : 'Indonesian young adult man model';
+
+  const subjectLine = hasMemberPhoto
+    ? `Subject: Keep the exact face, identity, hair, and proportions of the person in Reference Image #1 (member photo), posed full-body standing upright facing forward centered head-to-toe (${heightCm} cm, ${weightKg} kg, ${buildDesc}).`
+    : `Subject: ${genderSubject}, approximately ${heightCm} cm tall and ${weightKg} kg (${buildDesc}), standing upright facing forward with natural relaxed posture showing head to toe cleanly centered.`;
+
+  const wornLines = wornItems.map((item) => {
+    const refTag =
+      item.hasImageRef && item.imageRefIndex
+        ? ` — MUST match Reference Image #${item.imageRefIndex} faithfully in exact design, silhouette, color, texture, and visual details`
+        : '';
+    const modestyNote = item.isModestyFallback
+      ? ' (automatic basic modest base-layer garment from catalog solely to keep the model properly clothed)'
+      : ' (user-selected product — MUST be clearly visible and worn/held accurately)';
+    return `- [${item.categoryRole.toUpperCase()}] ${item.name} (${item.colorway})${modestyNote}${refTag}.`;
+  });
+
+  const exclusionLines = excludedCategories
+    .map((cat) => LOOK_EXCLUSION_RULES[cat.toLowerCase()])
+    .filter((rule): rule is string => Boolean(rule));
+
+  const exclusionSection =
+    exclusionLines.length > 0
+      ? `\nSTRICT EXCLUSIONS (the user unchecked these items, so DO NOT include them anywhere in the image):\n${exclusionLines.map((r) => `- ${r}`).join('\n')}`
+      : '';
+
+  return [
+    'Full-body minimalist editorial fashion lookbook studio photograph on a seamless soft light warm grey background (#EAE8E3).',
+    subjectLine,
+    'EXACT ITEMS TO WEAR / SHOW ON THE MODEL:',
+    wornLines.length > 0
+      ? wornLines.join('\n')
+      : '- Basic plain neutral minimalist t-shirt and trousers only.',
+    exclusionSection,
+    'Requirements: Soft diffused studio lighting, crisp fabric drape, photorealistic editorial photography, no text, no watermarks, no UI overlays, no floating product cut-outs.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 export async function handleAiLookStylistPayload(
   payload: LookStylistRequestPayload,
   fallbackIpKey: string = 'guest:local',
@@ -1600,10 +1671,34 @@ export async function handleAiLookStylistPayload(
     };
   }
 
+  const isRenderOnly = Boolean(payload.renderOnly);
+  const skipImageGen = Boolean(payload.skipImageGeneration) && !isRenderOnly;
+
   const fallbackIds = buildDeterministicLookSelection(targetItem, departmentPool);
   let chosenIds = fallbackIds;
   let stylistNote = `Paduan warna & siluet selaras untuk ${gender === 'wanita' ? 'Wanita' : 'Pria'} (${heightCm} cm / ${weightKg} kg) dengan rekomendasi Size ${tbBbComputed.size}.`;
   let usedModel = 'smart-curation-engine';
+
+  const sanitizedWornInput: LookVisualReferenceItem[] = Array.isArray(payload.wornItems)
+    ? payload.wornItems
+        .slice(0, 6)
+        .filter((item) => item && typeof item.name === 'string' && item.name.trim().length > 0)
+        .map((item) => ({
+          productId: cleanSingleLine(item.productId || '', 80),
+          name: cleanSingleLine(item.name, 100),
+          categoryRole: cleanSingleLine(item.categoryRole || 'item', 32),
+          colorway: cleanSingleLine(item.colorway || '', 48),
+          imageDataUrl: typeof item.imageDataUrl === 'string' ? item.imageDataUrl : undefined,
+          isModestyFallback: Boolean(item.isModestyFallback),
+        }))
+    : [];
+
+  const sanitizedExcluded = Array.isArray(payload.excludedCategories)
+    ? payload.excludedCategories
+        .slice(0, 10)
+        .map((c) => cleanSingleLine(String(c || ''), 32).toLowerCase())
+        .filter(Boolean)
+    : [];
 
   const apiKey = resolveGeminiApiKey(['CS_GEMINI_API_KEY', 'GEMINI_API_KEY']);
   let generatedImageDataUrl: string | null = null;
@@ -1611,7 +1706,7 @@ export async function handleAiLookStylistPayload(
     ? 'member_orchestra'
     : 'studio_fallback';
 
-  if (apiKey && departmentPool.length > 0 && !options?.skipRemoteAi) {
+  if (apiKey && (departmentPool.length > 0 || sanitizedWornInput.length > 0) && !options?.skipRemoteAi) {
     const [dbClient, dbIp] = await Promise.all([
       tryPersistentRateLimit(actorKey, AI_LOOK_MAX_DAILY, 24 * 60 * 60),
       tryPersistentRateLimit(ipKey, AI_LOOK_MAX_DAILY * IP_CHAT_MULTIPLIER, 24 * 60 * 60),
@@ -1627,15 +1722,17 @@ export async function handleAiLookStylistPayload(
     }
 
     const ai = new GoogleGenAI({ apiKey });
-    const candidateLines = departmentPool
-      .slice(0, 24)
-      .map(
-        (c) =>
-          `- id: "${c.id}" | kategori: ${getPrimaryCategoryRole(c.filterTags)} | nama: "${c.name}" | warna: ${c.colorway} | harga: Rp ${c.price}`
-      )
-      .join('\n');
 
-    const pairingInstruction = `Anda adalah Stylist Shop-the-Look OerbanStore.
+    if (!isRenderOnly && departmentPool.length > 0) {
+      const candidateLines = departmentPool
+        .slice(0, 24)
+        .map(
+          (c) =>
+            `- id: "${c.id}" | kategori: ${getPrimaryCategoryRole(c.filterTags)} | nama: "${c.name}" | warna: ${c.colorway} | harga: Rp ${c.price}`
+        )
+        .join('\n');
+
+      const pairingInstruction = `Anda adalah Stylist Shop-the-Look OerbanStore.
 Customer sedang melihat produk: "${targetItem.name}" (kategori ${getPrimaryCategoryRole(targetItem.filterTags)}, warna ${targetItem.colorway}, ${targetItem.fabricSpec}).
 Profil belanja: Gender ${gender.toUpperCase()}, Tinggi ${heightCm} cm, Berat ${weightKg} kg (Rekomendasi Size ${tbBbComputed.size} - ${tbBbComputed.silhouette})${payload.orchestraTheme ? `, Tema Orkestra AI member: ${cleanSingleLine(payload.orchestraTheme, 80)}` : ''}.
 
@@ -1650,72 +1747,124 @@ Balas HANYA JSON valid:
 DAFTAR PRODUK HALAMAN ${gender.toUpperCase()}:
 ${candidateLines}`;
 
-    const validPoolIds = new Set(departmentPool.map((c) => c.id));
-    for (const model of FREE_TIER_MODELS) {
-      try {
-        const resAi = await ai.models.generateContent({
-          model,
-          contents: [{ role: 'user', parts: [{ text: 'Susun 1 look lengkap yang selaras sekarang.' }] }],
-          config: {
-            systemInstruction: pairingInstruction,
-            temperature: 0.35,
-            maxOutputTokens: 320,
-            responseMimeType: 'application/json',
-          },
-        });
-        const raw = resAi.text?.trim() || '';
-        const cleanedJson = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
-        const parsed = JSON.parse(cleanedJson) as {
-          complementIds?: unknown;
-          stylistNote?: unknown;
-        };
-        if (Array.isArray(parsed.complementIds)) {
-          const picked = Array.from(
-            new Set(
-              parsed.complementIds
-                .map((id) => String(id || '').trim())
-                .filter((id) => validPoolIds.has(id))
-            )
-          ).slice(0, 3);
-          if (picked.length > 0) {
-            chosenIds = [targetItem.id, ...picked];
-            for (const fId of fallbackIds) {
-              if (chosenIds.length >= 4) break;
-              if (!chosenIds.includes(fId)) chosenIds.push(fId);
+      const validPoolIds = new Set(departmentPool.map((c) => c.id));
+      for (const model of FREE_TIER_MODELS) {
+        try {
+          const resAi = await ai.models.generateContent({
+            model,
+            contents: [{ role: 'user', parts: [{ text: 'Susun 1 look lengkap yang selaras sekarang.' }] }],
+            config: {
+              systemInstruction: pairingInstruction,
+              temperature: 0.35,
+              maxOutputTokens: 320,
+              responseMimeType: 'application/json',
+            },
+          });
+          const raw = resAi.text?.trim() || '';
+          const cleanedJson = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+          const parsed = JSON.parse(cleanedJson) as {
+            complementIds?: unknown;
+            stylistNote?: unknown;
+          };
+          if (Array.isArray(parsed.complementIds)) {
+            const picked = Array.from(
+              new Set(
+                parsed.complementIds
+                  .map((id) => String(id || '').trim())
+                  .filter((id) => validPoolIds.has(id))
+              )
+            ).slice(0, 3);
+            if (picked.length > 0) {
+              chosenIds = [targetItem.id, ...picked];
+              for (const fId of fallbackIds) {
+                if (chosenIds.length >= 4) break;
+                if (!chosenIds.includes(fId)) chosenIds.push(fId);
+              }
             }
           }
+          if (typeof parsed.stylistNote === 'string' && parsed.stylistNote.trim()) {
+            stylistNote =
+              cleanSingleLine(formatCleanChatReply(parsed.stylistNote), 200) || stylistNote;
+          }
+          usedModel = model;
+          break;
+        } catch {
+          // fallback cleanly
         }
-        if (typeof parsed.stylistNote === 'string' && parsed.stylistNote.trim()) {
-          stylistNote =
-            cleanSingleLine(formatCleanChatReply(parsed.stylistNote), 200) || stylistNote;
-        }
-        usedModel = model;
-        break;
-      } catch {
-        // fallback cleanly
       }
     }
 
-    // Attempt native AI look photo generation for guests (and virtual try-on for member photos)
-    if (!hasTrustedMemberPhoto) {
-      const lookItemsDesc = chosenIds
-        .map((id) => mergedMap.get(id))
-        .filter((x): x is LookStylistCatalogItem => Boolean(x))
-        .map((item) => `${getPrimaryCategoryRole(item.filterTags)}: ${item.name} (${item.colorway})`)
-        .join(', ');
-      const buildDesc = describeBodyBuild(heightCm, weightKg);
-      const genderSubject =
-        gender === 'wanita'
-          ? 'Indonesian young adult woman model'
-          : 'Indonesian young adult man model';
+    // Attempt multimodal AI look photo generation referencing exact checked product photos
+    if (!skipImageGen) {
+      const effectiveWornItems: LookVisualReferenceItem[] =
+        sanitizedWornInput.length > 0
+          ? sanitizedWornInput
+          : chosenIds
+              .map((id) => mergedMap.get(id))
+              .filter((x): x is LookStylistCatalogItem => Boolean(x))
+              .map((item) => ({
+                productId: item.id,
+                name: item.name,
+                categoryRole: getPrimaryCategoryRole(item.filterTags),
+                colorway: item.colorway,
+                isModestyFallback: false,
+              }));
+
+      const inlineImageParts: Array<{ inlineData: { mimeType: string; data: string } }> = [];
+      let nextImageIndex = 1;
+
+      if (hasTrustedMemberPhoto && parsedMemberPhoto && parsedMemberPhoto.ok) {
+        inlineImageParts.push({
+          inlineData: {
+            mimeType: parsedMemberPhoto.mimeType,
+            data: parsedMemberPhoto.base64Data,
+          },
+        });
+        nextImageIndex++;
+      }
+
+      const promptWornItems = effectiveWornItems.map((item) => {
+        const parsedRef = parseValidatedImageDataUrl(item.imageDataUrl);
+        if (parsedRef && parsedRef.ok) {
+          inlineImageParts.push({
+            inlineData: {
+              mimeType: parsedRef.mimeType,
+              data: parsedRef.base64Data,
+            },
+          });
+          const refIdx = nextImageIndex++;
+          return {
+            name: item.name,
+            categoryRole: item.categoryRole,
+            colorway: item.colorway,
+            hasImageRef: true,
+            imageRefIndex: refIdx,
+            isModestyFallback: item.isModestyFallback,
+          };
+        }
+        return {
+          name: item.name,
+          categoryRole: item.categoryRole,
+          colorway: item.colorway,
+          hasImageRef: false,
+          isModestyFallback: item.isModestyFallback,
+        };
+      });
+
+      const promptText = buildLookImagePromptText({
+        gender,
+        heightCm,
+        weightKg,
+        hasMemberPhoto: hasTrustedMemberPhoto,
+        wornItems: promptWornItems,
+        excludedCategories: sanitizedExcluded,
+      });
 
       try {
-        const imgParts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> =
-          [
-            {
-              text: `Full-body minimalist editorial fashion lookbook studio photograph on a seamless soft light warm grey background (#EAE8E3). Subject: ${genderSubject}, approximately ${heightCm} cm tall and ${weightKg} kg (${buildDesc}), standing upright facing forward with natural relaxed posture showing head to toe cleanly centered. Wearing coordinated minimalist outfit pieces: ${lookItemsDesc}. Soft diffused studio lighting, crisp fabric drape, no text, no watermarks, no UI overlays.`,
-            },
-          ];
+        const imgParts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
+          { text: promptText },
+          ...inlineImageParts,
+        ];
         const imgResp = await ai.models.generateContent({
           model: LOOK_IMAGE_MODEL,
           contents: [{ role: 'user', parts: imgParts }],
@@ -1727,6 +1876,9 @@ ${candidateLines}`;
         if (imgPart?.inlineData?.data && imgPart.inlineData.mimeType?.startsWith('image/')) {
           generatedImageDataUrl = `data:${imgPart.inlineData.mimeType};base64,${imgPart.inlineData.data}`;
           imageSource = 'ai_generated';
+          if (isRenderOnly) {
+            usedModel = LOOK_IMAGE_MODEL;
+          }
         }
       } catch {
         // Free-tier API key quota exhausted or unavailable — graceful fallback
@@ -1742,7 +1894,9 @@ ${candidateLines}`;
   return {
     status: 200,
     body: {
-      recommendedProductIds: chosenIds,
+      recommendedProductIds: isRenderOnly && sanitizedWornInput.length > 0
+        ? sanitizedWornInput.filter((w) => !w.isModestyFallback).map((w) => w.productId)
+        : chosenIds,
       recommendedSize: tbBbComputed.size,
       stylistNote,
       generatedImageDataUrl,
