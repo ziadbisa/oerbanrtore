@@ -113,7 +113,9 @@ export default function App() {
       <Routes>
         {/* Storefront Public & Protected User Routes */}
         <Route element={<StorefrontLayout />}>
-          <Route path="/" element={<LookbookPage />} />
+          <Route path="/" element={<LookbookPage segment="WANITA" />} />
+          <Route path="/wanita" element={<LookbookPage segment="WANITA" />} />
+          <Route path="/pria" element={<LookbookPage segment="PRIA" />} />
           <Route path="/koleksi" element={<CatalogPage />} />
           <Route path="/produk/:slug" element={<ProductDetailPage />} />
           <Route path="/keranjang" element={<CartPage />} />

@@ -59,7 +59,7 @@
   ],
   "rewrites": [
     {
-      "source": "/(koleksi|panduan-ukuran|kebijakan-retur)",
+      "source": "/(wanita|pria|koleksi|panduan-ukuran|kebijakan-retur)",
       "has": [
         {
           "type": "header",

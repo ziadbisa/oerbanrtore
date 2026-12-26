@@ -1,4 +1,6 @@
 export type ActiveTab =
+  | 'wanita'
+  | 'pria'
   | 'lookbook'
   | 'garment'
   | 'orchestra'
@@ -16,7 +18,21 @@ export type UserRole = 'customer' | 'admin';
 
 export type GarmentSize = 'S' | 'M' | 'L' | 'XL';
 
-export type CatalogCategory = 'Semua' | 'Pria' | 'Wanita' | 'Outerwear' | 'Tees' | 'Bottoms';
+export type CatalogCategory =
+  | 'Semua'
+  | 'Pria'
+  | 'Wanita'
+  | 'Outerwear'
+  | 'Tees'
+  | 'Bottoms'
+  | 'Head'
+  | 'Baju'
+  | 'Celana'
+  | 'Sepatu'
+  | 'Asesoris'
+  | 'Perhiasan'
+  | 'Skincare'
+  | 'Tools';
 
 export interface StyleOrchestraSectionItem {
   title: string;

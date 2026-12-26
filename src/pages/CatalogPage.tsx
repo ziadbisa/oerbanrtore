@@ -6,7 +6,19 @@ import { SeoHead } from '../components/SeoHead';
 import { useStore } from '../context/StoreContext';
 import { CatalogCategory } from '../types';
 
-const FILTER_OPTIONS: CatalogCategory[] = ['Semua', 'Pria', 'Wanita', 'Outerwear', 'Tees', 'Bottoms'];
+const FILTER_OPTIONS: CatalogCategory[] = [
+  'Semua',
+  'Wanita',
+  'Pria',
+  'Head',
+  'Baju',
+  'Celana',
+  'Sepatu',
+  'Asesoris',
+  'Perhiasan',
+  'Skincare',
+  'Tools',
+];
 
 export function CatalogPage() {
   const navigate = useNavigate();

@@ -13,6 +13,8 @@ const AiCustomerServiceWidget = lazy(() =>
 );
 
 function getActiveTabFromPath(pathname: string): ActiveTab {
+  if (pathname === '/pria' || pathname.startsWith('/pria/')) return 'pria';
+  if (pathname === '/wanita' || pathname.startsWith('/wanita/')) return 'wanita';
   if (pathname.startsWith('/orkestra-gaya')) return 'orchestra';
   if (pathname.startsWith('/koleksi') || pathname.startsWith('/produk')) return 'garment';
   if (pathname.startsWith('/keranjang')) return 'cart';
@@ -22,7 +24,7 @@ function getActiveTabFromPath(pathname: string): ActiveTab {
   if (pathname.startsWith('/settings')) return 'settings';
   if (pathname.startsWith('/login') || pathname.startsWith('/register')) return 'auth';
   if (pathname.startsWith('/admin')) return 'admin';
-  return 'lookbook';
+  return 'wanita';
 }
 
 export function StorefrontLayout() {
@@ -33,7 +35,8 @@ export function StorefrontLayout() {
   const activeTab = getActiveTabFromPath(location.pathname);
 
   const handleSelectTab = (tab: ActiveTab) => {
-    if (tab === 'lookbook') navigate('/');
+    if (tab === 'wanita' || tab === 'lookbook') navigate('/');
+    else if (tab === 'pria') navigate('/pria');
     else if (tab === 'orchestra') navigate('/orkestra-gaya');
     else if (tab === 'garment') navigate('/koleksi');
     else if (tab === 'cart') navigate('/keranjang');

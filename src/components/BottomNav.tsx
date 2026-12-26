@@ -37,7 +37,7 @@ export function BottomNav({ activeTab, isAuthenticated }: BottomNavProps) {
       aria-label="Navigasi Mobile"
     >
       <div className="grid grid-cols-[1fr_auto_1fr] items-center h-16 px-4 gap-4">
-        {renderTab('lookbook', '/', 'Home', LayoutGrid)}
+        {renderTab('wanita', '/', 'Wanita', LayoutGrid)}
 
         {isAuthenticated ? (
           <Link
@@ -59,7 +59,7 @@ export function BottomNav({ activeTab, isAuthenticated }: BottomNavProps) {
           </div>
         )}
 
-        {renderTab('garment', '/koleksi', 'Koleksi', Shirt)}
+        {renderTab('pria', '/pria', 'Pria', Shirt)}
       </div>
     </nav>
   );

@@ -73,7 +73,15 @@ export function GarmentView({
   const isFav = wishlistIds.includes(product.id);
   const hasRestockAlert = restockAlertIds.includes(product.id);
   const activeSpecs = product.measurements[selectedSize];
-  const isBottoms = product.filterTags.includes('Bottoms');
+  const isBottoms = product.filterTags.includes('Bottoms') || product.filterTags.includes('Celana');
+  const isNonApparel =
+    product.filterTags.includes('Head') ||
+    product.filterTags.includes('Sepatu') ||
+    product.filterTags.includes('Asesoris') ||
+    product.filterTags.includes('Perhiasan') ||
+    product.filterTags.includes('Skincare') ||
+    product.filterTags.includes('Tools');
+  const isShoes = product.filterTags.includes('Sepatu');
   const selectedSizeStock = product.stockBySize
     ? product.stockBySize[selectedSize]
     : product.soldOut
@@ -354,7 +362,7 @@ export function GarmentView({
               <div className="grid grid-cols-4 gap-2 p-3 rounded-xl bg-surface-container text-center">
                 <div>
                   <span className="block font-mono text-[10px] text-text-muted uppercase">
-                    {isBottoms ? 'Pinggang' : 'Lebar'}
+                    {isShoes ? 'Lebar Sol' : isNonApparel ? 'Lebar' : isBottoms ? 'Pinggang' : 'Lebar'}
                   </span>
                   <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
                     {activeSpecs.chest} cm
@@ -362,7 +370,7 @@ export function GarmentView({
                 </div>
                 <div>
                   <span className="block font-mono text-[10px] text-text-muted uppercase">
-                    Panjang
+                    {isShoes ? 'Insole' : 'Panjang'}
                   </span>
                   <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
                     {activeSpecs.length} cm
@@ -370,7 +378,7 @@ export function GarmentView({
                 </div>
                 <div>
                   <span className="block font-mono text-[10px] text-text-muted uppercase">
-                    {isBottoms ? 'Paha' : 'Bahu'}
+                    {isShoes ? 'Outsole' : isNonApparel ? 'Tinggi' : isBottoms ? 'Paha' : 'Bahu'}
                   </span>
                   <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
                     {activeSpecs.shoulder} cm
@@ -378,10 +386,10 @@ export function GarmentView({
                 </div>
                 <div>
                   <span className="block font-mono text-[10px] text-text-muted uppercase">
-                    {isBottoms ? 'Open Leg' : 'Lengan'}
+                    {isShoes ? 'Setara EU' : isNonApparel ? 'Tebal' : isBottoms ? 'Open Leg' : 'Lengan'}
                   </span>
                   <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
-                    {activeSpecs.sleeve} cm
+                    {isShoes ? activeSpecs.sleeve : `${activeSpecs.sleeve} cm`}
                   </span>
                 </div>
               </div>

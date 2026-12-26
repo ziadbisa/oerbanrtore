@@ -1,6 +1,21 @@
 import { AdminStoreSettings } from '../../../utils/adminSettings';
 
-const ALL_CATEGORIES = ['Semua', 'Pria', 'Wanita', 'Outerwear', 'Tees', 'Bottoms'] as const;
+const ALL_CATEGORIES = [
+  'Semua',
+  'Pria',
+  'Wanita',
+  'Head',
+  'Baju',
+  'Celana',
+  'Sepatu',
+  'Asesoris',
+  'Perhiasan',
+  'Skincare',
+  'Tools',
+  'Outerwear',
+  'Tees',
+  'Bottoms',
+] as const;
 const ALL_SIZES = ['S', 'M', 'L', 'XL'] as const;
 
 interface ProductStockSettingsTabProps {

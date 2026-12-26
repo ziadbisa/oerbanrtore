@@ -118,6 +118,38 @@ const FALLBACK_PRODUCTS: StaticSeedProduct[] = [
     description:
       'Kemeja kerja lengan pendek dari tenunan micro-grid ripstop yang ringan namun tahan sobek dengan dua saku utilitas simetris.',
   },
+  {
+    id: 'urban-twill-cap-obsidian',
+    slug: 'urban-6-panel-washed-cap-obsidian',
+    name: 'Urban 6-Panel Washed Cap - Obsidian',
+    category: 'PRIA',
+    price: 139000,
+    rating: 4.9,
+    soldCount: 134,
+    image: '/og-products/cap-obsidian.webp',
+    imageAlt: 'Topi baseball 6-panel katun twill hitam obsidian dengan pengait belakang adjustable',
+    fabricSpec: 'Washed Cotton Twill 320 GSM',
+    fitSilhouette: 'Unstructured Low-Crown (56–61 cm)',
+    colorway: 'Obsidian Black',
+    description:
+      'Topi 6-panel berbahan washed cotton twill lembut dan ringan dengan strap gesper metal adjustable.',
+  },
+  {
+    id: 'titanium-snake-necklace-gold',
+    slug: 'dainty-titanium-snake-chain-necklace-gold',
+    name: 'Dainty Titanium Snake Necklace - 18K Gold',
+    category: 'WANITA',
+    price: 159000,
+    rating: 5.0,
+    soldCount: 196,
+    image: '/og-products/necklace-gold.webp',
+    imageAlt: 'Kalung rantai pipih herringbone titanium wanita lapis emas 18K',
+    fabricSpec: '316L Titanium Steel · 18K Gold Plated',
+    fitSilhouette: '42 cm + 5 cm Extender · Anti-Karat',
+    colorway: '18K Warm Gold',
+    description:
+      'Kalung rantai herringbone titanium tahan air, anti-karat, dan hypoallergenic untuk kulit sensitif.',
+  },
 ];
 
 export function escapeHtmlAttr(value: string): string {
@@ -274,6 +306,18 @@ export async function buildOgPayloadForPath(rawPath: string, origin: string): Pr
   }
 
   const routeMap: Record<string, { title: string; description: string; path: string }> = {
+    '/wanita': {
+      title: `Koleksi Wanita Best Seller — Head, Baju, Perhiasan & Skincare | ${DEFAULT_SITE_NAME}`,
+      description:
+        'Kurasi Best Seller Wanita OerbanStore: head, baju, celana, sepatu, asesoris, perhiasan titanium, skincare & beauty tools. Garansi tukar size gratis 7 hari.',
+      path: '/wanita',
+    },
+    '/pria': {
+      title: `Koleksi Pria Best Seller — Head, Baju, Sepatu, Skincare & Tools | ${DEFAULT_SITE_NAME}`,
+      description:
+        'Kurasi Best Seller Pria OerbanStore: head, baju, celana, sepatu, asesoris, skincare & grooming tools dengan ukuran presisi 1:1 dan garansi tukar size 7 hari.',
+      path: '/pria',
+    },
     '/koleksi': {
       title: `Koleksi Streetwear Heavyweight Pria & Wanita | ${DEFAULT_SITE_NAME}`,
       description:

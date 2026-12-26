@@ -6,7 +6,11 @@ import { useStore } from '../context/StoreContext';
 import { GarmentSize, Product } from '../types';
 import { DEFAULT_SITE_DESCRIPTION, DEFAULT_SITE_TITLE, buildHomeJsonLd } from '../utils/seo';
 
-export function LookbookPage() {
+interface LookbookPageProps {
+  segment?: 'WANITA' | 'PRIA';
+}
+
+export function LookbookPage({ segment = 'WANITA' }: LookbookPageProps) {
   const navigate = useNavigate();
   const {
     products,
@@ -30,15 +34,22 @@ export function LookbookPage() {
 
   const homeJsonLd = useMemo(() => buildHomeJsonLd(), []);
 
+  const isPria = segment === 'PRIA';
+  const seoTitle = isPria
+    ? 'Koleksi Pria Best Seller — Head, Baju, Celana, Sepatu & Skincare | OerbanStore'
+    : DEFAULT_SITE_TITLE;
+  const seoCanonical = isPria ? '/pria' : '/';
+
   return (
     <>
       <SeoHead
-        title={DEFAULT_SITE_TITLE}
+        title={seoTitle}
         description={DEFAULT_SITE_DESCRIPTION}
-        canonicalPath="/"
+        canonicalPath={seoCanonical}
         jsonLd={homeJsonLd}
       />
       <LookbookView
+        segment={segment}
         products={products}
         selectedSize={selectedSize}
         onSelectSize={setSelectedSize}

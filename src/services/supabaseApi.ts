@@ -94,6 +94,17 @@ function mapDbProduct(row: DbProductRow): Product {
   const colorOptions =
     row.color_options && row.color_options.length > 0 ? row.color_options : [row.colorway];
 
+  const normalizedTags = [...((row.filter_tags || ['Semua']) as CatalogCategory[])];
+  if (
+    (normalizedTags.includes('Outerwear') || normalizedTags.includes('Tees')) &&
+    !normalizedTags.includes('Baju')
+  ) {
+    normalizedTags.push('Baju');
+  }
+  if (normalizedTags.includes('Bottoms') && !normalizedTags.includes('Celana')) {
+    normalizedTags.push('Celana');
+  }
+
   return {
     id: row.id,
     slug: row.slug,
@@ -101,7 +112,7 @@ function mapDbProduct(row: DbProductRow): Product {
     shortTag: soldOut ? 'HABIS' : row.short_tag || undefined,
     tagVariant: soldOut ? 'danger' : row.tag_variant || 'primary',
     category: row.category,
-    filterTags: (row.filter_tags || ['Semua']) as CatalogCategory[],
+    filterTags: normalizedTags,
     price: row.price,
     rating: row.rating !== null ? Number(row.rating) : null,
     soldCount: row.sold_count,
@@ -138,8 +149,24 @@ export async function fetchCatalogProducts(): Promise<{
     return { products: CATALOG_PRODUCTS, source: 'fallback' };
   }
 
+  const dbProducts = (data as DbProductRow[]).map(mapDbProduct);
+  const hasExtendedCategories = dbProducts.some((p) =>
+    p.filterTags.some((tag) =>
+      ['Head', 'Sepatu', 'Asesoris', 'Perhiasan', 'Skincare', 'Tools'].includes(tag)
+    )
+  );
+
+  if (!hasExtendedCategories) {
+    const existingIds = new Set(dbProducts.map((p) => p.id));
+    const missingSamples = CATALOG_PRODUCTS.filter((p) => !existingIds.has(p.id));
+    return {
+      products: [...dbProducts, ...missingSamples],
+      source: 'supabase',
+    };
+  }
+
   return {
-    products: (data as DbProductRow[]).map(mapDbProduct),
+    products: dbProducts,
     source: 'supabase',
   };
 }

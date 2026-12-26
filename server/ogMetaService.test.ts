@@ -19,6 +19,14 @@ test('buildOgPayloadForPath emits complete website OG and Twitter metadata for h
   const sizeGuide = await buildOgPayloadForPath('/panduan-ukuran', origin);
   assert.equal(sizeGuide.canonicalUrl, 'https://www.oerbanstore.my.id/panduan-ukuran');
   assert.match(sizeGuide.title, /Panduan Ukuran/);
+
+  const wanita = await buildOgPayloadForPath('/wanita', origin);
+  assert.equal(wanita.canonicalUrl, 'https://www.oerbanstore.my.id/wanita');
+  assert.match(wanita.title, /Wanita/);
+
+  const pria = await buildOgPayloadForPath('/pria', origin);
+  assert.equal(pria.canonicalUrl, 'https://www.oerbanstore.my.id/pria');
+  assert.match(pria.title, /Pria/);
 });
 
 test('buildOgPayloadForPath emits product OG metadata and renders XSS-safe HTML document', async () => {
