@@ -175,29 +175,33 @@ export async function fetchCatalogProducts(): Promise<{
 }
 
 export async function fetchUserProfile(userId: string): Promise<UserProfile | null> {
-  if (!supabase) return null;
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', userId)
-    .maybeSingle();
+  if (!supabase || !userId) return null;
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', userId)
+      .maybeSingle();
 
-  if (error || !data) return null;
+    if (error || !data) return null;
 
-  return {
-    id: data.id,
-    email: data.email,
-    role: data.role,
-    isOwner: Boolean(data.is_owner),
-    customerName: data.customer_name || undefined,
-    phone: data.phone || undefined,
-    address: data.address || undefined,
-    province: data.province || undefined,
-    city: data.city || undefined,
-    district: data.district || undefined,
-    postalCode: data.postal_code || undefined,
-    notes: data.notes || undefined,
-  };
+    return {
+      id: data.id,
+      email: data.email || '',
+      role: data.role || 'customer',
+      isOwner: Boolean(data.is_owner),
+      customerName: data.customer_name || undefined,
+      phone: data.phone || undefined,
+      address: data.address || undefined,
+      province: data.province || undefined,
+      city: data.city || undefined,
+      district: data.district || undefined,
+      postalCode: data.postal_code || undefined,
+      notes: data.notes || undefined,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function saveUserBuyerProfile(

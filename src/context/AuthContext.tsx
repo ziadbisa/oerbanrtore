@@ -37,7 +37,8 @@ export function resolveOAuthRedirectUrl(): string {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function translateAuthError(message: string): string {
+function translateAuthError(message?: string | null): string {
+  if (!message) return 'Terjadi kesalahan autentikasi.';
   const lower = message.toLowerCase();
   if (lower.includes('provider is not enabled') || lower.includes('unsupported provider')) {
     return 'Provider Google belum diaktifkan di Supabase Dashboard (Authentication -> Providers -> Google).';
@@ -63,14 +64,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
 
   const loadProfileWithRetry = useCallback(async (u: User | null): Promise<UserProfile | null> => {
-    if (!u) {
+    if (!u?.id) {
       setProfile(null);
       return null;
     }
-    let prof = await fetchUserProfile(u.id);
-    if (!prof) {
-      await new Promise((r) => window.setTimeout(r, 350));
+    let prof: UserProfile | null = null;
+    try {
       prof = await fetchUserProfile(u.id);
+      if (!prof) {
+        await new Promise((r) => window.setTimeout(r, 350));
+        prof = await fetchUserProfile(u.id);
+      }
+    } catch {
+      prof = null;
     }
     const resolved: UserProfile = prof || {
       id: u.id,
@@ -93,31 +99,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let active = true;
 
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!active) return;
-      const sessionUser = data.session?.user ?? null;
-      setUser(sessionUser);
-      await loadProfileWithRetry(sessionUser);
-      if (active) setLoading(false);
-    });
-
-    const { data: subscription } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (!active || event === 'INITIAL_SESSION') return;
-      const sessionUser = session?.user ?? null;
-      if (sessionUser) {
-        setLoading(true);
+    supabase.auth
+      .getSession()
+      .then(async (res) => {
+        if (!active) return;
+        const sessionUser = res?.data?.session?.user ?? null;
         setUser(sessionUser);
         await loadProfileWithRetry(sessionUser);
-      } else {
+        if (active) setLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
         setUser(null);
         setProfile(null);
+        setLoading(false);
+      });
+
+    const authListener = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (!active || event === 'INITIAL_SESSION') return;
+      const sessionUser = session?.user ?? null;
+      try {
+        if (sessionUser) {
+          setLoading(true);
+          setUser(sessionUser);
+          await loadProfileWithRetry(sessionUser);
+        } else {
+          setUser(null);
+          setProfile(null);
+        }
+      } finally {
+        if (active) setLoading(false);
       }
-      if (active) setLoading(false);
     });
 
     return () => {
       active = false;
-      subscription.subscription.unsubscribe();
+      authListener?.data?.subscription?.unsubscribe();
     };
   }, [loadProfileWithRetry]);
 
@@ -132,12 +149,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) {
       throw new Error(translateAuthError(error.message));
     }
-    if (data.user) {
+    if (data?.user) {
       setLoading(true);
-      setUser(data.user);
-      const loaded = await loadProfileWithRetry(data.user);
-      setLoading(false);
-      return loaded;
+      try {
+        setUser(data.user);
+        return await loadProfileWithRetry(data.user);
+      } finally {
+        setLoading(false);
+      }
     }
     return null;
   };
@@ -158,11 +177,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) {
       throw new Error(translateAuthError(error.message));
     }
-    if (data.session?.user) {
+    if (data?.session?.user) {
       setLoading(true);
-      setUser(data.session.user);
-      await loadProfileWithRetry(data.session.user);
-      setLoading(false);
+      try {
+        setUser(data.session.user);
+        await loadProfileWithRetry(data.session.user);
+      } finally {
+        setLoading(false);
+      }
       return { needsConfirmation: false };
     }
     return { needsConfirmation: true };
@@ -221,9 +243,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     if (!supabase) return;
-    await supabase.auth.signOut();
-    setUser(null);
-    setProfile(null);
+    try {
+      await supabase.auth.signOut();
+    } finally {
+      setUser(null);
+      setProfile(null);
+    }
   };
 
   return (

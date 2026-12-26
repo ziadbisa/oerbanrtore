@@ -26,8 +26,8 @@ export const supabase = isSupabaseConfigured
 export async function getSupabaseAccessToken(): Promise<string | null> {
   if (!supabase) return null;
   try {
-    const { data } = await supabase.auth.getSession();
-    return data.session?.access_token ?? null;
+    const res = await supabase.auth.getSession();
+    return res?.data?.session?.access_token ?? null;
   } catch {
     return null;
   }
