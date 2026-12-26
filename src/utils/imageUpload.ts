@@ -121,7 +121,8 @@ export async function compressAndConvertToWebp(file: File): Promise<{
 async function uploadCompressedWebpToBucket(
   file: File,
   bucket: string,
-  filePath: string
+  filePath: string,
+  upsert: boolean = true
 ): Promise<{
   publicUrl: string;
   originalBytes: number;
@@ -136,7 +137,7 @@ async function uploadCompressedWebpToBucket(
   const { error } = await supabase.storage.from(bucket).upload(filePath, webpFile, {
     contentType: 'image/webp',
     cacheControl: '31536000',
-    upsert: true,
+    upsert,
   });
 
   if (error) {
@@ -181,5 +182,5 @@ export async function uploadPaymentProofWebpImage(
 }> {
   const safeOrder = orderNumber.toLowerCase().replace(/[^a-z0-9-_]/g, '-') || 'order';
   const filePath = `${userId}/${safeOrder}-${Date.now()}.webp`;
-  return uploadCompressedWebpToBucket(file, PAYMENT_PROOFS_BUCKET, filePath);
+  return uploadCompressedWebpToBucket(file, PAYMENT_PROOFS_BUCKET, filePath, false);
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   ArrowLeftRight,
@@ -133,6 +133,7 @@ export function StyleMixMatchModal({
   selectedSize,
 }: StyleMixMatchModalProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const {
     cartItems,
@@ -234,6 +235,12 @@ export function StyleMixMatchModal({
       targetW: number,
       overrideMemberPhoto?: string | null
     ) => {
+      if (!isMember) {
+        setLoading(false);
+        setError(null);
+        return;
+      }
+
       setLoading(true);
       setError(null);
       setCartPickerSlot(null);
@@ -241,10 +248,14 @@ export function StyleMixMatchModal({
 
       try {
         const token = await getSupabaseAccessToken();
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (token) {
-          headers.Authorization = `Bearer ${token}`;
+        if (!token) {
+          setError('Sesi login tidak ditemukan. Silakan masuk kembali untuk memakai Padu Padan AI.');
+          return;
         }
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        };
 
         const res = await fetch('/api/ai-look-stylist', {
           method: 'POST',
@@ -278,7 +289,7 @@ export function StyleMixMatchModal({
         setLoading(false);
       }
     },
-    [product.id, sanitizedCatalog, savedOrchestra?.harmonyTheme]
+    [isMember, product.id, sanitizedCatalog, savedOrchestra?.harmonyTheme]
   );
 
   // Sync defaults & run initial AI Look when modal opens for a product
@@ -296,12 +307,19 @@ export function StyleMixMatchModal({
     setSlotOverrides({});
     setCartPickerSlot(null);
 
+    if (!isMember) {
+      setLookResult(null);
+      setRenderedLookImageUrl(null);
+      setError(null);
+      return;
+    }
+
     const openKey = `${product.id}::${user?.id || 'guest'}::${Boolean(memberPhoto)}`;
     if (lastAutoKeyRef.current !== openKey) {
       lastAutoKeyRef.current = openKey;
       void runLookGeneration(initialGender, initialH, initialW, memberPhoto);
     }
-  }, [isOpen, product, savedOrchestra, user?.id, memberPhoto, runLookGeneration]);
+  }, [isOpen, isMember, product, savedOrchestra, user?.id, memberPhoto, runLookGeneration]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -376,9 +394,9 @@ export function StyleMixMatchModal({
     return `${gender}|${parsedHeight}|${parsedWeight}|${Boolean(memberPhoto)}|${wornSig}|${exclSig}`;
   }, [gender, parsedHeight, parsedWeight, memberPhoto, visualComposition]);
 
-  // Re-render photo whenever checked products, cart swap, or gender/TB/BB change
+  // Re-render photo whenever checked products, cart swap, or gender/TB/BB change (members only)
   useEffect(() => {
-    if (!isOpen || loading) return;
+    if (!isOpen || loading || !isMember) return;
 
     if (visualCacheRef.current.has(visualSyncKey)) {
       setRenderedLookImageUrl(visualCacheRef.current.get(visualSyncKey) || null);
@@ -458,6 +476,7 @@ export function StyleMixMatchModal({
     };
   }, [
     isOpen,
+    isMember,
     loading,
     visualSyncKey,
     visualComposition,
@@ -620,19 +639,31 @@ export function StyleMixMatchModal({
               <span className="font-mono text-[10px] text-text-muted">kg</span>
             </label>
 
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => void runLookGeneration(gender, parsedHeight, parsedWeight, memberPhoto)}
-              className="h-9 px-3.5 rounded-lg bg-primary text-on-primary hover:bg-primary-container font-display text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              {loading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-volt-accent" aria-hidden="true" />
-              ) : (
+            {isMember ? (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void runLookGeneration(gender, parsedHeight, parsedWeight, memberPhoto)}
+                className="h-9 px-3.5 rounded-lg bg-primary text-on-primary hover:bg-primary-container font-display text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {loading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-volt-accent" aria-hidden="true" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5 text-volt-accent" aria-hidden="true" />
+                )}
+                <span>{memberPhoto ? 'Sesuaikan Look' : 'Generate AI'}</span>
+              </button>
+            ) : (
+              <Link
+                to="/login"
+                state={{ from: location.pathname }}
+                onClick={onClose}
+                className="h-9 px-3.5 rounded-lg bg-primary text-on-primary hover:bg-primary-container font-display text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors"
+              >
                 <Sparkles className="w-3.5 h-3.5 text-volt-accent" aria-hidden="true" />
-              )}
-              <span>{isMember && memberPhoto ? 'Sesuaikan Look' : 'Generate AI'}</span>
-            </button>
+                <span>Masuk untuk Visual AI</span>
+              </Link>
+            )}
           </div>
 
           <div className="flex items-center gap-2.5 ml-auto">
@@ -660,6 +691,23 @@ export function StyleMixMatchModal({
 
         {/* Body: Two-Column Editorial Layout */}
         <div className="p-4 sm:p-6 overflow-y-auto flex-1">
+          {!isMember && (
+            <div className="mb-4 p-3.5 rounded-xl bg-surface-container-low border border-border-subtle flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-on-surface-variant leading-relaxed">
+                <strong className="text-on-surface">Mode Pratinjau Tamu:</strong> Anda tetap dapat memilih padu padan katalog di bawah. Masuk ke akun member untuk mengaktifkan racikan stylist &amp; render foto outfit AI personal.
+              </p>
+              <Link
+                to="/login"
+                state={{ from: location.pathname }}
+                onClick={onClose}
+                className="h-8 px-3 rounded-lg bg-primary text-on-primary font-display text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0"
+              >
+                <span>Masuk Sekarang</span>
+                <ArrowRight className="w-3 h-3" aria-hidden="true" />
+              </Link>
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"

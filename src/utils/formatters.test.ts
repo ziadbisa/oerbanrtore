@@ -26,6 +26,7 @@ test('getOrderStatusMeta and getPaymentStatusMeta return accurate status labels 
   assert.equal(getPaymentStatusMeta('paid').label, 'Lunas');
   assert.equal(getPaymentStatusMeta('awaiting_verification').label, 'Menunggu Verifikasi');
   assert.equal(getPaymentStatusMeta('rejected').label, 'Bukti Ditolak');
+  assert.equal(getPaymentStatusMeta('refunded').label, 'Dana Dikembalikan (Refund)');
   assert.equal(getPaymentStatusMeta('unpaid').label, 'Belum Lunas');
 
   assert.equal(getOrderStatusMeta('packed').step, 1);

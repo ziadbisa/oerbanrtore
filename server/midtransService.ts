@@ -216,11 +216,11 @@ async function callMidtransSnapApi(
 }
 
 async function persistMidtransSessionCompat(
-  userClient: SupabaseClient,
+  serviceClient: SupabaseClient,
   params: { orderId: string; token: string; redirectUrl: string; midtransOrderId: string }
-): Promise<void> {
-  // Try 4-arg RPC (migration 013); seamlessly fall back to 3-arg RPC (migration 012) if 013 is not yet applied
-  const { error } = await userClient.rpc('save_order_midtrans_session', {
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  // Try 4-arg RPC (migration 013/014); seamlessly fall back to 3-arg RPC (migration 012) if 013+ is not yet applied
+  const { error } = await serviceClient.rpc('save_order_midtrans_session', {
     p_order_id: params.orderId,
     p_token: params.token,
     p_redirect_url: params.redirectUrl,
@@ -228,20 +228,24 @@ async function persistMidtransSessionCompat(
   });
 
   if (error && /could not find the function|schema cache/i.test(error.message)) {
-    const { error: fallbackErr } = await userClient.rpc('save_order_midtrans_session', {
+    const { error: fallbackErr } = await serviceClient.rpc('save_order_midtrans_session', {
       p_order_id: params.orderId,
       p_token: params.token,
       p_redirect_url: params.redirectUrl,
     });
     if (fallbackErr) {
-      console.warn('[Midtrans] save_order_midtrans_session fallback failed:', fallbackErr.message);
+      console.error('[Midtrans] save_order_midtrans_session fallback failed:', fallbackErr.message);
+      return { ok: false, error: fallbackErr.message };
     }
-    return;
+    return { ok: true };
   }
 
   if (error) {
-    console.warn('[Midtrans] save_order_midtrans_session failed:', error.message);
+    console.error('[Midtrans] save_order_midtrans_session failed:', error.message);
+    return { ok: false, error: error.message };
   }
+
+  return { ok: true };
 }
 
 export async function handleMidtransCreateTransaction(
@@ -260,8 +264,17 @@ export async function handleMidtransCreateTransaction(
   }
 
   const supabaseCreds = getSupabasePublicCreds();
+  const serviceClient = getSupabaseServiceClient();
   if (!supabaseCreds) {
     return { status: 503, body: { error: 'Konfigurasi Supabase belum aktif.' } };
+  }
+  if (!serviceClient) {
+    return {
+      status: 503,
+      body: {
+        error: 'SUPABASE_SERVICE_ROLE_KEY belum terpasang di server (.env) untuk menyimpan sesi Midtrans.',
+      },
+    };
   }
 
   const accessToken = extractBearerToken(req);
@@ -349,7 +362,6 @@ export async function handleMidtransCreateTransaction(
     configuredSiteUrl: resolveEnvValue(['VITE_SITE_URL']),
     requestHost: extractRequestHost(req),
   });
-  const serviceClient = getSupabaseServiceClient();
 
   const needsFreshOrderId = Boolean(
     payload.forceRefresh || previousAttemptFailed || order.midtrans_order_id
@@ -421,12 +433,21 @@ export async function handleMidtransCreateTransaction(
     return { status: snapRes.status === 504 ? 504 : 502, body: { error: snapRes.error } };
   }
 
-  await persistMidtransSessionCompat(serviceClient ?? userClient, {
+  const persistRes = await persistMidtransSessionCompat(serviceClient, {
     orderId: order.id,
     token: snapRes.token,
     redirectUrl: snapRes.redirectUrl,
     midtransOrderId: activeSnapOrderId,
   });
+
+  if (persistRes.ok === false) {
+    return {
+      status: 500,
+      body: {
+        error: 'Gagal menyimpan sesi pembayaran Midtrans ke database. Silakan coba beberapa saat lagi.',
+      },
+    };
+  }
 
   return {
     status: 200,

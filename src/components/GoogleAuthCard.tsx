@@ -45,7 +45,8 @@ function GoogleLogoIcon() {
 export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const fromPath = (location.state as { from?: string } | null)?.from;
+  const searchRedirect = new URLSearchParams(location.search).get('redirect') || undefined;
+  const fromPath = (location.state as { from?: string } | null)?.from || searchRedirect;
 
   const { isConfigured, signIn, signUp, signInWithGoogle } = useAuth();
   const { showToast } = useStore();

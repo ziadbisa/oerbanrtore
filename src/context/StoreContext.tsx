@@ -37,6 +37,8 @@ import {
 import { buildRoleNotifications, computeSafeCartCount } from '../utils/notifications';
 
 const CART_STORAGE_KEY = 'oerbanstore_cart_v2';
+const CART_OWNER_STORAGE_KEY = 'oerbanstore_cart_owner_v1';
+const DIRECT_BUY_SESSION_KEY = 'oerbanstore_direct_buy_v1';
 const LEGACY_CART_KEYS = ['oerbanstore_cart_v1', 'urbanstore_cart_v1'];
 const SAVED_ADDRESS_KEY = 'oerbanstore_saved_address_v1';
 const LEGACY_ADDRESS_KEY = 'urbanstore_saved_address_v1';
@@ -116,18 +118,45 @@ interface StoreContextValue {
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const { user, profile, isAdmin, refreshProfile } = useAuth();
+  const { user, profile, isAdmin, isConfigured, refreshProfile } = useAuth();
   const prevUserIdRef = useRef<string | undefined>(user?.id);
 
   const [products, setProducts] = useState<Product[]>(CATALOG_PRODUCTS);
   const productsRef = useRef<Product[]>(products);
   productsRef.current = products;
   const [catalogSource, setCatalogSource] = useState<'supabase' | 'fallback'>('fallback');
+  const [catalogLoaded, setCatalogLoaded] = useState<boolean>(!isConfigured);
   const [selectedSize, setSelectedSize] = useState<GarmentSize>('L');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const [checkoutMode, setCheckoutMode] = useState<CheckoutMode>('cart');
-  const [directBuyItem, setDirectBuyItem] = useState<CartItem | null>(null);
+  const [checkoutMode, setCheckoutMode] = useState<CheckoutMode>(() => {
+    try {
+      const raw = sessionStorage.getItem(DIRECT_BUY_SESSION_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { mode?: CheckoutMode; item?: CartItem | null };
+        if (parsed.mode === 'direct' && parsed.item?.productId) {
+          return 'direct';
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'cart';
+  });
+  const [directBuyItem, setDirectBuyItem] = useState<CartItem | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(DIRECT_BUY_SESSION_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { mode?: CheckoutMode; item?: CartItem | null };
+        if (parsed.item && parsed.item.productId && Number(parsed.item.quantity) > 0) {
+          return parsed.item;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return null;
+  });
   const [promoCode, setPromoCode] = useState<string>('');
   const [userOrders, setUserOrders] = useState<OrderReceipt[]>([]);
   const [adminOrders, setAdminOrders] = useState<OrderReceipt[]>([]);
@@ -178,7 +207,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             .filter(
               (item) =>
                 Number(item?.quantity) > 0 &&
-                CATALOG_PRODUCTS.some((p) => p.id === item?.productId)
+                typeof item?.productId === 'string' &&
+                item.productId.trim().length > 0
             )
             .map((item) => ({
               ...item,
@@ -191,6 +221,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     return [];
   });
+  const cartItemsRef = useRef<CartItem[]>(cartItems);
+  cartItemsRef.current = cartItems;
 
   const [wishlistIds, setWishlistIds] = useState<string[]>(() => {
     try {
@@ -233,11 +265,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const res = await fetchCatalogProducts();
     setProducts(res.products);
     setCatalogSource(res.source);
+    setCatalogLoaded(true);
   }, []);
 
   useEffect(() => {
     loadCatalog();
   }, [loadCatalog]);
+
+  useEffect(() => {
+    try {
+      if (checkoutMode === 'direct' && directBuyItem) {
+        sessionStorage.setItem(
+          DIRECT_BUY_SESSION_KEY,
+          JSON.stringify({ mode: checkoutMode, item: directBuyItem })
+        );
+      } else {
+        sessionStorage.removeItem(DIRECT_BUY_SESSION_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [checkoutMode, directBuyItem]);
 
   useEffect(() => {
     const prevUserId = prevUserIdRef.current;
@@ -247,15 +295,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setUserOrders([]);
       setAdminOrders([]);
       if (prevUserId) {
-        // Reset cart cleanly when customer signs out so guest starts at 0
+        // Reset cart & direct buy cleanly when customer signs out so guest starts fresh
         setCartItems([]);
-        localStorage.removeItem(CART_STORAGE_KEY);
+        setDirectBuyItem(null);
+        setCheckoutMode('cart');
+        try {
+          localStorage.removeItem(CART_STORAGE_KEY);
+          localStorage.setItem(CART_OWNER_STORAGE_KEY, 'guest');
+          sessionStorage.removeItem(DIRECT_BUY_SESSION_KEY);
+        } catch {
+          // ignore storage errors
+        }
       }
       return;
     }
 
     let cancelled = false;
     (async () => {
+      let savedCartOwner: string | null = null;
+      try {
+        savedCartOwner = localStorage.getItem(CART_OWNER_STORAGE_KEY);
+      } catch {
+        savedCartOwner = null;
+      }
+      const pendingGuestCart =
+        savedCartOwner === 'guest' || (!savedCartOwner && !prevUserId)
+          ? [...cartItemsRef.current]
+          : [];
+
       const [dbCart, dbWishlist, dbRestock, dbOrders, dbAddresses] = await Promise.all([
         fetchUserCart(user.id),
         fetchUserWishlists(user.id),
@@ -266,12 +333,60 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (cancelled) return;
 
       const currentProducts = productsRef.current;
+      const mergedMap = new Map<string, CartItem>();
+      const makeKey = (item: CartItem) => {
+        const color =
+          item.selectedColor ||
+          currentProducts.find((p) => p.id === item.productId)?.colorway ||
+          '';
+        return `${item.productId}::${item.size}::${color}`;
+      };
+
+      for (const dbItem of dbCart) {
+        if (dbItem.quantity > 0) {
+          mergedMap.set(makeKey(dbItem), dbItem);
+        }
+      }
+
+      const itemsToSyncToDb: CartItem[] = [];
+      for (const guestItem of pendingGuestCart) {
+        if (guestItem.quantity <= 0) continue;
+        const key = makeKey(guestItem);
+        const existing = mergedMap.get(key);
+        const mergedItem: CartItem = existing
+          ? {
+              ...existing,
+              quantity: Math.min(10, existing.quantity + guestItem.quantity),
+              selected: existing.selected || guestItem.selected,
+            }
+          : { ...guestItem, selected: true };
+        mergedMap.set(key, mergedItem);
+        itemsToSyncToDb.push(mergedItem);
+      }
+
+      if (itemsToSyncToDb.length > 0) {
+        await Promise.all(
+          itemsToSyncToDb.map((item) => upsertCartItemDb(user.id, item).catch(() => {}))
+        );
+      }
+
+      try {
+        localStorage.setItem(CART_OWNER_STORAGE_KEY, user.id);
+      } catch {
+        // ignore storage errors
+      }
+
+      if (cancelled) return;
+
+      const mergedList = Array.from(mergedMap.values());
       setCartItems(
-        dbCart.filter(
-          (item) =>
-            item.quantity > 0 &&
-            currentProducts.some((p) => p.id === item.productId && p.isActive !== false)
-        )
+        catalogLoaded
+          ? mergedList.filter(
+              (item) =>
+                item.quantity > 0 &&
+                currentProducts.some((p) => p.id === item.productId && p.isActive !== false)
+            )
+          : mergedList
       );
 
       if (dbWishlist.length > 0) setWishlistIds(dbWishlist);
@@ -353,12 +468,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
+      if (!user) {
+        localStorage.setItem(CART_OWNER_STORAGE_KEY, 'guest');
+      }
     } catch {
       // ignore storage errors
     }
-  }, [cartItems]);
+  }, [cartItems, user]);
 
   useEffect(() => {
+    if (!catalogLoaded) return;
     setCartItems((prev) => {
       const cleaned = prev.filter(
         (item) =>
@@ -366,7 +485,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       );
       return cleaned.length === prev.length ? prev : cleaned;
     });
-  }, [products]);
+  }, [products, catalogLoaded]);
 
   useEffect(() => {
     try {

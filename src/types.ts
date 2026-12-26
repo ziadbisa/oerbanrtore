@@ -12,7 +12,7 @@ export type ActiveTab =
   | 'size'
   | 'admin';
 
-export type PaymentStatus = 'unpaid' | 'awaiting_verification' | 'paid' | 'rejected';
+export type PaymentStatus = 'unpaid' | 'awaiting_verification' | 'paid' | 'rejected' | 'refunded';
 
 export type UserRole = 'customer' | 'admin';
 

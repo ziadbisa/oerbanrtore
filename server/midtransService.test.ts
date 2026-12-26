@@ -5,6 +5,7 @@ import test from 'node:test';
 import { computeMidtransSignature } from '../src/utils/midtrans.ts';
 import {
   buildMidtransItemDetails,
+  handleMidtransCreateTransaction,
   handleMidtransWebhook,
   handleNodeMidtransRequest,
 } from './midtransService.ts';
@@ -142,5 +143,27 @@ test('handleMidtransWebhook accepts signed payment_notif_test_ dashboard probe w
   } finally {
     if (prevKey === undefined) delete process.env.MIDTRANS_SERVER_KEY;
     else process.env.MIDTRANS_SERVER_KEY = prevKey;
+  }
+});
+
+test('handleMidtransCreateTransaction fails closed with 503 when SUPABASE_SERVICE_ROLE_KEY is missing', async () => {
+  const prevServerKey = process.env.MIDTRANS_SERVER_KEY;
+  const prevServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.MIDTRANS_SERVER_KEY = 'SB-Mid-server-unit-test-key';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'YOUR_SUPABASE_SERVICE_ROLE_KEY';
+
+  try {
+    const req = createMockRequest({
+      method: 'POST',
+      url: '/api/midtrans-create-transaction',
+      headers: { authorization: 'Bearer test-token' },
+    });
+    const res = await handleMidtransCreateTransaction(req, { orderNumber: 'OER-2026-1001' });
+    assert.equal(res.status, 503);
+  } finally {
+    if (prevServerKey === undefined) delete process.env.MIDTRANS_SERVER_KEY;
+    else process.env.MIDTRANS_SERVER_KEY = prevServerKey;
+    if (prevServiceKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = prevServiceKey;
   }
 });

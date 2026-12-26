@@ -35,7 +35,7 @@ const ORDER_STATUS_OPTIONS: Array<{ status: OrderStatus; step: number; label: st
 export function AdminOrderDetailPage() {
   const { orderNumber } = useParams<{ orderNumber: string }>();
   const navigate = useNavigate();
-  const { showToast } = useStore();
+  const { showToast, loadCatalog } = useStore();
 
   const [order, setOrder] = useState<OrderReceipt | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,6 +82,12 @@ export function AdminOrderDetailPage() {
       showToast('Isi alasan penolakan terlebih dahulu.');
       return;
     }
+    if (approved && !order.paymentProofUrl) {
+      const confirmed = window.confirm(
+        `PERINGATAN: Pesanan ${order.orderNumber} BELUM memiliki foto bukti transfer! Yakin ingin menandai pesanan ini sebagai LUNAS?`
+      );
+      if (!confirmed) return;
+    }
     setBusy(true);
     try {
       await adminVerifyPaymentRpc(order.id, approved, approved ? undefined : rejectReason.trim());
@@ -90,7 +96,7 @@ export function AdminOrderDetailPage() {
           ? 'Pembayaran dikonfirmasi Lunas & pesanan siap dikemas.'
           : 'Bukti pembayaran ditolak.'
       );
-      await loadOrder();
+      await Promise.all([loadOrder(), loadCatalog()]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal memverifikasi pembayaran.');
     } finally {
@@ -105,9 +111,7 @@ export function AdminOrderDetailPage() {
     setBusy(true);
     try {
       await updateOrderStatusAdmin(order.id, option.status, option.step);
-      setOrder((prev) =>
-        prev ? { ...prev, status: option.status, statusStep: option.step } : prev
-      );
+      await Promise.all([loadOrder(), loadCatalog()]);
       showToast(`Status pesanan ${order.orderNumber} diperbarui ke "${option.label}".`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal memperbarui status.');
@@ -122,6 +126,7 @@ export function AdminOrderDetailPage() {
     setBusy(true);
     try {
       await deleteOrderAdmin(order.id);
+      await loadCatalog();
       showToast(`Pesanan ${order.orderNumber} berhasil dihapus.`);
       navigate('/admin/pesanan', { replace: true });
     } catch (err) {

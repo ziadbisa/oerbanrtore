@@ -154,19 +154,6 @@ export async function fetchCatalogProducts(): Promise<{
   }
 
   const dbProducts = (data as DbProductRow[]).map(mapDbProduct);
-  const hasExtendedCategories = dbProducts.some((p) =>
-    p.filterTags.some((tag) => ['Sepatu', 'Aksesori', 'Skincare', 'Tools'].includes(tag))
-  );
-  const hasParfumCategory = dbProducts.some((p) => p.filterTags.includes('Parfum'));
-
-  if (!hasExtendedCategories || !hasParfumCategory) {
-    const existingIds = new Set(dbProducts.map((p) => p.id));
-    const missingSamples = CATALOG_PRODUCTS.filter((p) => !existingIds.has(p.id));
-    return {
-      products: [...dbProducts, ...missingSamples],
-      source: 'supabase',
-    };
-  }
 
   return {
     products: dbProducts,
@@ -709,12 +696,21 @@ export async function updateOrderStatusAdmin(
   statusStep: number
 ): Promise<void> {
   if (!supabase) throw new Error('Supabase tidak aktif.');
-  const { error } = await supabase
-    .from('orders')
-    .update({ status, status_step: statusStep })
-    .eq('id', orderId);
+  const { error } = await supabase.rpc('admin_update_order_status', {
+    p_order_id: orderId,
+    p_status: status,
+    p_status_step: statusStep,
+  });
 
-  if (error) throw error;
+  if (error) {
+    const lower = (error.message || '').toLowerCase();
+    if (lower.includes('could not find the function') || lower.includes('schema cache')) {
+      throw new Error(
+        'Migrasi 016 belum dijalankan di Supabase. Jalankan supabase/migrations/016_phase1_security_integrity_fixes.sql di SQL Editor agar update status pesanan menjaga integritas stok.'
+      );
+    }
+    throw new Error(error.message || 'Gagal memperbarui status pesanan.');
+  }
 }
 
 export async function fetchPromoCodesAdmin(): Promise<PromoCodeRecord[]> {
@@ -755,8 +751,18 @@ export async function deletePromoCodeAdmin(code: string): Promise<void> {
 
 export async function deleteOrderAdmin(orderId: string): Promise<void> {
   if (!supabase) throw new Error('Supabase tidak aktif.');
-  const { error } = await supabase.from('orders').delete().eq('id', orderId);
-  if (error) throw error;
+  const { error } = await supabase.rpc('admin_delete_order', {
+    p_order_id: orderId,
+  });
+  if (error) {
+    const lower = (error.message || '').toLowerCase();
+    if (lower.includes('could not find the function') || lower.includes('schema cache')) {
+      throw new Error(
+        'Migrasi 016 belum dijalankan di Supabase. Jalankan supabase/migrations/016_phase1_security_integrity_fixes.sql di SQL Editor agar penghapusan pesanan mengembalikan stok secara atomik.'
+      );
+    }
+    throw new Error(error.message || 'Gagal menghapus pesanan.');
+  }
 }
 
 export interface ProductUpsertPayload {
@@ -996,8 +1002,15 @@ export async function saveStoreSettingsDb(settings: unknown): Promise<void> {
     settings,
     updated_at: new Date().toISOString(),
   });
-  if (error && !error.message.toLowerCase().includes('store_settings')) {
-    throw new Error(error.message);
+  if (error) {
+    const lower = (error.message || '').toLowerCase();
+    const isMissingTable =
+      error.code === '42P01' ||
+      lower.includes('does not exist') ||
+      lower.includes('could not find the table');
+    if (!isMissingTable) {
+      throw new Error(error.message);
+    }
   }
 }
 

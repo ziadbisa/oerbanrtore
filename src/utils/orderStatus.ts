@@ -75,6 +75,11 @@ export const PAYMENT_STATUS_META: Record<PaymentStatus, PaymentStatusMeta> = {
     label: 'Bukti Ditolak',
     badgeClass: 'bg-crimson-danger/10 text-crimson-danger border-crimson-danger/25',
   },
+  refunded: {
+    status: 'refunded',
+    label: 'Dana Dikembalikan (Refund)',
+    badgeClass: 'bg-purple-500/15 text-purple-800 border-purple-500/30',
+  },
   unpaid: {
     status: 'unpaid',
     label: 'Belum Lunas',

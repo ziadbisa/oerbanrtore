@@ -14,7 +14,7 @@ import { ResilientImage } from '../components/ResilientImage';
 import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
-import { fetchStoreSettingsDb } from '../services/supabaseApi';
+import { fetchStoreSettingsDb, validatePromoViaRpc } from '../services/supabaseApi';
 import {
   BuyerProfile,
   CartItem,
@@ -68,6 +68,8 @@ export function CheckoutPage() {
   const [shippingMethod, setShippingMethod] = useState<ShippingMethodId>('reguler');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('qris');
   const [orderSettings, setOrderSettings] = useState(DEFAULT_ADMIN_SETTINGS.orders);
+  const [remotePromoDiscount, setRemotePromoDiscount] = useState<number | null>(null);
+  const [promoNotice, setPromoNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submittingOrder, setSubmittingOrder] = useState(false);
 
@@ -156,7 +158,40 @@ export function CheckoutPage() {
     enabledPaymentMethods.length > 0 ? enabledPaymentMethods : DEFAULT_ADMIN_SETTINGS.orders.paymentMethods;
 
   const subtotal = enrichedItems.reduce((s, i) => s + i.product.price * i.quantity, 0);
-  const discount = calculatePromoDiscount(subtotal, promoCode);
+  const normalizedPromo = promoCode.trim().toUpperCase();
+
+  useEffect(() => {
+    if (!isConfigured || !normalizedPromo || subtotal <= 0) {
+      setRemotePromoDiscount(null);
+      setPromoNotice(null);
+      return;
+    }
+    let active = true;
+    validatePromoViaRpc(normalizedPromo, subtotal)
+      .then((res) => {
+        if (!active) return;
+        if (res.valid) {
+          setRemotePromoDiscount(res.discountAmount);
+          setPromoNotice(null);
+        } else {
+          setRemotePromoDiscount(0);
+          setPromoNotice(res.message || `Kode promo ${normalizedPromo} tidak memenuhi syarat.`);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setRemotePromoDiscount(0);
+          setPromoNotice(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [isConfigured, normalizedPromo, subtotal]);
+
+  const discount = isConfigured
+    ? (remotePromoDiscount ?? 0)
+    : calculatePromoDiscount(subtotal, promoCode);
   const regulerCost = calculateRegulerShippingCost(subtotal, {
     regulerCost: orderSettings.regulerCost,
     freeShippingMinSubtotal: orderSettings.freeShippingMinSubtotal,
@@ -748,9 +783,14 @@ export function CheckoutPage() {
               </div>
               {discount > 0 && (
                 <div className="flex justify-between text-emerald-primary">
-                  <span>Diskon Promo ({promoCode})</span>
+                  <span>Diskon Promo ({normalizedPromo})</span>
                   <span className="font-mono font-semibold">- {formatIDR(discount)}</span>
                 </div>
+              )}
+              {promoNotice && normalizedPromo && (
+                <p className="text-[11px] text-amber-800 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
+                  Promo {normalizedPromo}: {promoNotice}
+                </p>
               )}
               <div className="flex justify-between text-on-surface-variant">
                 <span>Ongkos Kirim</span>

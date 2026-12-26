@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Minus, Plus, ShoppingBag, Tag, Trash2 } from 'lucide-react';
 import { formatIDR } from '../data/catalog';
 import { CartItem, GarmentSize, Product } from '../types';
@@ -13,6 +13,7 @@ interface CartViewProps {
   products: Product[];
   items: CartItem[];
   promoCode: string;
+  freeShippingThreshold?: number;
   onApplyPromoCode: (code: string) => void;
   onValidatePromo?: (
     code: string,
@@ -37,6 +38,7 @@ export function CartView(props: CartViewProps) {
     products,
     items,
     promoCode,
+    freeShippingThreshold = FREE_SHIPPING_THRESHOLD,
     onApplyPromoCode,
     onValidatePromo,
     onToggleSelect,
@@ -71,14 +73,42 @@ export function CartView(props: CartViewProps) {
     0
   );
   const normalizedPromo = promoCode.trim().toUpperCase();
+
+  useEffect(() => {
+    if (!onValidatePromo || !normalizedPromo || subtotal <= 0) {
+      setRemoteDiscount(null);
+      return;
+    }
+    let active = true;
+    onValidatePromo(normalizedPromo, subtotal)
+      .then((res) => {
+        if (!active) return;
+        setRemoteDiscount(res.valid ? res.discountAmount : 0);
+        if (!res.valid && res.message) {
+          setPromoFeedback(res.message);
+        }
+      })
+      .catch(() => {
+        if (active) setRemoteDiscount(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [onValidatePromo, normalizedPromo, subtotal]);
+
   const hasPromo = remoteDiscount !== null ? remoteDiscount > 0 : isValidPromoCode(promoCode);
   const discount =
     remoteDiscount !== null && normalizedPromo
       ? remoteDiscount
-      : calculatePromoDiscount(subtotal, promoCode);
+      : onValidatePromo
+        ? 0
+        : calculatePromoDiscount(subtotal, promoCode);
   const total = Math.max(0, subtotal - discount);
-  const shippingProgress = Math.min(100, Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100));
-  const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+  const shippingProgress =
+    freeShippingThreshold > 0
+      ? Math.min(100, Math.round((subtotal / freeShippingThreshold) * 100))
+      : 100;
+  const remainingForFreeShipping = Math.max(0, freeShippingThreshold - subtotal);
 
   const handlePromoSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

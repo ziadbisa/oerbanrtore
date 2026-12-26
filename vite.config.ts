@@ -27,7 +27,7 @@ function apiMiddlewaresPlugin(): Plugin {
 
 export default defineConfig(() => {
   return {
-    envPrefix: ['VITE_', 'supabase_'],
+    envPrefix: ['VITE_', 'supabase_project_url', 'supabase_publishable_key'],
     plugins: [react(), tailwindcss(), apiMiddlewaresPlugin()],
     resolve: {
       alias: {

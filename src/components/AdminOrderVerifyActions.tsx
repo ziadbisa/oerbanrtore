@@ -34,6 +34,14 @@ export function AdminOrderVerifyActions({ order, onVerified }: AdminOrderVerifyA
       showToast('Isi alasan penolakan bukti terlebih dahulu.');
       return;
     }
+    if (approved) {
+      const confirmMsg = hasProof
+        ? `Konfirmasi pembayaran pesanan ${order.orderNumber} sebagai LUNAS?`
+        : `PERINGATAN: Pesanan ${order.orderNumber} BELUM memiliki foto bukti transfer! Yakin ingin menandai pesanan ini sebagai LUNAS?`;
+      if (!window.confirm(confirmMsg)) {
+        return;
+      }
+    }
     setBusy(true);
     try {
       await adminVerifyPaymentRpc(order.id, approved, approved ? undefined : reason.trim());

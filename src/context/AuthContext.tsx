@@ -1,4 +1,4 @@
-import { ReactNode, createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { ReactNode, createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { fetchUserProfile } from '../services/supabaseApi';
@@ -61,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+  const activeUserIdRef = useRef<string | null>(null);
 
   const loadProfileWithRetry = useCallback(async (u: User | null): Promise<UserProfile | null> => {
     if (!u) {
@@ -96,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
       const sessionUser = data.session?.user ?? null;
+      activeUserIdRef.current = sessionUser?.id ?? null;
       setUser(sessionUser);
       await loadProfileWithRetry(sessionUser);
       if (active) setLoading(false);
@@ -105,14 +107,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!active || event === 'INITIAL_SESSION') return;
       const sessionUser = session?.user ?? null;
       if (sessionUser) {
-        setLoading(true);
+        const isSameSession =
+          event === 'TOKEN_REFRESHED' || activeUserIdRef.current === sessionUser.id;
+        activeUserIdRef.current = sessionUser.id;
         setUser(sessionUser);
-        await loadProfileWithRetry(sessionUser);
+        if (!isSameSession) {
+          setLoading(true);
+          await loadProfileWithRetry(sessionUser);
+          if (active) setLoading(false);
+        } else if (event === 'USER_UPDATED') {
+          await loadProfileWithRetry(sessionUser);
+        }
       } else {
+        activeUserIdRef.current = null;
         setUser(null);
         setProfile(null);
+        if (active) setLoading(false);
       }
-      if (active) setLoading(false);
     });
 
     return () => {

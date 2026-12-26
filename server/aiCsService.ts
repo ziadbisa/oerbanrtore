@@ -72,6 +72,7 @@ export interface CatalogPromptItem {
   slug: string;
   name: string;
   category: string;
+  filterTags?: string[];
   price: number;
   colorway: string;
   colorOptions?: string[];
@@ -223,21 +224,40 @@ function resolveGeminiApiKey(envVarNames: string[]): string | undefined {
   return resolveEnvValue(envVarNames);
 }
 
+function isLoopbackAddress(addr?: string): boolean {
+  if (!addr) return true;
+  const normalized = addr.trim().toLowerCase();
+  return (
+    normalized === '127.0.0.1' ||
+    normalized === '::1' ||
+    normalized === '::ffff:127.0.0.1' ||
+    normalized === '0.0.0.0' ||
+    normalized === '::'
+  );
+}
+
 export function extractClientIp(req: IncomingMessage, fallback = 'local'): string {
   const firstHeaderIp = (val?: string | string[]) => {
     const raw = Array.isArray(val) ? val[0] : val;
     return typeof raw === 'string' && raw.trim() ? raw.split(',')[0].trim().slice(0, 64) : '';
   };
 
-  // Prefer platform-injected non-spoofable headers before falling back to socket/XFF
+  // Prefer platform-injected non-spoofable Vercel header
   const vercelIp = firstHeaderIp(req.headers['x-vercel-forwarded-for']);
   if (vercelIp) return vercelIp;
+
+  // On direct non-proxied Node hosts, trust socket remoteAddress over spoofable X-Real-IP / XFF
+  const socketIp = req.socket?.remoteAddress?.trim();
+  const isVercelRuntime = process.env.VERCEL === '1';
+  if (socketIp && !isVercelRuntime && !isLoopbackAddress(socketIp)) {
+    return socketIp.slice(0, 64);
+  }
 
   const realIp = firstHeaderIp(req.headers['x-real-ip']);
   if (realIp) return realIp;
 
-  if (req.socket?.remoteAddress) {
-    return req.socket.remoteAddress.slice(0, 64);
+  if (socketIp) {
+    return socketIp.slice(0, 64);
   }
 
   const xff = req.headers['x-forwarded-for'];
@@ -252,6 +272,73 @@ export function extractClientIp(req: IncomingMessage, fallback = 'local'): strin
     }
   }
   return fallback.slice(0, 64);
+}
+
+export function validateSameOriginBrowserRequest(
+  req?: IncomingMessage
+): { ok: true } | { ok: false; status: 403; error: string } {
+  if (!req) return { ok: true };
+
+  const rawFetchSite = req.headers['sec-fetch-site'];
+  const fetchSite = (Array.isArray(rawFetchSite) ? rawFetchSite[0] : rawFetchSite || '')
+    .trim()
+    .toLowerCase();
+  if (fetchSite === 'cross-site') {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Permintaan lintas domain (cross-site) tidak diizinkan.',
+    };
+  }
+
+  const rawOrigin = req.headers.origin;
+  const originHeader = (Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin || '').trim();
+  if (!originHeader) {
+    return { ok: true };
+  }
+
+  let parsedOrigin: URL;
+  try {
+    parsedOrigin = new URL(originHeader);
+  } catch {
+    return { ok: false, status: 403, error: 'Header Origin tidak valid.' };
+  }
+
+  const rawForwardedHost = req.headers['x-forwarded-host'];
+  const rawHost = Array.isArray(rawForwardedHost)
+    ? rawForwardedHost[0]
+    : rawForwardedHost || (Array.isArray(req.headers.host) ? req.headers.host[0] : req.headers.host);
+  const requestHost = (rawHost || '').split(',')[0].trim().toLowerCase();
+
+  const originHost = parsedOrigin.host.toLowerCase();
+  const originHostname = parsedOrigin.hostname.toLowerCase();
+  const configuredSiteUrl = resolveEnvValue(['VITE_SITE_URL']);
+  let configuredOrigin = '';
+  if (configuredSiteUrl) {
+    try {
+      configuredOrigin = new URL(configuredSiteUrl).origin.toLowerCase();
+    } catch {
+      configuredOrigin = '';
+    }
+  }
+
+  const isSameHost = Boolean(requestHost && originHost === requestHost);
+  const isLocal = originHostname === 'localhost' || originHostname === '127.0.0.1';
+  const isCustomDomain =
+    parsedOrigin.protocol === 'https:' && /^(www\.)?oerbanstore\.my\.id$/.test(originHostname);
+  const isConfiguredSite = Boolean(configuredOrigin && parsedOrigin.origin.toLowerCase() === configuredOrigin);
+  const isCanonicalVercel =
+    parsedOrigin.protocol === 'https:' && originHostname === 'oerbanrtore.vercel.app';
+
+  if (isSameHost || isLocal || isCustomDomain || isConfiguredSite || isCanonicalVercel) {
+    return { ok: true };
+  }
+
+  return {
+    ok: false,
+    status: 403,
+    error: 'Origin permintaan tidak diizinkan untuk mengakses endpoint ini.',
+  };
 }
 
 export async function readJsonBodyWithLimit<T extends object>(
@@ -430,13 +517,14 @@ async function resolveAuthoritativeCatalog(fallbackCatalog?: CatalogPromptItem[]
     });
     const { data, error } = await client
       .from('products')
-      .select('id, slug, name, category, price, colorway, color_options, fabric_spec, fit_silhouette, product_variants(size, stock, chest, length, shoulder, sleeve)')
+      .select('id, slug, name, category, filter_tags, price, colorway, color_options, fabric_spec, fit_silhouette, product_variants(size, stock, chest, length, shoulder, sleeve)')
       .eq('is_active', true)
       .order('sold_count', { ascending: false })
-      .limit(30);
+      .limit(100);
 
     if (error || !data) {
-      return sanitizeFallbackCatalog(fallbackCatalog);
+      // Never fall back to untrusted client catalog prices when Supabase is configured
+      return cachedCatalog ? cachedCatalog.items : [];
     }
 
     const items: CatalogPromptItem[] = data.map((row) => {
@@ -469,6 +557,7 @@ async function resolveAuthoritativeCatalog(fallbackCatalog?: CatalogPromptItem[]
         slug: row.slug,
         name: row.name,
         category: row.category,
+        filterTags: Array.isArray(row.filter_tags) ? row.filter_tags : ['Semua'],
         price: row.price,
         colorway: row.colorway,
         colorOptions: Array.isArray(row.color_options) ? row.color_options : [row.colorway],
@@ -483,7 +572,7 @@ async function resolveAuthoritativeCatalog(fallbackCatalog?: CatalogPromptItem[]
     cachedCatalog = { expiresAt: now + 60_000, items };
     return items;
   } catch {
-    return sanitizeFallbackCatalog(fallbackCatalog);
+    return cachedCatalog ? cachedCatalog.items : [];
   }
 }
 
@@ -505,6 +594,32 @@ async function resolveAuthenticatedUserIdFromReq(req?: IncomingMessage): Promise
     const { data, error } = await client.auth.getUser(accessToken);
     if (error || !data?.user?.id) return null;
     return data.user.id;
+  } catch {
+    return null;
+  }
+}
+
+async function tryPersistentRateCheck(
+  rateKey: string,
+  max: number,
+  windowSeconds: number
+): Promise<{ allowed: boolean; count: number; remaining: number; windowStartMs: number; resetAtMs: number } | null> {
+  const serviceClient = getSupabaseServiceClient();
+  if (!serviceClient) return null;
+  try {
+    const { data, error } = await serviceClient.rpc('check_ai_rate_limit', {
+      p_key: rateKey,
+      p_max: max,
+      p_window_seconds: windowSeconds,
+    });
+    if (error || !data) return null;
+    return data as {
+      allowed: boolean;
+      count: number;
+      remaining: number;
+      windowStartMs: number;
+      resetAtMs: number;
+    };
   } catch {
     return null;
   }
@@ -539,6 +654,11 @@ async function tryPersistentRateLimit(
 export async function verifyAdminApiRequest(
   req: IncomingMessage
 ): Promise<{ ok: true; actorId: string } | { ok: false; status: 401 | 403 | 429 | 503; error: string }> {
+  const originCheck = validateSameOriginBrowserRequest(req);
+  if (originCheck.ok === false) {
+    return originCheck;
+  }
+
   const creds = getSupabasePublicCreds();
   if (!creds) {
     return {
@@ -622,6 +742,11 @@ export async function handleAiChatPayload(
   fallbackIpKey: string = 'guest:local',
   req?: IncomingMessage
 ): Promise<{ status: number; body: AiChatSuccessResult | { error: string; quota?: ReturnType<typeof getQuotaStatus> } }> {
+  const originCheck = validateSameOriginBrowserRequest(req);
+  if (originCheck.ok === false) {
+    return { status: originCheck.status, body: { error: originCheck.error } };
+  }
+
   const message = String(payload.message || '').trim();
   if (!message) {
     return { status: 400, body: { error: 'Pesan tidak boleh kosong.' } };
@@ -670,9 +795,9 @@ export async function handleAiChatPayload(
     };
   }
 
-  const [persistentClientLimit, persistentIpLimit] = await Promise.all([
-    tryPersistentRateLimit(`chat::${safeClientKey}`, AI_CHAT_MAX_MESSAGES, 24 * 60 * 60),
-    tryPersistentRateLimit(
+  const [persistentClientCheck, persistentIpCheck] = await Promise.all([
+    tryPersistentRateCheck(`chat::${safeClientKey}`, AI_CHAT_MAX_MESSAGES, 24 * 60 * 60),
+    tryPersistentRateCheck(
       `chat::${ipCeilingKey}`,
       AI_CHAT_MAX_MESSAGES * IP_CHAT_MULTIPLIER,
       24 * 60 * 60
@@ -680,17 +805,17 @@ export async function handleAiChatPayload(
   ]);
 
   if (
-    (persistentClientLimit && !persistentClientLimit.allowed) ||
-    (persistentIpLimit && !persistentIpLimit.allowed)
+    (persistentClientCheck && !persistentClientCheck.allowed) ||
+    (persistentIpCheck && !persistentIpCheck.allowed)
   ) {
     const resetTarget =
-      persistentClientLimit && !persistentClientLimit.allowed
-        ? persistentClientLimit.resetAtMs
-        : persistentIpLimit!.resetAtMs;
+      persistentClientCheck && !persistentClientCheck.allowed
+        ? persistentClientCheck.resetAtMs
+        : persistentIpCheck!.resetAtMs;
     const windowTarget =
-      persistentClientLimit && !persistentClientLimit.allowed
-        ? persistentClientLimit.windowStartMs
-        : persistentIpLimit!.windowStartMs;
+      persistentClientCheck && !persistentClientCheck.allowed
+        ? persistentClientCheck.windowStartMs
+        : persistentIpCheck!.windowStartMs;
     const countdown = formatResetCountdown(resetTarget, now);
     return {
       status: 429,
@@ -774,6 +899,16 @@ export async function handleAiChatPayload(
       },
     };
   }
+
+  // Only consume quota AFTER Gemini returns a valid reply so upstream failures don't burn user quota
+  const [persistentClientLimit] = await Promise.all([
+    tryPersistentRateLimit(`chat::${safeClientKey}`, AI_CHAT_MAX_MESSAGES, 24 * 60 * 60),
+    tryPersistentRateLimit(
+      `chat::${ipCeilingKey}`,
+      AI_CHAT_MAX_MESSAGES * IP_CHAT_MULTIPLIER,
+      24 * 60 * 60
+    ),
+  ]);
 
   const nextQuota = persistentClientLimit
     ? {
@@ -1156,6 +1291,11 @@ export async function handleAiStyleOrchestra(
   fallbackIpKey: string = 'guest:local',
   req?: IncomingMessage
 ): Promise<{ status: number; body: StyleOrchestraResult | { error: string } }> {
+  const originCheck = validateSameOriginBrowserRequest(req);
+  if (originCheck.ok === false) {
+    return { status: originCheck.status, body: { error: originCheck.error } };
+  }
+
   const verifiedUserId = await resolveAuthenticatedUserIdFromReq(req);
   if (!verifiedUserId) {
     return {
@@ -1217,13 +1357,13 @@ export async function handleAiStyleOrchestra(
     };
   }
 
-  const [dbClient, dbIp] = await Promise.all([
-    tryPersistentRateLimit(actorKey, AI_ORCHESTRA_MAX_DAILY, 24 * 60 * 60),
-    tryPersistentRateLimit(ipKey, AI_ORCHESTRA_MAX_DAILY * IP_CHAT_MULTIPLIER, 24 * 60 * 60),
+  const [dbClientCheck, dbIpCheck] = await Promise.all([
+    tryPersistentRateCheck(actorKey, AI_ORCHESTRA_MAX_DAILY, 24 * 60 * 60),
+    tryPersistentRateCheck(ipKey, AI_ORCHESTRA_MAX_DAILY * IP_CHAT_MULTIPLIER, 24 * 60 * 60),
   ]);
 
-  if ((dbClient && !dbClient.allowed) || (dbIp && !dbIp.allowed)) {
-    const resetAt = dbClient && !dbClient.allowed ? dbClient.resetAtMs : dbIp!.resetAtMs;
+  if ((dbClientCheck && !dbClientCheck.allowed) || (dbIpCheck && !dbIpCheck.allowed)) {
+    const resetAt = dbClientCheck && !dbClientCheck.allowed ? dbClientCheck.resetAtMs : dbIpCheck!.resetAtMs;
     return {
       status: 429,
       body: {
@@ -1354,6 +1494,12 @@ ${catalogConcise || '(Katalog kosong)'}`;
       },
     };
   }
+
+  // Consume persistent quota only after successful AI response
+  const [dbClient] = await Promise.all([
+    tryPersistentRateLimit(actorKey, AI_ORCHESTRA_MAX_DAILY, 24 * 60 * 60),
+    tryPersistentRateLimit(ipKey, AI_ORCHESTRA_MAX_DAILY * IP_CHAT_MULTIPLIER, 24 * 60 * 60),
+  ]);
 
   const quotaInfo = dbClient
     ? {
@@ -1576,8 +1722,27 @@ export async function handleAiLookStylistPayload(
   payload: LookStylistRequestPayload,
   fallbackIpKey: string = 'guest:local',
   req?: IncomingMessage,
-  options?: { skipRemoteAi?: boolean }
+  options?: { skipRemoteAi?: boolean; testActorUserId?: string }
 ): Promise<{ status: number; body: LookStylistResult | { error: string } }> {
+  const originCheck = validateSameOriginBrowserRequest(req);
+  if (originCheck.ok === false) {
+    return { status: originCheck.status, body: { error: originCheck.error } };
+  }
+
+  const verifiedUserId =
+    options?.skipRemoteAi && options?.testActorUserId
+      ? options.testActorUserId
+      : await resolveAuthenticatedUserIdFromReq(req);
+
+  if (!verifiedUserId) {
+    return {
+      status: 401,
+      body: {
+        error: 'Fitur Padu Padan AI hanya tersedia untuk member yang sudah login. Silakan masuk terlebih dahulu.',
+      },
+    };
+  }
+
   const targetProductId = cleanSingleLine(payload.targetProductId, 80);
   if (!targetProductId) {
     return { status: 400, body: { error: 'ID produk yang dilihat wajib disertakan.' } };
@@ -1607,7 +1772,6 @@ export async function handleAiLookStylistPayload(
     return { status: 400, body: { error: parsedMemberPhoto.error } };
   }
 
-  const verifiedUserId = await resolveAuthenticatedUserIdFromReq(req);
   const hasTrustedMemberPhoto = Boolean(verifiedUserId && parsedMemberPhoto && parsedMemberPhoto.ok);
 
   const rawClientCatalog = Array.isArray(payload.catalog) ? payload.catalog.slice(0, 40) : [];
@@ -1629,62 +1793,108 @@ export async function handleAiLookStylistPayload(
       soldOut: Boolean(item.soldOut),
     }));
 
-  const authCatalog = await resolveAuthoritativeCatalog();
+  const authCatalog =
+    options?.skipRemoteAi && clientPool.length > 0 ? [] : await resolveAuthoritativeCatalog();
   const mergedMap = new Map<string, LookStylistCatalogItem>();
-  for (const c of clientPool) {
-    mergedMap.set(c.id, c);
-  }
-  for (const dbItem of authCatalog) {
-    const existing = mergedMap.get(dbItem.id);
-    mergedMap.set(dbItem.id, {
-      id: dbItem.id,
-      slug: dbItem.slug,
-      name: dbItem.name,
-      category:
-        dbItem.category === 'PRIA' || dbItem.category === 'WANITA' ? dbItem.category : 'UNISEX',
-      filterTags: existing?.filterTags || (['Semua'] as LookStylistCatalogItem['filterTags']),
-      price: dbItem.price,
-      colorway: dbItem.colorway,
-      fabricSpec: dbItem.fabricSpec,
-      fitSilhouette: dbItem.fitSilhouette,
-      soldOut: dbItem.soldOut,
-    });
+  if (authCatalog.length > 0) {
+    const clientById = new Map(clientPool.map((c) => [c.id, c]));
+    for (const dbItem of authCatalog) {
+      const fallbackClient = clientById.get(dbItem.id);
+      const dbTags =
+        Array.isArray(dbItem.filterTags) && dbItem.filterTags.length > 0
+          ? (dbItem.filterTags as LookStylistCatalogItem['filterTags'])
+          : fallbackClient?.filterTags || (['Semua'] as LookStylistCatalogItem['filterTags']);
+      mergedMap.set(dbItem.id, {
+        id: dbItem.id,
+        slug: dbItem.slug,
+        name: dbItem.name,
+        category:
+          dbItem.category === 'PRIA' || dbItem.category === 'WANITA' ? dbItem.category : 'UNISEX',
+        filterTags: dbTags,
+        price: dbItem.price,
+        colorway: dbItem.colorway,
+        fabricSpec: dbItem.fabricSpec,
+        fitSilhouette: dbItem.fitSilhouette,
+        soldOut: dbItem.soldOut,
+      });
+    }
+  } else {
+    for (const c of clientPool) {
+      mergedMap.set(c.id, c);
+    }
+    for (const dbItem of authCatalog) {
+      const existing = mergedMap.get(dbItem.id);
+      mergedMap.set(dbItem.id, {
+        id: dbItem.id,
+        slug: dbItem.slug,
+        name: dbItem.name,
+        category:
+          dbItem.category === 'PRIA' || dbItem.category === 'WANITA' ? dbItem.category : 'UNISEX',
+        filterTags:
+          (dbItem.filterTags as LookStylistCatalogItem['filterTags']) ||
+          existing?.filterTags ||
+          (['Semua'] as LookStylistCatalogItem['filterTags']),
+        price: dbItem.price,
+        colorway: dbItem.colorway,
+        fabricSpec: dbItem.fabricSpec,
+        fitSilhouette: dbItem.fitSilhouette,
+        soldOut: dbItem.soldOut,
+      });
+    }
   }
 
   const isRenderOnly = Boolean(payload.renderOnly);
   const skipImageGen = Boolean(payload.skipImageGeneration) && !isRenderOnly;
 
-  const sanitizedWornInput: LookVisualReferenceItem[] = Array.isArray(payload.wornItems)
-    ? payload.wornItems
-        .slice(0, 6)
-        .filter((item) => item && typeof item.name === 'string' && item.name.trim().length > 0)
-        .map((item) => ({
-          productId: cleanSingleLine(item.productId || '', 80),
-          name: cleanSingleLine(item.name, 100),
-          categoryRole: cleanSingleLine(item.categoryRole || 'item', 32),
-          colorway: cleanSingleLine(item.colorway || '', 48),
-          imageDataUrl: typeof item.imageDataUrl === 'string' ? item.imageDataUrl : undefined,
-          isModestyFallback: Boolean(item.isModestyFallback),
-        }))
-    : [];
-
   const allItems = Array.from(mergedMap.values());
   const matchedTarget = allItems.find((item) => item.id === targetProductId);
-  if (!matchedTarget && !(isRenderOnly && sanitizedWornInput.length > 0)) {
+  if (!matchedTarget) {
     return { status: 400, body: { error: 'Produk yang dilihat tidak ditemukan pada katalog.' } };
   }
 
-  const targetItem: LookStylistCatalogItem = matchedTarget || {
-    id: targetProductId,
-    slug: targetProductId,
-    name: sanitizedWornInput[0]?.name || 'Produk OerbanStore',
-    category: gender === 'wanita' ? 'WANITA' : 'PRIA',
-    filterTags: ['Semua'],
-    price: 0,
-    colorway: sanitizedWornInput[0]?.colorway || 'Netral',
-    fabricSpec: '',
-    fitSilhouette: '',
-  };
+  // Validate wornItems against authoritative catalog & override free-text names/colorways to prevent prompt injection
+  const allowedCategoryRoles = new Set([
+    'headwear',
+    'top',
+    'bottom',
+    'shoes',
+    'bag',
+    'watch',
+    'jewelry',
+    'skincare',
+    'perfume',
+    'tools',
+    'accessory',
+    'item',
+  ]);
+  const sanitizedWornInput: LookVisualReferenceItem[] = Array.isArray(payload.wornItems)
+    ? payload.wornItems
+        .slice(0, 6)
+        .map((item) => {
+          const pid = cleanSingleLine(item?.productId || '', 80);
+          const authoritative = pid ? mergedMap.get(pid) : undefined;
+          if (!authoritative) return null;
+          const rawRole = cleanSingleLine(item?.categoryRole || 'item', 32).toLowerCase();
+          return {
+            productId: authoritative.id,
+            name: authoritative.name,
+            categoryRole: allowedCategoryRoles.has(rawRole) ? rawRole : 'item',
+            colorway: authoritative.colorway,
+            imageDataUrl: typeof item.imageDataUrl === 'string' ? item.imageDataUrl : undefined,
+            isModestyFallback: Boolean(item.isModestyFallback),
+          } as LookVisualReferenceItem;
+        })
+        .filter((x): x is LookVisualReferenceItem => Boolean(x))
+    : [];
+
+  if (isRenderOnly && Array.isArray(payload.wornItems) && payload.wornItems.length > 0 && sanitizedWornInput.length === 0) {
+    return {
+      status: 400,
+      body: { error: 'Item produk pada render look tidak ditemukan pada katalog resmi.' },
+    };
+  }
+
+  const targetItem: LookStylistCatalogItem = matchedTarget;
 
   const expectedSegment = gender === 'wanita' ? 'WANITA' : 'PRIA';
   const departmentPool = allItems.filter(
@@ -1695,9 +1905,7 @@ export async function handleAiLookStylistPayload(
   );
 
   const tbBbComputed = calculateStoreSizeFromTbBb(heightCm, weightKg);
-  const actorKey = verifiedUserId
-    ? `look:user:${verifiedUserId}::${fallbackIpKey}`
-    : `look:guest::${fallbackIpKey}`;
+  const actorKey = `look:user:${verifiedUserId}::${fallbackIpKey}`;
   const ipKey = `look:ip-cap::${fallbackIpKey}`;
 
   const now = Date.now();
@@ -1728,7 +1936,7 @@ export async function handleAiLookStylistPayload(
     ? payload.excludedCategories
         .slice(0, 10)
         .map((c) => cleanSingleLine(String(c || ''), 32).toLowerCase())
-        .filter(Boolean)
+        .filter((c) => c in LOOK_EXCLUSION_RULES)
     : [];
 
   const apiKey = resolveGeminiApiKey(['CS_GEMINI_API_KEY', 'GEMINI_API_KEY']);
@@ -1736,14 +1944,15 @@ export async function handleAiLookStylistPayload(
   let imageSource: LookStylistResult['imageSource'] = hasTrustedMemberPhoto
     ? 'member_orchestra'
     : 'studio_fallback';
+  let aiCallSucceeded = false;
 
   if (apiKey && (departmentPool.length > 0 || sanitizedWornInput.length > 0) && !options?.skipRemoteAi) {
-    const [dbClient, dbIp] = await Promise.all([
-      tryPersistentRateLimit(actorKey, AI_LOOK_MAX_DAILY, 24 * 60 * 60),
-      tryPersistentRateLimit(ipKey, AI_LOOK_MAX_DAILY * IP_CHAT_MULTIPLIER, 24 * 60 * 60),
+    const [dbClientCheck, dbIpCheck] = await Promise.all([
+      tryPersistentRateCheck(actorKey, AI_LOOK_MAX_DAILY, 24 * 60 * 60),
+      tryPersistentRateCheck(ipKey, AI_LOOK_MAX_DAILY * IP_CHAT_MULTIPLIER, 24 * 60 * 60),
     ]);
-    if ((dbClient && !dbClient.allowed) || (dbIp && !dbIp.allowed)) {
-      const resetAt = dbClient && !dbClient.allowed ? dbClient.resetAtMs : dbIp!.resetAtMs;
+    if ((dbClientCheck && !dbClientCheck.allowed) || (dbIpCheck && !dbIpCheck.allowed)) {
+      const resetAt = dbClientCheck && !dbClientCheck.allowed ? dbClientCheck.resetAtMs : dbIpCheck!.resetAtMs;
       return {
         status: 429,
         body: {
@@ -1818,6 +2027,7 @@ ${candidateLines}`;
               cleanSingleLine(formatCleanChatReply(parsed.stylistNote), 200) || stylistNote;
           }
           usedModel = model;
+          aiCallSucceeded = true;
           break;
         } catch {
           // fallback cleanly
@@ -1909,6 +2119,7 @@ ${candidateLines}`;
           if (imgPart?.inlineData?.data && imgPart.inlineData.mimeType?.startsWith('image/')) {
             generatedImageDataUrl = `data:${imgPart.inlineData.mimeType};base64,${imgPart.inlineData.data}`;
             imageSource = 'ai_generated';
+            aiCallSucceeded = true;
             if (isRenderOnly) {
               usedModel = imageModel;
             }
@@ -1920,10 +2131,16 @@ ${candidateLines}`;
       }
     }
 
-    const nextC = consumeQuotaWindow(memClient, now, AI_LOOK_MAX_DAILY);
-    serverQuotaStore.set(actorKey, { windowStart: nextC.windowStart, count: nextC.count });
-    const nextI = consumeQuotaWindow(memIp, now, AI_LOOK_MAX_DAILY * IP_CHAT_MULTIPLIER);
-    serverQuotaStore.set(ipKey, { windowStart: nextI.windowStart, count: nextI.count });
+    if (aiCallSucceeded) {
+      await Promise.all([
+        tryPersistentRateLimit(actorKey, AI_LOOK_MAX_DAILY, 24 * 60 * 60),
+        tryPersistentRateLimit(ipKey, AI_LOOK_MAX_DAILY * IP_CHAT_MULTIPLIER, 24 * 60 * 60),
+      ]);
+      const nextC = consumeQuotaWindow(memClient, now, AI_LOOK_MAX_DAILY);
+      serverQuotaStore.set(actorKey, { windowStart: nextC.windowStart, count: nextC.count });
+      const nextI = consumeQuotaWindow(memIp, now, AI_LOOK_MAX_DAILY * IP_CHAT_MULTIPLIER);
+      serverQuotaStore.set(ipKey, { windowStart: nextI.windowStart, count: nextI.count });
+    }
   }
 
   return {
