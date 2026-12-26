@@ -16,6 +16,9 @@ import {
 } from '../src/utils/aiChatUtils.ts';
 import type {
   GarmentSize,
+  LookStylistCatalogItem,
+  LookStylistRequestPayload,
+  LookStylistResult,
   Product,
   StyleOrchestraRequestPayload,
   StyleOrchestraResult,
@@ -25,6 +28,7 @@ import type {
 dotenv.config();
 
 const FREE_TIER_MODELS = ['gemini-3.5-flash-lite', 'gemini-flash-latest'] as const;
+const LOOK_IMAGE_MODEL = 'gemini-2.5-flash-image';
 const MAX_QUOTA_STORE_ENTRIES = 5000;
 const IP_CHAT_MULTIPLIER = 3;
 const ADMIN_AI_WINDOW_MS = 15 * 60 * 1000;
@@ -32,6 +36,7 @@ const ADMIN_AI_MAX_REQUESTS = 20;
 export const MAX_JSON_BODY_BYTES = 64 * 1024;
 export const MAX_ORCHESTRA_JSON_BYTES = 1800 * 1024;
 export const AI_ORCHESTRA_MAX_DAILY = 5;
+export const AI_LOOK_MAX_DAILY = 15;
 const MAX_ORCHESTRA_IMAGE_BYTES = 850 * 1024;
 
 const serverQuotaStore = new Map<string, QuotaWindowRecord>();
@@ -1426,8 +1431,347 @@ ${catalogConcise || '(Katalog kosong)'}`;
   };
 }
 
+function getPrimaryCategoryRole(filterTags: string[]): string {
+  const ordered = ['Aksesori', 'Baju', 'Celana', 'Sepatu', 'Skincare', 'Tools'];
+  for (const tag of ordered) {
+    if (filterTags.includes(tag)) return tag;
+  }
+  if (filterTags.includes('Outerwear') || filterTags.includes('Tees')) return 'Baju';
+  if (filterTags.includes('Bottoms')) return 'Celana';
+  return 'Aksesori';
+}
+
+function buildDeterministicLookSelection(
+  targetItem: LookStylistCatalogItem,
+  candidates: LookStylistCatalogItem[]
+): string[] {
+  const rolePriority = ['Baju', 'Celana', 'Aksesori', 'Sepatu', 'Skincare', 'Tools'];
+  const targetRole = getPrimaryCategoryRole(targetItem.filterTags);
+  const pickedIds: string[] = [];
+  const usedIds = new Set<string>([targetItem.id]);
+
+  for (const role of rolePriority) {
+    if (pickedIds.length >= 3) break;
+    if (role === targetRole) continue;
+    const match = candidates.find(
+      (item) => !usedIds.has(item.id) && getPrimaryCategoryRole(item.filterTags) === role
+    );
+    if (match) {
+      pickedIds.push(match.id);
+      usedIds.add(match.id);
+    }
+  }
+
+  for (const item of candidates) {
+    if (pickedIds.length >= 3) break;
+    if (!usedIds.has(item.id)) {
+      pickedIds.push(item.id);
+      usedIds.add(item.id);
+    }
+  }
+
+  return [targetItem.id, ...pickedIds];
+}
+
+function describeBodyBuild(heightCm: number, weightKg: number): string {
+  const heightM = heightCm / 100;
+  const bmi = weightKg / (heightM * heightM);
+  if (bmi < 19.5) return 'slender lean proportions';
+  if (bmi < 24.5) return 'balanced average build';
+  if (bmi < 28) return 'athletic solid build';
+  return 'broad fuller build';
+}
+
+export async function handleAiLookStylistPayload(
+  payload: LookStylistRequestPayload,
+  fallbackIpKey: string = 'guest:local',
+  req?: IncomingMessage,
+  options?: { skipRemoteAi?: boolean }
+): Promise<{ status: number; body: LookStylistResult | { error: string } }> {
+  const targetProductId = cleanSingleLine(payload.targetProductId, 80);
+  if (!targetProductId) {
+    return { status: 400, body: { error: 'ID produk yang dilihat wajib disertakan.' } };
+  }
+
+  const gender: 'pria' | 'wanita' = payload.gender === 'wanita' ? 'wanita' : 'pria';
+  const heightNum = Number(payload.heightCm);
+  const weightNum = Number(payload.weightKg);
+  if (
+    !Number.isFinite(heightNum) ||
+    heightNum < 130 ||
+    heightNum > 220 ||
+    !Number.isFinite(weightNum) ||
+    weightNum < 30 ||
+    weightNum > 180
+  ) {
+    return {
+      status: 400,
+      body: { error: 'Isi tinggi badan (130–220 cm) dan berat badan (30–180 kg) yang valid.' },
+    };
+  }
+  const heightCm = Math.round(heightNum);
+  const weightKg = Math.round(weightNum);
+
+  const parsedMemberPhoto = parseValidatedImageDataUrl(payload.memberPhotoDataUrl);
+  if (parsedMemberPhoto && parsedMemberPhoto.ok === false) {
+    return { status: 400, body: { error: parsedMemberPhoto.error } };
+  }
+
+  const verifiedUserId = await resolveAuthenticatedUserIdFromReq(req);
+  const hasTrustedMemberPhoto = Boolean(verifiedUserId && parsedMemberPhoto && parsedMemberPhoto.ok);
+
+  const rawClientCatalog = Array.isArray(payload.catalog) ? payload.catalog.slice(0, 40) : [];
+  const clientPool: LookStylistCatalogItem[] = rawClientCatalog
+    .filter((item) => item && typeof item.id === 'string' && typeof item.name === 'string')
+    .map((item) => ({
+      id: cleanSingleLine(item.id, 80),
+      slug: cleanSingleLine(item.slug, 100),
+      name: cleanSingleLine(item.name, 100),
+      category:
+        item.category === 'PRIA' || item.category === 'WANITA' ? item.category : 'UNISEX',
+      filterTags: Array.isArray(item.filterTags)
+        ? item.filterTags.slice(0, 8).map((t) => cleanSingleLine(t, 24) as LookStylistCatalogItem['filterTags'][number])
+        : (['Semua'] as LookStylistCatalogItem['filterTags']),
+      price: Math.max(0, Math.round(Number(item.price) || 0)),
+      colorway: cleanSingleLine(item.colorway, 48),
+      fabricSpec: cleanSingleLine(item.fabricSpec, 80),
+      fitSilhouette: cleanSingleLine(item.fitSilhouette, 64),
+      soldOut: Boolean(item.soldOut),
+    }));
+
+  const authCatalog = await resolveAuthoritativeCatalog();
+  const mergedMap = new Map<string, LookStylistCatalogItem>();
+  for (const c of clientPool) {
+    mergedMap.set(c.id, c);
+  }
+  for (const dbItem of authCatalog) {
+    const existing = mergedMap.get(dbItem.id);
+    mergedMap.set(dbItem.id, {
+      id: dbItem.id,
+      slug: dbItem.slug,
+      name: dbItem.name,
+      category:
+        dbItem.category === 'PRIA' || dbItem.category === 'WANITA' ? dbItem.category : 'UNISEX',
+      filterTags: existing?.filterTags || (['Semua'] as LookStylistCatalogItem['filterTags']),
+      price: dbItem.price,
+      colorway: dbItem.colorway,
+      fabricSpec: dbItem.fabricSpec,
+      fitSilhouette: dbItem.fitSilhouette,
+      soldOut: dbItem.soldOut,
+    });
+  }
+
+  const allItems = Array.from(mergedMap.values());
+  const targetItem = allItems.find((item) => item.id === targetProductId);
+  if (!targetItem) {
+    return { status: 400, body: { error: 'Produk yang dilihat tidak ditemukan pada katalog.' } };
+  }
+
+  const expectedSegment = gender === 'wanita' ? 'WANITA' : 'PRIA';
+  const departmentPool = allItems.filter(
+    (item) =>
+      !item.soldOut &&
+      item.id !== targetItem.id &&
+      (item.category === expectedSegment || item.category === 'UNISEX')
+  );
+
+  const tbBbComputed = calculateStoreSizeFromTbBb(heightCm, weightKg);
+  const actorKey = verifiedUserId
+    ? `look:user:${verifiedUserId}::${fallbackIpKey}`
+    : `look:guest::${fallbackIpKey}`;
+  const ipKey = `look:ip-cap::${fallbackIpKey}`;
+
+  const now = Date.now();
+  pruneQuotaStore(now);
+  const memClient = evaluateQuotaWindow(serverQuotaStore.get(actorKey), now, AI_LOOK_MAX_DAILY);
+  const memIp = evaluateQuotaWindow(
+    serverQuotaStore.get(ipKey),
+    now,
+    AI_LOOK_MAX_DAILY * IP_CHAT_MULTIPLIER
+  );
+
+  if (memClient.exhausted || memIp.exhausted) {
+    const resetAt = memClient.exhausted ? memClient.resetAt : memIp.resetAt;
+    return {
+      status: 429,
+      body: {
+        error: `Batas ${AI_LOOK_MAX_DAILY} generate Padu Padan AI per 24 jam telah tercapai. Coba kembali dalam ${formatResetCountdown(resetAt, now)}.`,
+      },
+    };
+  }
+
+  const fallbackIds = buildDeterministicLookSelection(targetItem, departmentPool);
+  let chosenIds = fallbackIds;
+  let stylistNote = `Paduan warna & siluet selaras untuk ${gender === 'wanita' ? 'Wanita' : 'Pria'} (${heightCm} cm / ${weightKg} kg) dengan rekomendasi Size ${tbBbComputed.size}.`;
+  let usedModel = 'smart-curation-engine';
+
+  const apiKey = resolveGeminiApiKey(['CS_GEMINI_API_KEY', 'GEMINI_API_KEY']);
+  let generatedImageDataUrl: string | null = null;
+  let imageSource: LookStylistResult['imageSource'] = hasTrustedMemberPhoto
+    ? 'member_orchestra'
+    : 'studio_fallback';
+
+  if (apiKey && departmentPool.length > 0 && !options?.skipRemoteAi) {
+    const [dbClient, dbIp] = await Promise.all([
+      tryPersistentRateLimit(actorKey, AI_LOOK_MAX_DAILY, 24 * 60 * 60),
+      tryPersistentRateLimit(ipKey, AI_LOOK_MAX_DAILY * IP_CHAT_MULTIPLIER, 24 * 60 * 60),
+    ]);
+    if ((dbClient && !dbClient.allowed) || (dbIp && !dbIp.allowed)) {
+      const resetAt = dbClient && !dbClient.allowed ? dbClient.resetAtMs : dbIp!.resetAtMs;
+      return {
+        status: 429,
+        body: {
+          error: `Batas ${AI_LOOK_MAX_DAILY} generate Padu Padan AI per 24 jam telah tercapai. Coba kembali dalam ${formatResetCountdown(resetAt, now)}.`,
+        },
+      };
+    }
+
+    const ai = new GoogleGenAI({ apiKey });
+    const candidateLines = departmentPool
+      .slice(0, 24)
+      .map(
+        (c) =>
+          `- id: "${c.id}" | kategori: ${getPrimaryCategoryRole(c.filterTags)} | nama: "${c.name}" | warna: ${c.colorway} | harga: Rp ${c.price}`
+      )
+      .join('\n');
+
+    const pairingInstruction = `Anda adalah Stylist Shop-the-Look OerbanStore.
+Customer sedang melihat produk: "${targetItem.name}" (kategori ${getPrimaryCategoryRole(targetItem.filterTags)}, warna ${targetItem.colorway}, ${targetItem.fabricSpec}).
+Profil belanja: Gender ${gender.toUpperCase()}, Tinggi ${heightCm} cm, Berat ${weightKg} kg (Rekomendasi Size ${tbBbComputed.size} - ${tbBbComputed.silhouette})${payload.orchestraTheme ? `, Tema Orkestra AI member: ${cleanSingleLine(payload.orchestraTheme, 80)}` : ''}.
+
+Pilih TEPAT 3 ID produk pelengkap berbeda kategori dari DAFTAR PRODUK HALAMAN ${gender.toUpperCase()} yang paling serasi disandingkan dengan produk utama agar membentuk 1 look utuh (Baju, Celana, Sepatu, Aksesori, Skincare, atau Tools).
+
+Balas HANYA JSON valid:
+{
+  "complementIds": ["id-1", "id-2", "id-3"],
+  "stylistNote": "1 kalimat ringkas bahasa Indonesia mengapa kombinasi ini cocok untuk tinggi/berat dan warna produk tersebut (tanpa markdown * atau #)."
+}
+
+DAFTAR PRODUK HALAMAN ${gender.toUpperCase()}:
+${candidateLines}`;
+
+    const validPoolIds = new Set(departmentPool.map((c) => c.id));
+    for (const model of FREE_TIER_MODELS) {
+      try {
+        const resAi = await ai.models.generateContent({
+          model,
+          contents: [{ role: 'user', parts: [{ text: 'Susun 1 look lengkap yang selaras sekarang.' }] }],
+          config: {
+            systemInstruction: pairingInstruction,
+            temperature: 0.35,
+            maxOutputTokens: 320,
+            responseMimeType: 'application/json',
+          },
+        });
+        const raw = resAi.text?.trim() || '';
+        const cleanedJson = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        const parsed = JSON.parse(cleanedJson) as {
+          complementIds?: unknown;
+          stylistNote?: unknown;
+        };
+        if (Array.isArray(parsed.complementIds)) {
+          const picked = Array.from(
+            new Set(
+              parsed.complementIds
+                .map((id) => String(id || '').trim())
+                .filter((id) => validPoolIds.has(id))
+            )
+          ).slice(0, 3);
+          if (picked.length > 0) {
+            chosenIds = [targetItem.id, ...picked];
+            for (const fId of fallbackIds) {
+              if (chosenIds.length >= 4) break;
+              if (!chosenIds.includes(fId)) chosenIds.push(fId);
+            }
+          }
+        }
+        if (typeof parsed.stylistNote === 'string' && parsed.stylistNote.trim()) {
+          stylistNote =
+            cleanSingleLine(formatCleanChatReply(parsed.stylistNote), 200) || stylistNote;
+        }
+        usedModel = model;
+        break;
+      } catch {
+        // fallback cleanly
+      }
+    }
+
+    // Attempt native AI look photo generation for guests (and virtual try-on for member photos)
+    if (!hasTrustedMemberPhoto) {
+      const lookItemsDesc = chosenIds
+        .map((id) => mergedMap.get(id))
+        .filter((x): x is LookStylistCatalogItem => Boolean(x))
+        .map((item) => `${getPrimaryCategoryRole(item.filterTags)}: ${item.name} (${item.colorway})`)
+        .join(', ');
+      const buildDesc = describeBodyBuild(heightCm, weightKg);
+      const genderSubject =
+        gender === 'wanita'
+          ? 'Indonesian young adult woman model'
+          : 'Indonesian young adult man model';
+
+      try {
+        const imgParts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> =
+          [
+            {
+              text: `Full-body minimalist editorial fashion lookbook studio photograph on a seamless soft light warm grey background (#EAE8E3). Subject: ${genderSubject}, approximately ${heightCm} cm tall and ${weightKg} kg (${buildDesc}), standing upright facing forward with natural relaxed posture showing head to toe cleanly centered. Wearing coordinated minimalist outfit pieces: ${lookItemsDesc}. Soft diffused studio lighting, crisp fabric drape, no text, no watermarks, no UI overlays.`,
+            },
+          ];
+        const imgResp = await ai.models.generateContent({
+          model: LOOK_IMAGE_MODEL,
+          contents: [{ role: 'user', parts: imgParts }],
+          config: { responseModalities: ['IMAGE', 'TEXT'] },
+        });
+        const imgPart = imgResp.candidates?.[0]?.content?.parts?.find(
+          (p) => p.inlineData && p.inlineData.data
+        );
+        if (imgPart?.inlineData?.data && imgPart.inlineData.mimeType?.startsWith('image/')) {
+          generatedImageDataUrl = `data:${imgPart.inlineData.mimeType};base64,${imgPart.inlineData.data}`;
+          imageSource = 'ai_generated';
+        }
+      } catch {
+        // Free-tier API key quota exhausted or unavailable — graceful fallback
+      }
+    }
+
+    const nextC = consumeQuotaWindow(memClient, now, AI_LOOK_MAX_DAILY);
+    serverQuotaStore.set(actorKey, { windowStart: nextC.windowStart, count: nextC.count });
+    const nextI = consumeQuotaWindow(memIp, now, AI_LOOK_MAX_DAILY * IP_CHAT_MULTIPLIER);
+    serverQuotaStore.set(ipKey, { windowStart: nextI.windowStart, count: nextI.count });
+  }
+
+  return {
+    status: 200,
+    body: {
+      recommendedProductIds: chosenIds,
+      recommendedSize: tbBbComputed.size,
+      stylistNote,
+      generatedImageDataUrl,
+      imageSource,
+      model: usedModel,
+    },
+  };
+}
+
 export async function handleNodeAiChatRequest(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const url = req.url || '';
+  if (url.startsWith('/api/ai-look-stylist')) {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'Method Not Allowed' });
+      return true;
+    }
+    const bodyResult = await readJsonBodyWithLimit<LookStylistRequestPayload>(
+      req,
+      MAX_ORCHESTRA_JSON_BYTES
+    );
+    if (bodyResult.ok === false) {
+      sendJson(res, bodyResult.status, { error: bodyResult.error });
+      return true;
+    }
+    const remoteIp = extractClientIp(req, 'local');
+    const result = await handleAiLookStylistPayload(bodyResult.data, remoteIp, req);
+    sendJson(res, result.status, result.body);
+    return true;
+  }
   if (url.startsWith('/api/ai-style-orchestra')) {
     if (req.method !== 'POST') {
       sendJson(res, 405, { error: 'Method Not Allowed' });

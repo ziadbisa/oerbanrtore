@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -21,6 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 import { getSupabaseAccessToken } from '../lib/supabase';
 import { GarmentSize, StyleOrchestraResult } from '../types';
+import { loadSavedOrchestraProfile, saveOrchestraProfile } from '../utils/orchestraProfile';
 
 const MAX_SOURCE_FILE_BYTES = 8 * 1024 * 1024; // 8 MB raw photo before client compression
 const TARGET_MAX_DIM = 720;
@@ -118,6 +119,15 @@ export function StyleOrchestraPage() {
   const wishlistSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);
   const restockSet = useMemo(() => new Set(restockAlertIds), [restockAlertIds]);
 
+  useEffect(() => {
+    const saved = loadSavedOrchestraProfile(user?.id);
+    if (!saved) return;
+    if (saved.photoDataUrl) setPhotoDataUrl(saved.photoDataUrl);
+    if (saved.heightCm) setHeightCm(String(saved.heightCm));
+    if (saved.weightKg) setWeightKg(String(saved.weightKg));
+    if (saved.genderPreference) setGenderPreference(saved.genderPreference);
+  }, [user?.id]);
+
   const matchedProducts = useMemo(() => {
     if (!result) return [];
     const bySlug = new Map(products.map((p) => [p.slug.toLowerCase(), p]));
@@ -138,6 +148,20 @@ export function StyleOrchestraPage() {
       const compressed = await compressPhotoForAiAnalysis(file);
       setPhotoDataUrl(compressed);
       setPhotoName(file.name);
+      if (user?.id) {
+        const existing = loadSavedOrchestraProfile(user.id);
+        saveOrchestraProfile(user.id, {
+          photoDataUrl: compressed,
+          heightCm: Number(heightCm) || existing?.heightCm || 170,
+          weightKg: Number(weightKg) || existing?.weightKg || 64,
+          genderPreference,
+          recommendedSize: existing?.recommendedSize || null,
+          harmonyTheme: existing?.harmonyTheme,
+          visualObservation: existing?.visualObservation,
+          matchedProductSlugs: existing?.matchedProductSlugs,
+          updatedAt: new Date().toISOString(),
+        });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyiapkan foto.');
     } finally {
@@ -192,6 +216,19 @@ export function StyleOrchestraPage() {
       }
 
       setResult(data as StyleOrchestraResult);
+      if (user?.id) {
+        saveOrchestraProfile(user.id, {
+          photoDataUrl: photoDataUrl || null,
+          heightCm: Number.isFinite(parsedH) && parsedH > 0 ? Math.round(parsedH) : 170,
+          weightKg: Number.isFinite(parsedW) && parsedW > 0 ? Math.round(parsedW) : 64,
+          genderPreference,
+          recommendedSize: data.recommendedSize || null,
+          harmonyTheme: data.harmonyTheme,
+          visualObservation: data.visualObservation,
+          matchedProductSlugs: data.matchedProductSlugs,
+          updatedAt: new Date().toISOString(),
+        });
+      }
       if (data.recommendedSize) {
         const sizeCode = data.recommendedSize.split(' ')[0] as GarmentSize;
         if (['S', 'M', 'L', 'XL'].includes(sizeCode)) {

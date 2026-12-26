@@ -7,10 +7,10 @@ import {
   Heart,
   Minus,
   Plus,
-  Ruler,
   Search,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   Star,
   Truck,
   X,
@@ -18,6 +18,7 @@ import {
 import { formatIDR } from '../data/catalog';
 import { GarmentSize, Product } from '../types';
 import { ResilientImage } from './ResilientImage';
+import { StyleMixMatchModal } from './StyleMixMatchModal';
 
 interface GarmentViewProps {
   products: Product[];
@@ -58,6 +59,7 @@ export function GarmentView({
   const [quantity, setQuantity] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [styleMixOpen, setStyleMixOpen] = useState(false);
 
   const filteredProducts = products.filter((item) => {
     const q = searchQuery.trim().toLowerCase();
@@ -312,14 +314,19 @@ export function GarmentView({
 
             {/* Interactive Size Selector */}
             <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-xs font-semibold uppercase tracking-wider text-on-surface">
                   Pilih Ukuran
                 </span>
-                <span className="font-mono text-xs text-secondary font-semibold flex items-center gap-1">
-                  <Ruler className="w-3.5 h-3.5" />
-                  Toleransi ±1 cm
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setStyleMixOpen(true)}
+                  aria-label="Padu Padan AI — Cocokkan produk ini menjadi satu penampilan lengkap"
+                  className="px-3 py-1.5 rounded-full bg-volt-accent text-primary font-mono text-[11px] font-bold inline-flex items-center gap-1.5 shadow-2xs hover:brightness-95 active:scale-95 transition-all cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Padu Padan AI</span>
+                </button>
               </div>
 
               <div className="grid grid-cols-4 gap-2.5">
@@ -505,6 +512,13 @@ export function GarmentView({
           </div>
         </div>
       </div>
+      <StyleMixMatchModal
+        isOpen={styleMixOpen}
+        onClose={() => setStyleMixOpen(false)}
+        product={product}
+        products={products}
+        selectedSize={selectedSize}
+      />
     </section>
   );
 }

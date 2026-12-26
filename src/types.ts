@@ -72,6 +72,50 @@ export interface StyleOrchestraResult {
   };
 }
 
+export interface SavedOrchestraProfile {
+  photoDataUrl: string | null;
+  heightCm: number;
+  weightKg: number;
+  genderPreference: 'pria' | 'wanita' | 'unisex';
+  recommendedSize: string | null;
+  harmonyTheme?: string;
+  visualObservation?: string;
+  matchedProductSlugs?: string[];
+  updatedAt: string;
+}
+
+export interface LookStylistCatalogItem {
+  id: string;
+  slug: string;
+  name: string;
+  category: 'PRIA' | 'WANITA' | 'UNISEX';
+  filterTags: CatalogCategory[];
+  price: number;
+  colorway: string;
+  fabricSpec: string;
+  fitSilhouette: string;
+  soldOut?: boolean;
+}
+
+export interface LookStylistRequestPayload {
+  targetProductId: string;
+  gender: 'pria' | 'wanita';
+  heightCm: number;
+  weightKg: number;
+  memberPhotoDataUrl?: string;
+  orchestraTheme?: string;
+  catalog?: LookStylistCatalogItem[];
+}
+
+export interface LookStylistResult {
+  recommendedProductIds: string[];
+  recommendedSize: string;
+  stylistNote: string;
+  generatedImageDataUrl: string | null;
+  imageSource: 'member_orchestra' | 'ai_generated' | 'studio_fallback';
+  model: string;
+}
+
 export type OrderStatus =
   | 'pending_payment'
   | 'packed'

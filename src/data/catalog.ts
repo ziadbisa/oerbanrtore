@@ -1,5 +1,6 @@
 import { Product } from '../types';
 import heroLookbookImg from '../assets/images/hero_lookbook_streetwear_1795796291745.webp';
+import lookModelWanitaImg from '../assets/images/look_model_wanita.webp';
 import boxyTeeImg from '../assets/images/product_boxy_tee_charcoal_1795796292462.webp';
 import utilityJacketImg from '../assets/images/product_utility_jacket_stone_1795796292982.webp';
 import cargoPantsImg from '../assets/images/product_cargo_pants_olive_1795796294006.webp';
@@ -24,6 +25,8 @@ import garmentSteamerImg from '../assets/images/product_garment_steamer.webp';
 import marbleBrushToolsImg from '../assets/images/product_marble_brush_tools.webp';
 
 export const HERO_LOOKBOOK_IMAGE = heroLookbookImg;
+export const LOOK_MODEL_WANITA_IMAGE = lookModelWanitaImg;
+export const LOOK_MODEL_PRIA_IMAGE = heroLookbookImg;
 
 const STD_TOPS_MEASUREMENTS = {
   S: { size: 'S' as const, chest: 52, length: 68, shoulder: 50, sleeve: 22 },

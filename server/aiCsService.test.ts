@@ -5,6 +5,7 @@ import test from 'node:test';
 import {
   extractClientIp,
   handleAiChatPayload,
+  handleAiLookStylistPayload,
   handleAiStyleOrchestra,
   handleGenerateProductDescription,
   handleNodeAiChatRequest,
@@ -153,4 +154,102 @@ test('handleAiStyleOrchestra requires member auth (401) and parseValidatedImageD
   const oversizedBase64 = 'A'.repeat(1_200_000);
   const oversizedImg = parseValidatedImageDataUrl(`data:image/webp;base64,${oversizedBase64}`);
   assert.ok(oversizedImg && oversizedImg.ok === false);
+});
+
+test('handleAiLookStylistPayload validates TB/BB bounds and isolates Wanita vs Pria department pairings', async () => {
+  const missingTarget = await handleAiLookStylistPayload(
+    { targetProductId: '', gender: 'pria', heightCm: 173, weightKg: 66 },
+    '10.0.0.5',
+    undefined,
+    { skipRemoteAi: true }
+  );
+  assert.equal(missingTarget.status, 400);
+
+  const badHeight = await handleAiLookStylistPayload(
+    { targetProductId: 'boxy-tee-charcoal', gender: 'pria', heightCm: 90, weightKg: 66 },
+    '10.0.0.5',
+    undefined,
+    { skipRemoteAi: true }
+  );
+  assert.equal(badHeight.status, 400);
+
+  const sampleCatalog = [
+    {
+      id: 'boxy-tee-charcoal',
+      slug: 'heavyweight-boxy-tee-charcoal',
+      name: 'Heavyweight Boxy Tee - Charcoal',
+      category: 'PRIA' as const,
+      filterTags: ['Semua' as const, 'Pria' as const, 'Baju' as const],
+      price: 189000,
+      colorway: 'Charcoal',
+      fabricSpec: '24s',
+      fitSilhouette: 'Boxy',
+    },
+    {
+      id: 'cargo-pants-olive',
+      slug: 'relaxed-cargo-pants-olive-drab',
+      name: 'Relaxed Cargo Pants - Olive',
+      category: 'PRIA' as const,
+      filterTags: ['Semua' as const, 'Pria' as const, 'Celana' as const],
+      price: 279000,
+      colorway: 'Olive',
+      fabricSpec: 'Ripstop',
+      fitSilhouette: 'Wide',
+    },
+    {
+      id: 'urban-twill-cap-obsidian',
+      slug: 'urban-6-panel-washed-cap-obsidian',
+      name: 'Urban 6-Panel Cap',
+      category: 'PRIA' as const,
+      filterTags: ['Semua' as const, 'Pria' as const, 'Aksesori' as const],
+      price: 139000,
+      colorway: 'Obsidian',
+      fabricSpec: 'Twill',
+      fitSilhouette: 'Cap',
+    },
+    {
+      id: 'vulcanized-low-sneakers-bone',
+      slug: 'vulcanized-canvas-low-sneakers-bone-gum',
+      name: 'Vulcanized Canvas Sneakers',
+      category: 'PRIA' as const,
+      filterTags: ['Semua' as const, 'Pria' as const, 'Sepatu' as const],
+      price: 329000,
+      colorway: 'Bone',
+      fabricSpec: 'Canvas',
+      fitSilhouette: 'Low',
+    },
+    {
+      id: 'titanium-snake-necklace-gold',
+      slug: 'dainty-titanium-snake-chain-necklace-gold',
+      name: 'Dainty Titanium Necklace',
+      category: 'WANITA' as const,
+      filterTags: ['Semua' as const, 'Wanita' as const, 'Aksesori' as const],
+      price: 159000,
+      colorway: 'Gold',
+      fabricSpec: 'Titanium',
+      fitSilhouette: 'Necklace',
+    },
+  ];
+
+  const validPria = await handleAiLookStylistPayload(
+    {
+      targetProductId: 'boxy-tee-charcoal',
+      gender: 'pria',
+      heightCm: 174,
+      weightKg: 68,
+      catalog: sampleCatalog,
+    },
+    '10.0.0.5',
+    undefined,
+    { skipRemoteAi: true }
+  );
+
+  assert.equal(validPria.status, 200);
+  if ('recommendedProductIds' in validPria.body) {
+    assert.equal(validPria.body.recommendedProductIds[0], 'boxy-tee-charcoal');
+    assert.equal(validPria.body.recommendedProductIds.length, 4);
+    assert.ok(!validPria.body.recommendedProductIds.includes('titanium-snake-necklace-gold'));
+    assert.equal(validPria.body.recommendedSize, 'L');
+    assert.equal(validPria.body.imageSource, 'studio_fallback');
+  }
 });
