@@ -59,11 +59,27 @@
   ],
   "crons": [
     {
-      "path": "/api/cron-daily-content",
+      "path": "/api/content?action=cron",
       "schedule": "0 0 * * *"
     }
   ],
   "rewrites": [
+    {
+      "source": "/api/content-feed",
+      "destination": "/api/content?action=feed"
+    },
+    {
+      "source": "/api/cron-daily-content",
+      "destination": "/api/content?action=cron"
+    },
+    {
+      "source": "/api/content-agent-run",
+      "destination": "/api/content?action=run"
+    },
+    {
+      "source": "/api/content-view",
+      "destination": "/api/content?action=view"
+    },
     {
       "source": "/(konten|produk|koleksi|panduan-ukuran|kebijakan-retur)",
       "has": [
