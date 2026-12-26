@@ -11,11 +11,8 @@ const AdminLayout = lazy(() =>
 const CatalogPage = lazy(() =>
   import('./pages/CatalogPage').then((m) => ({ default: m.CatalogPage }))
 );
-const ContentHubPage = lazy(() =>
-  import('./pages/ContentHubPage').then((m) => ({ default: m.ContentHubPage }))
-);
-const ContentDetailPage = lazy(() =>
-  import('./pages/ContentDetailPage').then((m) => ({ default: m.ContentDetailPage }))
+const DepartmentPage = lazy(() =>
+  import('./pages/DepartmentPage').then((m) => ({ default: m.DepartmentPage }))
 );
 const ProductDetailPage = lazy(() =>
   import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
@@ -90,9 +87,6 @@ const AdminSettingsPage = lazy(() =>
 const AdminSalesReportPage = lazy(() =>
   import('./pages/admin/AdminSalesReportPage').then((m) => ({ default: m.AdminSalesReportPage }))
 );
-const AdminContentAgentPage = lazy(() =>
-  import('./pages/admin/AdminContentAgentPage').then((m) => ({ default: m.AdminContentAgentPage }))
-);
 
 function RouteLoadingFallback() {
   return (
@@ -123,12 +117,9 @@ export default function App() {
         {/* Storefront Public & Protected User Routes */}
         <Route element={<StorefrontLayout />}>
           <Route path="/" element={<LookbookPage />} />
-          <Route path="/konten" element={<ContentHubPage />} />
-          <Route path="/konten/:slug" element={<ContentDetailPage />} />
-          <Route path="/produk" element={<CatalogPage />} />
+          <Route path="/pria" element={<DepartmentPage segment="PRIA" />} />
+          <Route path="/wanita" element={<DepartmentPage segment="WANITA" />} />
           <Route path="/koleksi" element={<CatalogPage />} />
-          <Route path="/pria" element={<Navigate to="/produk" replace />} />
-          <Route path="/wanita" element={<Navigate to="/produk" replace />} />
           <Route path="/produk/:slug" element={<ProductDetailPage />} />
           <Route path="/keranjang" element={<CartPage />} />
           <Route path="/panduan-ukuran" element={<SizeGuidePage />} />
@@ -176,7 +167,6 @@ export default function App() {
             <Route path="produk" element={<AdminProductsPage />} />
             <Route path="produk/baru" element={<AdminProductFormPage />} />
             <Route path="produk/:id/edit" element={<AdminProductFormPage />} />
-            <Route path="konten" element={<AdminContentAgentPage />} />
             <Route path="laporan" element={<AdminSalesReportPage />} />
             <Route path="promo" element={<AdminPromosPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />

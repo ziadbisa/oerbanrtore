@@ -17,24 +17,6 @@ interface ProductCardProps {
   showBatchLabel?: boolean;
 }
 
-const PRODUCT_TYPE_TAGS = new Set([
-  'Baju',
-  'Celana',
-  'Sepatu',
-  'Aksesori',
-  'Skincare',
-  'Parfum',
-  'Tools',
-  'Outerwear',
-  'Tees',
-  'Bottoms',
-]);
-
-function getNeutralProductLabel(product: Product): string {
-  const matched = product.filterTags.find((tag) => PRODUCT_TYPE_TAGS.has(tag));
-  return (matched || 'ESSENTIAL').toUpperCase();
-}
-
 export const ProductCard = memo(function ProductCard({
   product,
   selectedSize,
@@ -137,7 +119,7 @@ export const ProductCard = memo(function ProductCard({
       <div className="p-3 sm:p-4 flex flex-col flex-1 justify-between gap-2">
         <div>
           <div className="flex items-center justify-between text-[11px] font-mono text-text-muted">
-            <span className="uppercase">{getNeutralProductLabel(product)}</span>
+            <span className="uppercase">{product.category}</span>
             {product.rating !== null ? (
               <span className="flex items-center gap-1 text-on-surface tabular-nums">
                 <Star className="w-3 h-3 fill-volt-accent text-primary" aria-hidden="true" />

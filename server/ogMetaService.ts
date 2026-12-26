@@ -306,18 +306,6 @@ export async function buildOgPayloadForPath(rawPath: string, origin: string): Pr
   }
 
   const routeMap: Record<string, { title: string; description: string; path: string }> = {
-    '/konten': {
-      title: `Konten Edukatif, News, Video & Penelitian Harian — Lifestyle, Trends & Habit | ${DEFAULT_SITE_NAME}`,
-      description:
-        'Update harian otomatis oleh AI Agent: berita terkini, video kurasi, ringkasan penelitian, dan edukasi informatif tentang lifestyle, trends, dan habit modern.',
-      path: '/konten',
-    },
-    '/produk': {
-      title: `Toko Online & Produk Kurasi Lifestyle, Apparel & Self-Care | ${DEFAULT_SITE_NAME}`,
-      description:
-        'Kurasi produk OerbanStore tanpa sekat gender: baju heavyweight 24s, celana, sepatu, aksesori, skincare, parfum & tools dengan garansi tukar size 7 hari.',
-      path: '/produk',
-    },
     '/wanita': {
       title: `Koleksi Wanita Best Seller — Baju, Celana, Sepatu, Aksesori, Skincare & Parfum | ${DEFAULT_SITE_NAME}`,
       description:
@@ -331,9 +319,9 @@ export async function buildOgPayloadForPath(rawPath: string, origin: string): Pr
       path: '/pria',
     },
     '/koleksi': {
-      title: `Semua Produk Kurasi — Lifestyle, Apparel & Self-Care | ${DEFAULT_SITE_NAME}`,
+      title: `Koleksi Streetwear Heavyweight Pria & Wanita | ${DEFAULT_SITE_NAME}`,
       description:
-        'Kaos boxy 24s, jaket utility, hoodie, cargo, skincare & aksesori OerbanStore. Lengkap ukuran cm flatlay & garansi tukar size gratis 7 hari.',
+        'Kaos boxy 24s, jaket utility, hoodie & cargo heavyweight OerbanStore. Lengkap ukuran cm flatlay & garansi tukar size gratis 7 hari. Pilih gayamu!',
       path: '/koleksi',
     },
     '/panduan-ukuran': {

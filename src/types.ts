@@ -1,6 +1,6 @@
 export type ActiveTab =
-  | 'konten'
-  | 'produk'
+  | 'wanita'
+  | 'pria'
   | 'lookbook'
   | 'garment'
   | 'orchestra'
@@ -11,58 +11,6 @@ export type ActiveTab =
   | 'settings'
   | 'size'
   | 'admin';
-
-export type ContentType = 'news' | 'video' | 'research' | 'education';
-
-export type ContentTopic = 'lifestyle' | 'trends' | 'habit';
-
-export interface EditorialContent {
-  id: string;
-  slug: string;
-  title: string;
-  excerpt: string;
-  body: string;
-  keyTakeaways: string[];
-  contentType: ContentType;
-  topic: ContentTopic;
-  thumbnailUrl: string;
-  thumbnailAlt: string;
-  videoUrl?: string;
-  videoDuration?: string;
-  sourceName: string;
-  sourceUrl?: string;
-  authorName: string;
-  readTimeMinutes: number;
-  isTrending: boolean;
-  isBreakingNews: boolean;
-  viewCount: number;
-  publishedAt: string;
-  editionDate: string; // YYYY-MM-DD (WIB)
-  tags: string[];
-  generatedByAgent: boolean;
-  agentModel?: string;
-  relatedProductSlugs?: string[];
-}
-
-export interface ContentAgentRun {
-  id: string;
-  editionDate: string;
-  status: 'success' | 'fallback' | 'skipped' | 'error';
-  triggerSource: 'vercel_cron' | 'auto_daily' | 'manual_admin';
-  itemsGenerated: number;
-  modelUsed: string;
-  summary: string;
-  createdAt: string;
-}
-
-export interface ContentFeedResponse {
-  items: EditorialContent[];
-  editionDate: string;
-  lastUpdatedAt: string;
-  source: 'supabase' | 'agent_memory' | 'seed';
-  latestRun: ContentAgentRun | null;
-  agentAutoSyncedToday: boolean;
-}
 
 export type PaymentStatus = 'unpaid' | 'awaiting_verification' | 'paid' | 'rejected';
 

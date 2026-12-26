@@ -19,7 +19,7 @@
       ]
     },
     {
-      "source": "/api/(ai-|midtrans-|cron-|content-agent-)(.*)",
+      "source": "/api/(ai-|midtrans-)(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -57,31 +57,9 @@
       ]
     }
   ],
-  "crons": [
-    {
-      "path": "/api/content?action=cron",
-      "schedule": "0 0 * * *"
-    }
-  ],
   "rewrites": [
     {
-      "source": "/api/content-feed",
-      "destination": "/api/content?action=feed"
-    },
-    {
-      "source": "/api/cron-daily-content",
-      "destination": "/api/content?action=cron"
-    },
-    {
-      "source": "/api/content-agent-run",
-      "destination": "/api/content?action=run"
-    },
-    {
-      "source": "/api/content-view",
-      "destination": "/api/content?action=view"
-    },
-    {
-      "source": "/(konten|produk|koleksi|panduan-ukuran|kebijakan-retur)",
+      "source": "/(wanita|pria|koleksi|panduan-ukuran|kebijakan-retur)",
       "has": [
         {
           "type": "header",
@@ -90,17 +68,6 @@
         }
       ],
       "destination": "/api/og-meta?path=/$1"
-    },
-    {
-      "source": "/konten/(.*)",
-      "has": [
-        {
-          "type": "header",
-          "key": "user-agent",
-          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|Discordbot|LinkedInBot|Pinterest|Applebot|Googlebot|bingbot|OpenGraph|opengraph|Metatags|Iframely|curl|Wget|python-requests|node-fetch|axios|undici|PostmanRuntime|SemrushBot|AhrefsBot).*"
-        }
-      ],
-      "destination": "/api/og-meta?path=/konten/$1"
     },
     {
       "source": "/produk/(.*)",
