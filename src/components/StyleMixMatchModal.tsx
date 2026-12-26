@@ -27,7 +27,6 @@ import { calculateRecommendedSize } from '../utils/formatters';
 import { loadSavedOrchestraProfile } from '../utils/orchestraProfile';
 import {
   calculateMixMatchPricing,
-  computeDynamicHotspots,
   filterCartOptionsBySameCategory,
   getProductSwapCategory,
   getProductSwapCategoryLabel,
@@ -172,7 +171,6 @@ export function StyleMixMatchModal({
   const [error, setError] = useState<string | null>(null);
   const [lookResult, setLookResult] = useState<LookStylistResult | null>(null);
   const [renderedLookImageUrl, setRenderedLookImageUrl] = useState<string | null>(null);
-  const [activeSlot, setActiveSlot] = useState<number | null>(null);
   const [cartPickerSlot, setCartPickerSlot] = useState<number | null>(null);
   const [slotOverrides, setSlotOverrides] = useState<Record<number, string>>({});
   const [checkedSlotIndices, setCheckedSlotIndices] = useState<Set<number>>(
@@ -268,7 +266,6 @@ export function StyleMixMatchModal({
 
         setLookResult(data as LookStylistResult);
         setSlotOverrides({});
-        setActiveSlot(null);
       } catch {
         setError('Koneksi ke fitur Padu Padan AI terputus. Coba ulang sebentar lagi.');
       } finally {
@@ -292,7 +289,6 @@ export function StyleMixMatchModal({
     setWeightKg(String(initialW));
     setSlotOverrides({});
     setCartPickerSlot(null);
-    setActiveSlot(null);
 
     const openKey = `${product.id}::${user?.id || 'guest'}::${Boolean(memberPhoto)}`;
     if (lastAutoKeyRef.current !== openKey) {
@@ -331,7 +327,6 @@ export function StyleMixMatchModal({
   useEffect(() => {
     const count = Math.min(4, baseRecommendedIds.length);
     setCheckedSlotIndices(new Set(Array.from({ length: count }, (_, idx) => idx)));
-    setActiveSlot(null);
   }, [recommendedSignature, baseRecommendedIds.length]);
 
   const displaySlots = useMemo(() => {
@@ -496,23 +491,11 @@ export function StyleMixMatchModal({
     [checkedSlots, hasSavedAddress, orderSettings]
   );
 
-  // Dynamic product-link coordinates synced strictly to checked items & product categories
-  const dynamicHotspotMap = useMemo(
-    () =>
-      computeDynamicHotspots(
-        checkedSlots.map((slot) => ({ slotIndex: slot.slotIndex, product: slot.product }))
-      ),
-    [checkedSlots]
-  );
-
   const handleToggleSlotCheck = (slotIndex: number) => {
     setCheckedSlotIndices((prev) => {
       const next = new Set(prev);
       if (next.has(slotIndex)) {
         next.delete(slotIndex);
-        if (activeSlot === slotIndex) {
-          setActiveSlot(null);
-        }
         if (cartPickerSlot === slotIndex) {
           setCartPickerSlot(null);
         }
@@ -679,12 +662,9 @@ export function StyleMixMatchModal({
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            {/* LEFT PANEL: Full-Body Look Photo synced with Checked Products + Direct Product Links (no +) */}
+            {/* LEFT PANEL: Clean Full-Body Look Photo Only */}
             <div className="lg:col-span-7 flex flex-col gap-3">
-              <div
-                onClick={() => setActiveSlot(null)}
-                className="relative w-full aspect-[4/3] sm:aspect-[4/4] lg:aspect-[10/9] rounded-xl overflow-hidden bg-[#EAE8E3] border border-border-subtle/70"
-              >
+              <div className="relative w-full aspect-[4/3] sm:aspect-[4/4] lg:aspect-[10/9] rounded-xl overflow-hidden bg-[#EAE8E3] border border-border-subtle/70">
                 <ResilientImage
                   src={leftLookImageSrc}
                   alt={`Visual padu padan AI untuk ${gender} ${parsedHeight} cm ${parsedWeight} kg`}
@@ -709,73 +689,10 @@ export function StyleMixMatchModal({
                     </span>
                   </div>
                 )}
-
-                {/* Direct clickable Product Links positioned dynamically by product category (no + button) */}
-                {!loading &&
-                  checkedSlots.map((slot) => {
-                    const isHighlighted = activeSlot === slot.slotIndex;
-                    const pos = dynamicHotspotMap.get(slot.slotIndex) || {
-                      top: 42,
-                      left: 50,
-                      zone: 'top',
-                    };
-                    const xShift =
-                      pos.left <= 34
-                        ? '-translate-x-[16%]'
-                        : pos.left >= 66
-                          ? '-translate-x-[84%]'
-                          : '-translate-x-1/2';
-                    const yShift =
-                      pos.top <= 16
-                        ? '-translate-y-[18%]'
-                        : pos.top >= 84
-                          ? '-translate-y-[82%]'
-                          : '-translate-y-1/2';
-
-                    return (
-                      <Link
-                        key={`product-pin-${slot.slotIndex}-${slot.product.id}`}
-                        to={`/produk/${slot.product.slug}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onClose();
-                        }}
-                        style={{ top: `${pos.top}%`, left: `${pos.left}%` }}
-                        aria-label={`Buka halaman produk ${slot.product.name}`}
-                        title={`${slot.product.name} · ${formatIDR(slot.product.price)}`}
-                        className={`${xShift} ${yShift} absolute max-w-[185px] sm:max-w-[210px] pl-1 pr-2 py-1 rounded-full transition-all duration-200 flex items-center gap-1.5 group ${
-                          isHighlighted
-                            ? 'z-20 bg-primary/95 text-surface-white ring-2 ring-volt-accent shadow-xl scale-105'
-                            : 'z-10 bg-surface-white/92 backdrop-blur-md text-on-surface border border-border-subtle/80 shadow-md hover:z-20 hover:bg-primary hover:text-surface-white hover:ring-2 hover:ring-volt-accent hover:scale-105'
-                        }`}
-                      >
-                        <img
-                          src={slot.product.image}
-                          alt={slot.product.imageAlt}
-                          className={`w-6 h-6 rounded-full object-cover shrink-0 border ${
-                            isHighlighted
-                              ? 'border-volt-accent/90'
-                              : 'border-border-subtle group-hover:border-volt-accent/90'
-                          }`}
-                        />
-                        <span className="font-display text-[11px] font-bold leading-tight truncate">
-                          {slot.product.name}
-                        </span>
-                        <ArrowUpRight
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            isHighlighted
-                              ? 'text-volt-accent'
-                              : 'text-text-muted group-hover:text-volt-accent'
-                          }`}
-                          aria-hidden="true"
-                        />
-                      </Link>
-                    );
-                  })}
               </div>
             </div>
 
-            {/* RIGHT PANEL: Rekomendasi Produk (Checklist + Scrollable + Category-Matched Swap) + Stylist Note + Dynamic Price + Lanjutkan */}
+            {/* RIGHT PANEL: Rekomendasi Produk (Checklist + Product Links + Scrollable + Category-Matched Swap) + Stylist Note + Dynamic Price + Lanjutkan */}
             <div className="lg:col-span-5 flex flex-col justify-between gap-4 min-h-0">
               <div className="flex flex-col min-h-0">
                 <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-border-subtle">
@@ -790,7 +707,6 @@ export function StyleMixMatchModal({
                 <div className="max-h-[250px] sm:max-h-[290px] overflow-y-auto pr-1 border-b border-border-subtle divide-y divide-border-subtle">
                   {displaySlots.map((slot) => {
                     const isChecked = checkedSlotIndices.has(slot.slotIndex);
-                    const isActive = isChecked && activeSlot === slot.slotIndex;
                     const isPickingCart = cartPickerSlot === slot.slotIndex;
                     const slotCategory = getProductSwapCategory(slot.product);
                     const slotCategoryLabel = getProductSwapCategoryLabel(slotCategory);
@@ -803,35 +719,13 @@ export function StyleMixMatchModal({
                       <div
                         key={`slot-${slot.slotIndex}-${slot.product.id}`}
                         className={`transition-colors ${
-                          isActive
-                            ? 'bg-volt-accent/55'
-                            : isChecked
-                              ? 'bg-surface-white hover:bg-surface-container-low/60'
-                              : 'bg-surface-container-low/40 opacity-65 hover:opacity-90'
+                          isChecked
+                            ? 'bg-surface-white hover:bg-surface-container-low/60'
+                            : 'bg-surface-container-low/40 opacity-65 hover:opacity-90'
                         }`}
                       >
-                        <div
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => {
-                            if (!isChecked) {
-                              handleToggleSlotCheck(slot.slotIndex);
-                            }
-                            setActiveSlot(slot.slotIndex);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              if (!isChecked) {
-                                handleToggleSlotCheck(slot.slotIndex);
-                              }
-                              setActiveSlot(slot.slotIndex);
-                            }
-                          }}
-                          className="p-3 flex items-center gap-3 cursor-pointer"
-                        >
+                        <div className="p-3 flex items-center gap-3">
                           <label
-                            onClick={(e) => e.stopPropagation()}
                             className="flex items-center justify-center min-w-[24px] min-h-[24px] cursor-pointer shrink-0"
                             aria-label={`${isChecked ? 'Batalkan pilihan' : 'Pilih'} ${slot.product.name}`}
                           >
@@ -853,14 +747,19 @@ export function StyleMixMatchModal({
                             </span>
                           </label>
 
-                          <div className="w-12 h-14 rounded-lg overflow-hidden bg-surface-container border border-border-subtle/60 shrink-0">
+                          <Link
+                            to={`/produk/${slot.product.slug}`}
+                            onClick={onClose}
+                            aria-label={`Buka halaman ${slot.product.name}`}
+                            className="w-12 h-14 rounded-lg overflow-hidden bg-surface-container border border-border-subtle/60 shrink-0 hover:border-primary transition-colors"
+                          >
                             <ResilientImage
                               src={slot.product.image}
                               alt={slot.product.imageAlt}
                               className="w-full h-full object-cover"
                               fallbackLabel={slot.product.name}
                             />
-                          </div>
+                          </Link>
 
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -879,9 +778,20 @@ export function StyleMixMatchModal({
                               )}
                             </div>
 
-                            <p className="font-display text-xs sm:text-sm font-bold text-on-surface truncate mt-0.5">
-                              {slot.product.name}
-                            </p>
+                            <Link
+                              to={`/produk/${slot.product.slug}`}
+                              onClick={onClose}
+                              title={`Buka halaman ${slot.product.name}`}
+                              className="group inline-flex items-center gap-1 max-w-full mt-0.5 text-on-surface hover:text-primary"
+                            >
+                              <span className="font-display text-xs sm:text-sm font-bold truncate group-hover:underline">
+                                {slot.product.name}
+                              </span>
+                              <ArrowUpRight
+                                className="w-3.5 h-3.5 shrink-0 text-text-muted group-hover:text-primary"
+                                aria-hidden="true"
+                              />
+                            </Link>
                             <p className="font-mono text-xs font-semibold text-on-surface-variant tabular-nums">
                               {formatIDR(slot.product.price)}
                             </p>
@@ -891,8 +801,7 @@ export function StyleMixMatchModal({
                             {slot.isSwappedFromCart && (
                               <button
                                 type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
+                                onClick={() => {
                                   setSlotOverrides((prev) => {
                                     const next = { ...prev };
                                     delete next[slot.slotIndex];
@@ -910,12 +819,10 @@ export function StyleMixMatchModal({
 
                             <button
                               type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
+                              onClick={() => {
                                 if (!isChecked) {
                                   handleToggleSlotCheck(slot.slotIndex);
                                 }
-                                setActiveSlot(slot.slotIndex);
                                 setCartPickerSlot((prev) =>
                                   prev === slot.slotIndex ? null : slot.slotIndex
                                 );
@@ -931,19 +838,6 @@ export function StyleMixMatchModal({
                               <ArrowLeftRight className="w-3 h-3" aria-hidden="true" />
                               <span>Ganti</span>
                             </button>
-
-                            <Link
-                              to={`/produk/${slot.product.slug}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onClose();
-                              }}
-                              aria-label={`Buka halaman ${slot.product.name}`}
-                              title="Lihat Produk"
-                              className="w-8 h-8 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-white/80"
-                            >
-                              <ArrowRight className="w-4 h-4" />
-                            </Link>
                           </div>
                         </div>
 
