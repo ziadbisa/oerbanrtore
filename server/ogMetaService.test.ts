@@ -20,6 +20,14 @@ test('buildOgPayloadForPath emits complete website OG and Twitter metadata for h
   assert.equal(sizeGuide.canonicalUrl, 'https://www.oerbanstore.my.id/panduan-ukuran');
   assert.match(sizeGuide.title, /Panduan Ukuran/);
 
+  const urban = await buildOgPayloadForPath('/urban', origin);
+  assert.equal(urban.canonicalUrl, 'https://www.oerbanstore.my.id/urban');
+  assert.match(urban.title, /Urban/);
+
+  const store = await buildOgPayloadForPath('/store', origin);
+  assert.equal(store.canonicalUrl, 'https://www.oerbanstore.my.id/store');
+  assert.match(store.title, /Store/);
+
   const wanita = await buildOgPayloadForPath('/wanita', origin);
   assert.equal(wanita.canonicalUrl, 'https://www.oerbanstore.my.id/wanita');
   assert.match(wanita.title, /Wanita/);

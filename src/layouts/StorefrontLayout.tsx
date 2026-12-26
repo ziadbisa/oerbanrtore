@@ -13,10 +13,9 @@ const AiCustomerServiceWidget = lazy(() =>
 );
 
 function getActiveTabFromPath(pathname: string): ActiveTab {
-  if (pathname === '/pria' || pathname.startsWith('/pria/')) return 'pria';
-  if (pathname === '/wanita' || pathname.startsWith('/wanita/')) return 'wanita';
+  if (pathname === '/urban' || pathname.startsWith('/urban/')) return 'urban';
+  if (pathname === '/store' || pathname.startsWith('/store/') || pathname.startsWith('/koleksi') || pathname.startsWith('/produk')) return 'store';
   if (pathname.startsWith('/orkestra-gaya')) return 'orchestra';
-  if (pathname.startsWith('/koleksi') || pathname.startsWith('/produk')) return 'garment';
   if (pathname.startsWith('/keranjang')) return 'cart';
   if (pathname.startsWith('/checkout')) return 'pay';
   if (pathname.startsWith('/pesanan')) return 'orders';
@@ -36,10 +35,10 @@ export function StorefrontLayout() {
 
   const handleSelectTab = (tab: ActiveTab) => {
     if (tab === 'lookbook') navigate('/');
-    else if (tab === 'pria') navigate('/pria');
-    else if (tab === 'wanita') navigate('/wanita');
+    else if (tab === 'urban') navigate('/urban');
+    else if (tab === 'store') navigate('/store');
     else if (tab === 'orchestra') navigate('/orkestra-gaya');
-    else if (tab === 'garment') navigate('/koleksi');
+    else if (tab === 'garment') navigate('/store');
     else if (tab === 'cart') navigate('/keranjang');
     else if (tab === 'pay') navigate('/checkout');
     else if (tab === 'orders') navigate('/pesanan');
@@ -63,7 +62,7 @@ export function StorefrontLayout() {
         onSelectTab={handleSelectTab}
         cartCount={cartCount}
         onOpenCartDrawer={() => navigate('/keranjang')}
-        onOpenSearch={() => navigate('/koleksi?focus=search')}
+        onOpenSearch={() => navigate('/store?focus=search')}
         isAuthenticated={Boolean(user)}
         isAdmin={isAdmin}
         onOpenAuth={() => navigate(user ? '/settings' : '/login')}

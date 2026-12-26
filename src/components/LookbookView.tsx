@@ -31,8 +31,6 @@ interface LookbookViewProps {
 
 const DASHBOARD_FILTER_OPTIONS: CatalogCategory[] = [
   'Semua',
-  'Pria',
-  'Wanita',
   'Baju',
   'Celana',
   'Sepatu',
@@ -104,13 +102,13 @@ export function LookbookView({
             {/* Mobile-only Hero Overlay Copy (aria-hidden so DOM has exactly one semantic H1) */}
             <div aria-hidden="true" className="relative z-10 flex flex-col gap-3 lg:hidden">
               <span className="self-start px-2.5 py-1 rounded-full bg-volt-accent text-primary font-mono text-[10px] font-bold uppercase tracking-wider">
-                HEAVYWEIGHT 24S · FIT PRESISI 1:1
+                Lifestyle &amp; Habit
               </span>
               <p className="font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-surface-white leading-[0.95] text-balance">
                 REBUT GAYA LO.
               </p>
               <p className="text-sm text-surface-container-highest/90 line-clamp-2 max-w-md">
-                Katun tebal anti-melar dengan kalkulator fit BB/TB &amp; garansi tukar size gratis 7 hari.
+                Bukan hanya beli barang, tapi juga perubahan.
               </p>
               <div className="flex items-center gap-2.5 pt-2">
                 <button
@@ -139,14 +137,14 @@ export function LookbookView({
           <div className="sr-only lg:not-sr-only lg:flex lg:col-span-5 flex-col justify-between p-12 bg-primary text-on-primary order-1">
             <div className="flex flex-col gap-5 my-auto py-8">
               <span className="self-start px-3 py-1 rounded-full bg-volt-accent text-primary font-mono text-[11px] font-bold uppercase tracking-wider">
-                HEAVYWEIGHT 24S · FIT PRESISI 1:1
+                Lifestyle &amp; Habit
               </span>
               <h1 className="font-display text-5xl xl:text-6xl font-bold uppercase tracking-tight text-surface-white leading-[0.95] text-balance">
                 <span className="sr-only">OerbanStore Streetwear Heavyweight Indonesia — </span>
                 REBUT GAYA LO.
               </h1>
               <p className="text-base text-surface-container-highest/85 leading-relaxed max-w-md">
-                Katun tebal anti-melar dengan kalkulator fit BB/TB presisi 1:1 dan garansi tukar size gratis 7 hari.
+                Bukan hanya beli barang, tapi juga perubahan.
               </p>
               <div className="flex items-center gap-3 pt-2">
                 <button
@@ -255,19 +253,19 @@ export function LookbookView({
             </h2>
             <div className="flex items-center gap-4">
               <Link
-                to="/pria"
+                to="/urban"
                 className="font-display text-xs font-bold uppercase tracking-wider text-on-surface-variant hover:text-primary transition-colors"
               >
-                Halaman Pria →
+                Halaman Urban →
               </Link>
               <Link
-                to="/wanita"
+                to="/store"
                 className="font-display text-xs font-bold uppercase tracking-wider text-on-surface-variant hover:text-primary transition-colors"
               >
-                Halaman Wanita →
+                Halaman Store →
               </Link>
               <Link
-                to="/koleksi"
+                to="/store"
                 className="font-display text-xs font-bold uppercase tracking-wider text-primary inline-flex items-center gap-1 min-h-8 hover:translate-x-0.5 transition-transform whitespace-nowrap shrink-0"
               >
                 <span>Semua ({products.length})</span>

@@ -306,6 +306,18 @@ export async function buildOgPayloadForPath(rawPath: string, origin: string): Pr
   }
 
   const routeMap: Record<string, { title: string; description: string; path: string }> = {
+    '/urban': {
+      title: `Urban — Lifestyle & Habit | ${DEFAULT_SITE_NAME}`,
+      description:
+        'Ruang Urban OerbanStore untuk konten dan fitur lifestyle, habit, kesehatan & kebugaran.',
+      path: '/urban',
+    },
+    '/store': {
+      title: `Store — Baju, Celana, Sepatu, Aksesori, Skincare, Parfum & Tools | ${DEFAULT_SITE_NAME}`,
+      description:
+        'Kurasi Store OerbanStore: baju, celana, sepatu, aksesori, skincare, parfum & tools dengan ukuran presisi 1:1 dan garansi tukar size gratis 7 hari.',
+      path: '/store',
+    },
     '/wanita': {
       title: `Koleksi Wanita Best Seller — Baju, Celana, Sepatu, Aksesori, Skincare & Parfum | ${DEFAULT_SITE_NAME}`,
       description:

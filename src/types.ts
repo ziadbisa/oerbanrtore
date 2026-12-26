@@ -1,6 +1,6 @@
 export type ActiveTab =
-  | 'wanita'
-  | 'pria'
+  | 'urban'
+  | 'store'
   | 'lookbook'
   | 'garment'
   | 'orchestra'
