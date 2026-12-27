@@ -14,9 +14,11 @@ import { AiBusinessInsightPanel } from '../../components/AiBusinessInsightPanel'
 import { SeoHead } from '../../components/SeoHead';
 import { useStore } from '../../context/StoreContext';
 import {
+  AppErrorLogEntry,
   fetchAllOrdersAdmin,
   fetchAllProductsAdmin,
   fetchPromoCodesAdmin,
+  fetchRecentErrorLogsAdmin,
 } from '../../services/supabaseApi';
 import { OrderReceipt, Product, PromoCodeRecord } from '../../types';
 import { formatIDR } from '../../utils/formatters';
@@ -27,19 +29,22 @@ export function AdminDashboardPage() {
   const [orders, setOrders] = useState<OrderReceipt[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [promos, setPromos] = useState<PromoCodeRecord[]>([]);
+  const [recentErrors, setRecentErrors] = useState<AppErrorLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
   const loadSummary = async () => {
     setLoading(true);
     try {
-      const [o, p, pr] = await Promise.all([
+      const [o, p, pr, errLogs] = await Promise.all([
         fetchAllOrdersAdmin(),
         fetchAllProductsAdmin(),
         fetchPromoCodesAdmin(),
+        fetchRecentErrorLogsAdmin(5),
       ]);
       setOrders(o);
       setProducts(p);
       setPromos(pr);
+      setRecentErrors(errLogs);
     } finally {
       setLoading(false);
     }
@@ -141,6 +146,50 @@ export function AdminDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Production Error Monitor Alert (Visible only when runtime errors occurred in last 24h) */}
+      {recentErrors.length > 0 && (
+        <div
+          role="region"
+          aria-label="Monitoring Error Produksi"
+          className="bg-crimson-danger/5 rounded-2xl p-4 sm:p-5 border border-crimson-danger/25 flex flex-col gap-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-crimson-danger">
+              <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <h2 className="font-display text-sm font-bold">
+                Monitoring Error Produksi ({recentErrors.length} kejadian 24 jam terakhir)
+              </h2>
+            </div>
+            <span className="font-mono text-[10px] uppercase tracking-wider text-crimson-danger/80">
+              app_error_logs
+            </span>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {recentErrors.map((errLog) => (
+              <div
+                key={errLog.id}
+                className="px-3 py-2 rounded-xl bg-surface-white border border-border-subtle/70 text-xs flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <span className="font-mono text-[10px] font-bold uppercase text-crimson-danger mr-2">
+                    [{errLog.source}]
+                  </span>
+                  <span className="font-semibold text-on-surface break-words">{errLog.message}</span>
+                  {errLog.route && (
+                    <span className="font-mono text-[10px] text-text-muted ml-2">
+                      ({errLog.route})
+                    </span>
+                  )}
+                </div>
+                <span className="font-mono text-[10px] text-text-muted shrink-0">
+                  {errLog.createdAt}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* AI Business Insight */}
       <AiBusinessInsightPanel metrics={reportMetrics} periodLabel="Semua Waktu (Live)" />

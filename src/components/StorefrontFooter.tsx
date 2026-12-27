@@ -70,6 +70,18 @@ export function StorefrontFooter() {
               >
                 Lacak Resi Pengiriman
               </Link>
+              <Link
+                to="/kebijakan-privasi"
+                className="text-sm text-on-surface-variant hover:text-primary transition-colors text-left"
+              >
+                Kebijakan Privasi
+              </Link>
+              <Link
+                to="/syarat-ketentuan"
+                className="text-sm text-on-surface-variant hover:text-primary transition-colors text-left"
+              >
+                Syarat &amp; Ketentuan
+              </Link>
             </div>
 
             <div className="flex flex-col gap-2 items-start">

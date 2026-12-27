@@ -17,6 +17,7 @@ import {
   resolveEnvValue,
   sendJson,
 } from './httpUtils.ts';
+import { dispatchOrderNotification } from './notificationService.ts';
 
 interface MidtransConfig {
   serverKey: string;
@@ -540,6 +541,16 @@ export async function handleMidtransWebhook(payload: MidtransWebhookPayload) {
     return { status: 500, body: { error: 'Gagal memperbarui status pembayaran di database.' } };
   }
 
+  const appliedObj = (applied || {}) as { paymentStatus?: string };
+  if (appliedObj.paymentStatus === 'paid' && order.payment_status !== 'paid') {
+    await dispatchOrderNotification({
+      orderId: order.id,
+      eventType: 'payment_paid',
+    }).catch((err) => {
+      console.error('[Midtrans] order notification dispatch failed:', err);
+    });
+  }
+
   return { status: 200, body: { ok: true, result: applied } };
 }
 
@@ -692,6 +703,16 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
   if (rpcErr) {
     console.error('[Midtrans] midtrans_apply_payment_status failed (sync):', rpcErr.message);
     return { status: 500, body: { error: 'Gagal memperbarui status pembayaran di database.' } };
+  }
+
+  const appliedSyncObj = (applied || {}) as { paymentStatus?: string };
+  if (appliedSyncObj.paymentStatus === 'paid' && accessibleOrder.payment_status !== 'paid') {
+    await dispatchOrderNotification({
+      orderId: accessibleOrder.id,
+      eventType: 'payment_paid',
+    }).catch((err) => {
+      console.error('[Midtrans] order notification dispatch failed (sync):', err);
+    });
   }
 
   return {

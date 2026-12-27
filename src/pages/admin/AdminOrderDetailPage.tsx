@@ -7,6 +7,7 @@ import {
   CreditCard,
   ExternalLink,
   FileText,
+  MessageCircle,
   RefreshCw,
   Trash2,
   Truck,
@@ -16,6 +17,7 @@ import { SeoHead } from '../../components/SeoHead';
 import { useStore } from '../../context/StoreContext';
 import { usePaymentProofUrl } from '../../hooks/usePaymentProofUrl';
 import { syncMidtransStatus } from '../../services/midtransClient';
+import { triggerOrderNotificationApi } from '../../services/opsClient';
 import {
   adminUpdateShippingTrackingRpc,
   adminVerifyPaymentRpc,
@@ -24,6 +26,7 @@ import {
   updateOrderStatusAdmin,
 } from '../../services/supabaseApi';
 import { OrderReceipt, OrderStatus } from '../../types';
+import { normalizeIndonesianWhatsApp } from '../../utils/aiChatUtils';
 import { formatIDR } from '../../utils/formatters';
 import { formatVariantSizeLabel } from '../../utils/productVariants';
 
@@ -111,10 +114,21 @@ export function AdminOrderDetailPage() {
     setBusy(true);
     try {
       await adminVerifyPaymentRpc(order.id, approved, approved ? undefined : rejectReason.trim());
+      const notifRes = await triggerOrderNotificationApi({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        eventType: approved ? 'payment_paid' : 'payment_rejected',
+      });
+      const sentChannels =
+        notifRes?.channels
+          .filter((c) => c.status === 'sent')
+          .map((c) => (c.channel === 'email' ? 'Email' : 'WhatsApp')) || [];
+      const notifSuffix =
+        sentChannels.length > 0 ? ` Notifikasi ${sentChannels.join(' & ')} terkirim.` : '';
       showToast(
         approved
-          ? 'Pembayaran dikonfirmasi Lunas & pesanan siap dikemas.'
-          : 'Bukti pembayaran ditolak.'
+          ? `Pembayaran dikonfirmasi Lunas & pesanan siap dikemas.${notifSuffix}`
+          : `Bukti pembayaran ditolak.${notifSuffix}`
       );
       await Promise.all([loadOrder(), loadCatalog()]);
     } catch (err) {
@@ -140,7 +154,19 @@ export function AdminOrderDetailPage() {
         trackingNumber.trim(),
         shouldMarkShipped
       );
-      showToast(`Nomor resi ${courierName} (${trackingNumber.trim()}) berhasil disimpan.`);
+      const notifRes = await triggerOrderNotificationApi({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        eventType: 'shipping_shipped',
+        forceResend: true,
+      });
+      const sentChannels =
+        notifRes?.channels
+          .filter((c) => c.status === 'sent')
+          .map((c) => (c.channel === 'email' ? 'Email' : 'WhatsApp')) || [];
+      const notifSuffix =
+        sentChannels.length > 0 ? ` Info resi otomatis terkirim via ${sentChannels.join(' & ')}.` : '';
+      showToast(`Nomor resi ${courierName} (${trackingNumber.trim()}) berhasil disimpan.${notifSuffix}`);
       await loadOrder();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal menyimpan nomor resi.');
@@ -484,17 +510,39 @@ export function AdminOrderDetailPage() {
               </label>
             </div>
 
-            <button
-              type="submit"
-              disabled={savingTracking || busy || !trackingNumber.trim()}
-              className="h-10 px-4 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider hover:bg-primary-container transition-colors self-start disabled:opacity-50"
-            >
-              {savingTracking
-                ? 'Menyimpan Resi...'
-                : order.status === 'packed'
-                  ? 'Simpan Resi & Tandai Dikirim'
-                  : 'Simpan Nomor Resi'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="submit"
+                disabled={savingTracking || busy || !trackingNumber.trim()}
+                className="h-10 px-4 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider hover:bg-primary-container transition-colors disabled:opacity-50"
+              >
+                {savingTracking
+                  ? 'Menyimpan Resi...'
+                  : order.status === 'packed'
+                    ? 'Simpan Resi & Tandai Dikirim'
+                    : 'Simpan Nomor Resi'}
+              </button>
+
+              {(() => {
+                const customerWa = normalizeIndonesianWhatsApp(order.phone);
+                if (!customerWa || !order.trackingNumber) return null;
+                const trackUrl = `${window.location.origin}/lacak-pesanan/${encodeURIComponent(order.orderNumber)}`;
+                const waText = encodeURIComponent(
+                  `Halo ${order.customerName}, pesanan ${order.orderNumber} di OerbanStore sudah dikirim!\nKurir: ${order.courierName || courierName}\nNo. Resi: ${order.trackingNumber}\nLacak paket: ${trackUrl}`
+                );
+                return (
+                  <a
+                    href={`https://wa.me/${customerWa}?text=${waText}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-10 px-4 rounded-xl border border-emerald-primary/40 text-emerald-primary font-display text-xs font-bold inline-flex items-center gap-1.5 hover:bg-emerald-primary/5"
+                  >
+                    <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                    <span>Kirim Resi via WA Manual</span>
+                  </a>
+                );
+              })()}
+            </div>
           </form>
         </div>
 

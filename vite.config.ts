@@ -4,6 +4,7 @@ import path from 'path';
 import {defineConfig, type Plugin} from 'vite';
 import {handleNodeAiChatRequest} from './server/aiCsService.ts';
 import {handleNodeMidtransRequest} from './server/midtransService.ts';
+import {handleNodeOpsRequest} from './server/opsService.ts';
 import {handleOgMetaRequest} from './server/ogMetaService.ts';
 import {handleSitemapRequest} from './server/sitemapService.ts';
 
@@ -23,6 +24,7 @@ function apiMiddlewaresPlugin(): Plugin {
       return;
     }
     if (await handleNodeMidtransRequest(req, res)) return;
+    if (await handleNodeOpsRequest(req, res)) return;
     const handled = await handleNodeAiChatRequest(req, res);
     if (!handled) next();
   };

@@ -404,6 +404,18 @@ export async function buildOgPayloadForPath(rawPath: string, origin: string): Pr
         'Salah ukuran pakaian? Tukar size 100% gratis ongkir PP selama 7 hari di OerbanStore. Belanja tanpa ragu dengan proses cepat.',
       path: '/kebijakan-retur',
     },
+    '/kebijakan-privasi': {
+      title: `Kebijakan Privasi & Perlindungan Data | ${DEFAULT_SITE_NAME}`,
+      description:
+        'Kebijakan privasi resmi OerbanStore mengenai pengelolaan data pribadi pelanggan, pembayaran Midtrans, serta foto Orkestra AI sesuai UU PDP Indonesia.',
+      path: '/kebijakan-privasi',
+    },
+    '/syarat-ketentuan': {
+      title: `Syarat & Ketentuan Belanja | ${DEFAULT_SITE_NAME}`,
+      description:
+        'Syarat dan ketentuan resmi transaksi, pembayaran Midtrans, ongkos kirim wilayah Indonesia, serta kebijakan retur & refund OerbanStore.',
+      path: '/syarat-ketentuan',
+    },
   };
 
   const matchedRoute = routeMap[normalizedPath];

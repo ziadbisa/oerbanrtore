@@ -19,7 +19,7 @@
       ]
     },
     {
-      "source": "/api/(ai-|midtrans-)(.*)",
+      "source": "/api/(ai-|midtrans-|ops)(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -69,7 +69,7 @@
       "destination": "/api/sitemap"
     },
     {
-      "source": "/(urban|store|koleksi|panduan-ukuran|kebijakan-retur)",
+      "source": "/(urban|store|koleksi|panduan-ukuran|kebijakan-retur|kebijakan-privasi|syarat-ketentuan)",
       "has": [
         {
           "type": "header",

@@ -125,6 +125,8 @@ export async function buildSitemapXml(originInput?: string): Promise<string> {
     { loc: `${origin}/store`, changefreq: 'daily', priority: '0.95' },
     { loc: `${origin}/panduan-ukuran`, changefreq: 'monthly', priority: '0.7' },
     { loc: `${origin}/kebijakan-retur`, changefreq: 'monthly', priority: '0.6' },
+    { loc: `${origin}/kebijakan-privasi`, changefreq: 'monthly', priority: '0.5' },
+    { loc: `${origin}/syarat-ketentuan`, changefreq: 'monthly', priority: '0.5' },
   ];
 
   return renderSitemapXml([...staticEntries, ...productEntries]);

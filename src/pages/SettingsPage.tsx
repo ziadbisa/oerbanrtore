@@ -2,7 +2,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   ChevronRight,
+  FileText,
   Heart,
+  Lock,
   LogOut,
   MapPin,
   Package,
@@ -263,6 +265,46 @@ export function SettingsPage() {
                   </span>
                   <span className="text-xs text-on-surface-variant block">
                     Syarat penukaran ukuran dan garansi produk cacat.
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-text-muted shrink-0" />
+            </Link>
+
+            <Link
+              to="/kebijakan-privasi"
+              className="flex items-center justify-between gap-4 p-4 sm:p-5 hover:bg-surface-container-low transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-on-surface shrink-0">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="font-display text-sm font-bold text-on-surface block">
+                    Kebijakan Privasi &amp; Data AI
+                  </span>
+                  <span className="text-xs text-on-surface-variant block">
+                    Perlindungan data pribadi (UU PDP) &amp; pemrosesan foto Orkestra AI.
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-text-muted shrink-0" />
+            </Link>
+
+            <Link
+              to="/syarat-ketentuan"
+              className="flex items-center justify-between gap-4 p-4 sm:p-5 hover:bg-surface-container-low transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-on-surface shrink-0">
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="font-display text-sm font-bold text-on-surface block">
+                    Syarat &amp; Ketentuan Belanja
+                  </span>
+                  <span className="text-xs text-on-surface-variant block">
+                    Ketentuan transaksi Midtrans, ongkir nasional &amp; pengembalian dana.
                   </span>
                 </div>
               </div>

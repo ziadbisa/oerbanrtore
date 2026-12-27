@@ -62,6 +62,12 @@ const SizeGuidePage = lazy(() =>
 const ReturnPolicyPage = lazy(() =>
   import('./pages/ReturnPolicyPage').then((m) => ({ default: m.ReturnPolicyPage }))
 );
+const PrivacyPolicyPage = lazy(() =>
+  import('./pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage }))
+);
+const TermsPage = lazy(() =>
+  import('./pages/TermsPage').then((m) => ({ default: m.TermsPage }))
+);
 const StyleOrchestraPage = lazy(() =>
   import('./pages/StyleOrchestraPage').then((m) => ({ default: m.StyleOrchestraPage }))
 );
@@ -133,6 +139,8 @@ export default function App() {
           <Route path="/keranjang" element={<CartPage />} />
           <Route path="/panduan-ukuran" element={<SizeGuidePage />} />
           <Route path="/kebijakan-retur" element={<ReturnPolicyPage />} />
+          <Route path="/kebijakan-privasi" element={<PrivacyPolicyPage />} />
+          <Route path="/syarat-ketentuan" element={<TermsPage />} />
           <Route path="/lacak-pesanan" element={<TrackOrderPage />} />
           <Route path="/lacak-pesanan/:orderNumber" element={<TrackOrderPage />} />
 

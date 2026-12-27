@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CheckCircle2, ExternalLink, XCircle } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { usePaymentProofUrl } from '../hooks/usePaymentProofUrl';
+import { triggerOrderNotificationApi } from '../services/opsClient';
 import { adminVerifyPaymentRpc } from '../services/supabaseApi';
 import { OrderReceipt } from '../types';
 
@@ -45,6 +46,11 @@ export function AdminOrderVerifyActions({ order, onVerified }: AdminOrderVerifyA
     setBusy(true);
     try {
       await adminVerifyPaymentRpc(order.id, approved, approved ? undefined : reason.trim());
+      void triggerOrderNotificationApi({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        eventType: approved ? 'payment_paid' : 'payment_rejected',
+      });
       setShowRejectBox(false);
       setReason('');
       showToast(

@@ -15,6 +15,7 @@ import { ResilientImage } from '../components/ResilientImage';
 import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
+import { fetchShippingRatesApi } from '../services/opsClient';
 import { validatePromoViaRpc } from '../services/supabaseApi';
 import {
   BuyerProfile,
@@ -27,11 +28,14 @@ import {
 import { DEFAULT_ADMIN_SETTINGS } from '../utils/adminSettings';
 import {
   calculatePromoDiscount,
-  calculateRegulerShippingCost,
   validateBuyerProfileInput,
 } from '../utils/checkout';
 import { formatIDR } from '../utils/formatters';
 import { formatVariantSizeLabel } from '../utils/productVariants';
+import {
+  LiveCourierRateOption,
+  calculateRegionalShippingQuote,
+} from '../utils/shippingZones';
 
 const getItemKey = (productId: string, size: GarmentSize, selectedColor?: string) =>
   `${productId}::${size}::${selectedColor || ''}`;
@@ -77,6 +81,8 @@ export function CheckoutPage() {
   const [promoNotice, setPromoNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [liveCourierRates, setLiveCourierRates] = useState<LiveCourierRateOption[]>([]);
+  const [biteshipConfigured, setBiteshipConfigured] = useState(false);
 
   const [showCartPicker, setShowCartPicker] = useState(false);
   const [directAddedCartKeys, setDirectAddedCartKeys] = useState<string[]>([]);
@@ -149,7 +155,66 @@ export function CheckoutPage() {
     enabledPaymentMethods.length > 0 ? enabledPaymentMethods : DEFAULT_ADMIN_SETTINGS.orders.paymentMethods;
 
   const subtotal = enrichedItems.reduce((s, i) => s + i.product.price * i.quantity, 0);
+  const totalUnitCount = enrichedItems.reduce((s, i) => s + i.quantity, 0);
   const normalizedPromo = promoCode.trim().toUpperCase();
+
+  const regionalQuote = calculateRegionalShippingQuote({
+    province,
+    city,
+    subtotal,
+    itemCount: totalUnitCount,
+    regulerBaseCost: orderSettings.regulerCost,
+    instantBaseCost: orderSettings.instantCost,
+    freeShippingMinSubtotal: orderSettings.freeShippingMinSubtotal,
+  });
+
+  useEffect(() => {
+    if (!regionalQuote.instantAvailable && shippingMethod === 'instant' && orderSettings.regulerEnabled) {
+      setShippingMethod('reguler');
+    }
+  }, [regionalQuote.instantAvailable, shippingMethod, orderSettings.regulerEnabled]);
+
+  useEffect(() => {
+    const cleanPostal = postalCode.trim();
+    if (subtotal <= 0 || (!province.trim() && !/^\d{5}$/.test(cleanPostal))) {
+      setLiveCourierRates([]);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      fetchShippingRatesApi({
+        province,
+        city,
+        postalCode: cleanPostal,
+        subtotal,
+        itemCount: totalUnitCount,
+        regulerBaseCost: orderSettings.regulerCost,
+        instantBaseCost: orderSettings.instantCost,
+        freeShippingMinSubtotal: orderSettings.freeShippingMinSubtotal,
+      })
+        .then((res) => {
+          if (!active) return;
+          setLiveCourierRates(res.liveRates);
+          setBiteshipConfigured(res.biteshipConfigured);
+        })
+        .catch(() => {
+          if (active) setLiveCourierRates([]);
+        });
+    }, 350);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [
+    province,
+    city,
+    postalCode,
+    subtotal,
+    totalUnitCount,
+    orderSettings.regulerCost,
+    orderSettings.instantCost,
+    orderSettings.freeShippingMinSubtotal,
+  ]);
 
   useEffect(() => {
     if (!isConfigured || !normalizedPromo || subtotal <= 0) {
@@ -183,11 +248,11 @@ export function CheckoutPage() {
   const discount = isConfigured
     ? (remotePromoDiscount ?? 0)
     : calculatePromoDiscount(subtotal, promoCode);
-  const regulerCost = calculateRegulerShippingCost(subtotal, {
-    regulerCost: orderSettings.regulerCost,
-    freeShippingMinSubtotal: orderSettings.freeShippingMinSubtotal,
-  });
-  const shippingCost = shippingMethod === 'instant' ? orderSettings.instantCost : regulerCost;
+  const regulerCost = regionalQuote.regulerCost;
+  const effectiveShippingMethod: ShippingMethodId =
+    shippingMethod === 'instant' && regionalQuote.instantAvailable ? 'instant' : 'reguler';
+  const shippingCost =
+    effectiveShippingMethod === 'instant' ? regionalQuote.instantCost : regulerCost;
   const totalAmount = Math.max(0, subtotal - discount) + shippingCost;
   const paymentDeadlineLabel =
     orderSettings.paymentDeadlineMinutes >= 60 && orderSettings.paymentDeadlineMinutes % 60 === 0
@@ -283,7 +348,7 @@ export function CheckoutPage() {
         const receipt = await submitRemoteOrder({
           profile: currentAddress,
           paymentMethod,
-          shippingMethod,
+          shippingMethod: effectiveShippingMethod,
           promoCode,
           items: enrichedItems.map((i) => ({
             productId: i.product.id,
@@ -326,7 +391,7 @@ export function CheckoutPage() {
       ...currentAddress,
       paymentMethod,
       paymentCode,
-      shippingMethod,
+      shippingMethod: effectiveShippingMethod,
       shippingCost,
       discountAmount: discount,
       totalAmount,
@@ -596,49 +661,70 @@ export function CheckoutPage() {
 
             {/* Step 2: Pengiriman */}
             <div className="bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-3">
-              <div className="flex items-center gap-2">
-                <Truck className="w-4 h-4 text-on-surface" />
-                <h2 className="font-display text-base font-bold text-on-surface">
-                  2. Metode Pengiriman
-                </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-on-surface" />
+                  <h2 className="font-display text-base font-bold text-on-surface">
+                    2. Metode Pengiriman
+                  </h2>
+                </div>
+                <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant">
+                  Zona: {regionalQuote.zoneLabel} · {regionalQuote.billableKg} kg
+                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="group" aria-label="Pilih metode pengiriman">
                 {orderSettings.regulerEnabled && (
                   <button
                     type="button"
-                    aria-pressed={shippingMethod === 'reguler'}
+                    aria-pressed={effectiveShippingMethod === 'reguler'}
                     onClick={() => setShippingMethod('reguler')}
                     className={`p-4 rounded-xl border text-left transition-all ${
-                      shippingMethod === 'reguler'
+                      effectiveShippingMethod === 'reguler'
                         ? 'border-primary bg-primary/[0.04]'
                         : 'border-border-subtle hover:border-border-strong'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-display text-sm font-bold text-on-surface">
-                        Reguler Next-Day
+                        Reguler Nasional
                       </span>
                       <span className="font-mono text-xs font-bold text-emerald-primary">
                         {regulerCost === 0 ? 'GRATIS' : formatIDR(regulerCost)}
                       </span>
                     </div>
                     <p className="text-xs text-on-surface-variant mt-1">
-                      Estimasi tiba 1–2 hari kerja. Gratis min.{' '}
-                      {formatIDR(orderSettings.freeShippingMinSubtotal)}.
+                      Estimasi tiba {regionalQuote.estimatedDays} (Zona {regionalQuote.zoneLabel}).
                     </p>
+                    {regionalQuote.freeShippingSubsidy > 0 && regulerCost > 0 && (
+                      <p className="text-[11px] font-semibold text-emerald-primary mt-1">
+                        Termasuk subsidi ongkir -{formatIDR(regionalQuote.freeShippingSubsidy)} (tarif awal{' '}
+                        {formatIDR(regionalQuote.rawRegulerCost)}).
+                      </p>
+                    )}
+                    {regionalQuote.freeShippingSubsidy === 0 && (
+                      <p className="text-[11px] text-text-muted mt-1">
+                        Gratis / subsidi ongkir mulai belanja{' '}
+                        {formatIDR(orderSettings.freeShippingMinSubtotal)}.
+                      </p>
+                    )}
                   </button>
                 )}
 
                 {orderSettings.instantEnabled && (
                   <button
                     type="button"
-                    aria-pressed={shippingMethod === 'instant'}
-                    onClick={() => setShippingMethod('instant')}
+                    disabled={!regionalQuote.instantAvailable}
+                    aria-pressed={effectiveShippingMethod === 'instant'}
+                    onClick={() => {
+                      if (regionalQuote.instantAvailable) setShippingMethod('instant');
+                    }}
                     className={`p-4 rounded-xl border text-left transition-all ${
-                      shippingMethod === 'instant'
-                        ? 'border-primary bg-primary/[0.04]'
-                        : 'border-border-subtle hover:border-border-strong'
+                      !regionalQuote.instantAvailable
+                        ? 'border-border-subtle bg-surface-container-low/60 opacity-60 cursor-not-allowed'
+                        : effectiveShippingMethod === 'instant'
+                          ? 'border-primary bg-primary/[0.04]'
+                          : 'border-border-subtle hover:border-border-strong'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -646,15 +732,42 @@ export function CheckoutPage() {
                         Instant Same-Day
                       </span>
                       <span className="font-mono text-xs font-bold text-on-surface">
-                        {formatIDR(orderSettings.instantCost)}
+                        {regionalQuote.instantAvailable
+                          ? formatIDR(regionalQuote.instantCost)
+                          : 'Jabodetabek'}
                       </span>
                     </div>
                     <p className="text-xs text-on-surface-variant mt-1">
-                      Prioritas kirim hari ini dari gudang Jakarta.
+                      {regionalQuote.instantAvailable
+                        ? 'Prioritas kirim hari ini dari gudang Jakarta.'
+                        : regionalQuote.instantUnavailableReason}
                     </p>
                   </button>
                 )}
               </div>
+
+              {biteshipConfigured && liveCourierRates.length > 0 && (
+                <div className="p-3 rounded-xl bg-surface-container-low border border-border-subtle/70 flex flex-col gap-1.5">
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                    Referensi Tarif Kurir Live (Biteship · Kode Pos {postalCode})
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {liveCourierRates.slice(0, 4).map((rate) => (
+                      <div
+                        key={`${rate.courierCode}-${rate.serviceName}`}
+                        className="flex items-center justify-between text-[11px] bg-surface-white px-2.5 py-1.5 rounded-lg border border-border-subtle/50"
+                      >
+                        <span className="font-semibold text-on-surface truncate pr-2">
+                          {rate.courierName} {rate.serviceName} ({rate.estimatedDays})
+                        </span>
+                        <span className="font-mono font-bold text-on-surface shrink-0">
+                          {formatIDR(rate.price)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Step 3: Pembayaran */}
@@ -833,9 +946,17 @@ export function CheckoutPage() {
                   : 'Buat Pesanan Sekarang'}
             </button>
 
-            <p className="text-[11px] text-center text-text-muted">
+            <p className="text-[11px] text-center text-text-muted leading-relaxed">
               Setelah pesanan dibuat, halaman pembayaran Midtrans &amp; alternatif transfer akan
-              terbuka dengan batas waktu {paymentDeadlineLabel}.
+              terbuka dengan batas waktu {paymentDeadlineLabel}. Dengan melanjutkan, Anda menyetujui{' '}
+              <Link to="/syarat-ketentuan" className="underline hover:text-primary font-semibold">
+                Syarat &amp; Ketentuan
+              </Link>{' '}
+              dan{' '}
+              <Link to="/kebijakan-privasi" className="underline hover:text-primary font-semibold">
+                Kebijakan Privasi
+              </Link>{' '}
+              OerbanStore.
             </p>
           </div>
         </div>

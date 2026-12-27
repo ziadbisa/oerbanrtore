@@ -1185,6 +1185,43 @@ export async function addAdminByEmailOwnerRpc(email: string): Promise<AdminAccou
   return data as AdminAccountRecord;
 }
 
+export interface AppErrorLogEntry {
+  id: string;
+  source: string;
+  level: string;
+  message: string;
+  route: string | null;
+  createdAt: string;
+}
+
+export async function fetchRecentErrorLogsAdmin(limit = 5): Promise<AppErrorLogEntry[]> {
+  if (!supabase) return [];
+  const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await supabase
+    .from('app_error_logs')
+    .select('id, source, level, message, route, created_at')
+    .gte('created_at', sinceIso)
+    .order('created_at', { ascending: false })
+    .limit(Math.max(1, Math.min(20, limit)));
+
+  if (error || !Array.isArray(data)) return [];
+  return data.map((row) => ({
+    id: String(row.id),
+    source: String(row.source || 'frontend'),
+    level: String(row.level || 'error'),
+    message: String(row.message || ''),
+    route: row.route ? String(row.route) : null,
+    createdAt: row.created_at
+      ? new Date(String(row.created_at)).toLocaleString('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : '',
+  }));
+}
+
 export async function removeAdminOwnerRpc(userId: string): Promise<void> {
   if (!supabase) throw new Error('Supabase tidak aktif.');
   const { error } = await supabase.rpc('owner_remove_admin', {
