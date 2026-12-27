@@ -78,6 +78,26 @@ export interface MidtransWebhookPayload {
 
 const MIDTRANS_FETCH_TIMEOUT_MS = 15000;
 
+export function detectMidtransEnvironmentMismatch(params: {
+  serverKey: string;
+  clientKey?: string;
+  isProduction: boolean;
+}): string | null {
+  const { serverKey, clientKey = '', isProduction } = params;
+  const serverIsSandbox = serverKey.startsWith('SB-Mid-');
+  const serverIsProd = serverKey.startsWith('Mid-');
+  const clientIsSandbox = clientKey.startsWith('SB-Mid-');
+  const clientIsProd = clientKey.startsWith('Mid-');
+
+  if (isProduction && (serverIsSandbox || clientIsSandbox)) {
+    return 'Konfigurasi Midtrans tidak sinkron: MIDTRANS_IS_PRODUCTION=true (Production), tetapi kunci masih memakai Sandbox (SB-Mid-...). Ubah ke kunci Production (Mid-...) atau set MIDTRANS_IS_PRODUCTION=false.';
+  }
+  if (!isProduction && (serverIsProd || clientIsProd)) {
+    return 'Konfigurasi Midtrans tidak sinkron: MIDTRANS_IS_PRODUCTION=false (Sandbox), tetapi kunci masih memakai Production (Mid-...). Gunakan kunci Sandbox (SB-Mid-...) dari Dashboard Sandbox Midtrans.';
+  }
+  return null;
+}
+
 function getMidtransConfig(): MidtransConfig | null {
   const serverKey = resolveEnvValue(['MIDTRANS_SERVER_KEY']);
   if (!serverKey || serverKey.includes('YOUR_SERVER_KEY')) {
@@ -260,6 +280,17 @@ export async function handleMidtransCreateTransaction(
       body: {
         configured: false,
         error: 'MIDTRANS_SERVER_KEY belum terpasang di environment server (.env).',
+      },
+    };
+  }
+
+  const mismatchError = detectMidtransEnvironmentMismatch(config);
+  if (mismatchError) {
+    return {
+      status: 503,
+      body: {
+        configured: false,
+        error: mismatchError,
       },
     };
   }
@@ -597,6 +628,11 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
   const config = getMidtransConfig();
   if (!config) {
     return { status: 503, body: { error: 'MIDTRANS_SERVER_KEY belum terpasang di server.' } };
+  }
+
+  const mismatchError = detectMidtransEnvironmentMismatch(config);
+  if (mismatchError) {
+    return { status: 503, body: { error: mismatchError } };
   }
 
   const supabaseCreds = getSupabasePublicCreds();

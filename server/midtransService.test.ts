@@ -5,6 +5,7 @@ import test from 'node:test';
 import { computeMidtransSignature } from '../src/utils/midtrans.ts';
 import {
   buildMidtransItemDetails,
+  detectMidtransEnvironmentMismatch,
   handleMidtransCreateTransaction,
   handleMidtransWebhook,
   handleNodeMidtransRequest,
@@ -166,4 +167,37 @@ test('handleMidtransCreateTransaction fails closed with 503 when SUPABASE_SERVIC
     if (prevServiceKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     else process.env.SUPABASE_SERVICE_ROLE_KEY = prevServiceKey;
   }
+});
+
+test('detectMidtransEnvironmentMismatch catches Sandbox vs Production key mismatches', () => {
+  assert.equal(
+    detectMidtransEnvironmentMismatch({
+      serverKey: 'SB-Mid-server-abc',
+      clientKey: 'SB-Mid-client-abc',
+      isProduction: false,
+    }),
+    null
+  );
+  assert.equal(
+    detectMidtransEnvironmentMismatch({
+      serverKey: 'Mid-server-abc',
+      clientKey: 'Mid-client-abc',
+      isProduction: true,
+    }),
+    null
+  );
+  assert.ok(
+    detectMidtransEnvironmentMismatch({
+      serverKey: 'Mid-server-abc',
+      clientKey: 'Mid-client-abc',
+      isProduction: false,
+    })
+  );
+  assert.ok(
+    detectMidtransEnvironmentMismatch({
+      serverKey: 'SB-Mid-server-abc',
+      clientKey: 'SB-Mid-client-abc',
+      isProduction: true,
+    })
+  );
 });
