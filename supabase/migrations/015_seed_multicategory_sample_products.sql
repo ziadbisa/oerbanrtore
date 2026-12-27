@@ -1,34 +1,70 @@
 -- ============================================================================
--- OerbanStore — Multi-Category Sample Catalog Seed (Wanita & Pria)
--- Categories: Baju, Celana, Sepatu, Aksesori, Skincare, Tools
+-- OerbanStore — Multi-Category Sample Catalog Seed (Pria, Wanita, Unisex)
+-- Categories: Baju, Celana, Sepatu, Aksesori, Skincare, Parfum, Tools
 -- ============================================================================
 
--- 1. Update filter_tags on the original 5 core products so they map cleanly
+-- Ensure color_options exists even if running against a fresh schema snapshot
+ALTER TABLE public.products
+  ADD COLUMN IF NOT EXISTS color_options text[] NOT NULL DEFAULT ARRAY[]::text[];
+
+-- 1. Update filter_tags & color_options on the original 5 core products
 UPDATE public.products
-SET filter_tags = ARRAY['Semua', 'Pria', 'Baju', 'Tees'], short_tag = 'Best Seller', sold_count = GREATEST(sold_count, 178)
+SET filter_tags = ARRAY['Semua', 'Pria', 'Baju', 'Tees'],
+    short_tag = 'Best Seller',
+    sold_count = GREATEST(sold_count, 178),
+    color_options = CASE
+      WHEN COALESCE(array_length(color_options, 1), 0) <= 1
+        THEN ARRAY['Washed Charcoal', 'Obsidian Black', 'Chalk White']
+      ELSE color_options
+    END
 WHERE id = 'boxy-tee-charcoal';
 
 UPDATE public.products
-SET filter_tags = ARRAY['Semua', 'Wanita', 'Baju', 'Outerwear'], short_tag = 'Best Seller', sold_count = GREATEST(sold_count, 242)
+SET filter_tags = ARRAY['Semua', 'Wanita', 'Baju', 'Outerwear'],
+    short_tag = 'Best Seller',
+    sold_count = GREATEST(sold_count, 242),
+    color_options = CASE
+      WHEN COALESCE(array_length(color_options, 1), 0) <= 1
+        THEN ARRAY['Stone Grey', 'Oat Sand', 'Obsidian Black']
+      ELSE color_options
+    END
 WHERE id = 'utility-jacket-stone';
 
 UPDATE public.products
-SET filter_tags = ARRAY['Semua', 'Pria', 'Celana', 'Bottoms'], short_tag = 'Best Seller', sold_count = GREATEST(sold_count, 148)
+SET filter_tags = ARRAY['Semua', 'Pria', 'Celana', 'Bottoms'],
+    short_tag = 'Best Seller',
+    sold_count = GREATEST(sold_count, 148),
+    color_options = CASE
+      WHEN COALESCE(array_length(color_options, 1), 0) <= 1
+        THEN ARRAY['Olive Drab', 'Obsidian Black', 'Khaki']
+      ELSE color_options
+    END
 WHERE id = 'cargo-pants-olive';
 
 UPDATE public.products
-SET filter_tags = ARRAY['Semua', 'Pria', 'Wanita', 'Baju', 'Outerwear']
+SET filter_tags = ARRAY['Semua', 'Pria', 'Wanita', 'Baju', 'Outerwear'],
+    color_options = CASE
+      WHEN COALESCE(array_length(color_options, 1), 0) = 0
+        THEN ARRAY['Vintage Sand']
+      ELSE color_options
+    END
 WHERE id = 'acid-hoodie-sand';
 
 UPDATE public.products
-SET filter_tags = ARRAY['Semua', 'Pria', 'Wanita', 'Baju', 'Tees', 'Outerwear'], sold_count = GREATEST(sold_count, 112)
+SET filter_tags = ARRAY['Semua', 'Pria', 'Wanita', 'Baju', 'Tees', 'Outerwear'],
+    sold_count = GREATEST(sold_count, 112),
+    color_options = CASE
+      WHEN COALESCE(array_length(color_options, 1), 0) <= 1
+        THEN ARRAY['Obsidian Black', 'Olive Drab']
+      ELSE color_options
+    END
 WHERE id = 'ripstop-workshirt-obsidian';
 
--- 2. Insert curated sample products across all new categories
+-- 2. Insert curated sample products across all multi-category departments
 INSERT INTO public.products (
   id, slug, name, short_tag, tag_variant, category, filter_tags,
   price, rating, sold_count, batch_label, image_url, image_alt,
-  fabric_spec, fit_silhouette, description, colorway, is_active
+  fabric_spec, fit_silhouette, description, colorway, color_options, is_active
 ) VALUES
 (
   'poplin-shirt-chalk',
@@ -46,8 +82,9 @@ INSERT INTO public.products (
   'Kemeja poplin katun oversized wanita warna chalk white dengan manset tegas',
   '100% Combed Cotton Poplin 145 GSM',
   'Relaxed Clean Drape',
-  'Kemeja katun poplin bertekstur halus dan sejuk untuk gaya kerja hybrid maupun kasual akhir pekan.',
+  'Kemeja katun poplin bertekstur halus dan sejuk untuk gaya kerja hybrid maupun kasual akhir pekan. Potongan bahu drop-shoulder memberi siluet rapi tanpa mudah kusut.',
   'Chalk White',
+  ARRAY['Chalk White', 'Soft Butter', 'Sky Blue'],
   true
 ),
 (
@@ -68,6 +105,7 @@ INSERT INTO public.products (
   'Unstructured Low-Crown (56–61 cm)',
   'Topi 6-panel berbahan washed cotton twill lembut dan ringan dengan strap gesper metal adjustable.',
   'Obsidian Black',
+  ARRAY['Obsidian Black', 'Washed Charcoal', 'Olive'],
   true
 ),
 (
@@ -88,6 +126,7 @@ INSERT INTO public.products (
   'All-Round Brim Fit (55–59 cm)',
   'Bucket hat berstruktur kokoh dengan jahitan pinggiran presisi untuk perlindungan matahari harian.',
   'Oat Sand',
+  ARRAY['Oat Sand', 'Stone Beige', 'Espresso'],
   true
 ),
 (
@@ -106,8 +145,9 @@ INSERT INTO public.products (
   'Celana kulot high-waist lipit dua depan warna cokelat espresso yang jatuh elegan',
   'Anti-Wrinkle Poly-Rayon Twill',
   'High-Waist Wide Leg',
-  'Celana panjang high-waist wanita beraksen double-pleat depan yang memberi efek jenjang.',
+  'Celana panjang high-waist wanita beraksen double-pleat depan yang memberi efek jenjang dan jatuh halus di kaki.',
   'Espresso Brown',
+  ARRAY['Espresso Brown', 'Ivory', 'Charcoal'],
   true
 ),
 (
@@ -128,6 +168,7 @@ INSERT INTO public.products (
   'Classic Low Vulcanized (EU 40–44)',
   'Sneakers kanvas 12oz dengan insole empuk dan outsole karet vulkanisir berdaya cengkeram tinggi.',
   'Bone White',
+  ARRAY['Bone White', 'Black Gum'],
   true
 ),
 (
@@ -148,6 +189,7 @@ INSERT INTO public.products (
   'Slim Court Low-Top (EU 36–40)',
   'Sneakers minimalis bernapas dengan permukaan kulit halus mudah dibersihkan.',
   'Pure White',
+  ARRAY['Pure White', 'Chalk Cream'],
   true
 ),
 (
@@ -168,6 +210,7 @@ INSERT INTO public.products (
   'Compact Everyday 3.5L',
   'Tas selempang utilitarian dengan kompartemen cepat untuk aktivitas harian.',
   'Matte Black',
+  ARRAY['Matte Black', 'Olive Drab'],
   true
 ),
 (
@@ -188,6 +231,7 @@ INSERT INTO public.products (
   '40mm Case · 5 ATM Water Resistant',
   'Jam tangan harian berdesain dial bersih dengan rantai stainless steel tahan karat.',
   'Brushed Steel',
+  ARRAY['Brushed Steel', 'Matte Gunmetal'],
   true
 ),
 (
@@ -208,6 +252,7 @@ INSERT INTO public.products (
   'Structured Satchel Mini',
   'Tas tangan sekaligus selempang wanita dengan kompartemen rapi dan aksen gesper minimalis.',
   'Dove Grey',
+  ARRAY['Dove Grey', 'Warm Taupe', 'Noir Black'],
   true
 ),
 (
@@ -228,6 +273,7 @@ INSERT INTO public.products (
   '42 cm + 5 cm Extender · Anti-Karat',
   'Kalung rantai herringbone titanium tahan air, anti-karat, dan hypoallergenic untuk kulit sensitif.',
   '18K Warm Gold',
+  ARRAY['18K Warm Gold', 'Polished Silver'],
   true
 ),
 (
@@ -248,6 +294,7 @@ INSERT INTO public.products (
   '30 ml · All Skin Types',
   'Serum konsentrat yang menenangkan kemerahan dan menjaga elastisitas skin barrier sepanjang malam.',
   'Amber Dropper 30ml',
+  ARRAY['30 ml Single'],
   true
 ),
 (
@@ -268,6 +315,7 @@ INSERT INTO public.products (
   '50 ml Airless Pump · No Whitecast',
   'Tabir surya ringan berbasis air tanpa whitecast yang cepat meresap.',
   'Matte White 50ml',
+  ARRAY['50 ml Pump'],
   true
 ),
 (
@@ -288,6 +336,28 @@ INSERT INTO public.products (
   '300 ml Soap-Free Gentle Gel',
   'Pembersih wajah bebas sabun dengan pH seimbang yang mengangkat minyak berlebih tanpa membuat kering.',
   'Bottle 300ml',
+  ARRAY['300 ml Pump'],
+  true
+),
+(
+  'obsidian-cedar-edp-100ml',
+  'obsidian-cedar-eau-de-parfum-100ml',
+  'Obsidian Cedar Eau de Parfum 100ml',
+  'Best Seller',
+  'primary',
+  'UNISEX',
+  ARRAY['Semua', 'Pria', 'Wanita', 'Parfum'],
+  279000,
+  4.9,
+  168,
+  NULL,
+  'local:obsidian-cedar-edp-100ml',
+  'Botol kaca smoked obsidian parfum Obsidian Cedar Eau de Parfum 100ml dengan tutup hitam matte di atas batu travertine',
+  'Bergamot · Atlas Cedarwood · White Musk',
+  '100 ml Eau de Parfum · Tahan 8–10 Jam',
+  'Parfum harian berkarakter woody-clean yang dibuka dengan kesegaran bergamot lembut lalu mengendap menjadi aroma cedarwood hangat dan white musk yang bersih. Ringan dipakai di iklim tropis untuk pria maupun wanita.',
+  'Smoked Obsidian 100ml',
+  ARRAY['100 ml Full Bottle'],
   true
 ),
 (
@@ -308,6 +378,7 @@ INSERT INTO public.products (
   'Ergonomic Contoured Edge',
   'Perangkat pijat wajah batu alam untuk merilekskan otot rahang dan memaksimalkan penyerapan skincare.',
   'Rose Quartz Pink',
+  ARRAY['Rose Quartz Pink'],
   true
 ),
 (
@@ -328,6 +399,7 @@ INSERT INTO public.products (
   'Full Face 10-Piece Kit',
   'Set lengkap 10 alat kuas berbulu sintetis padat nan lembut dengan gagang seimbang.',
   'White Marble Gold',
+  ARRAY['White Marble Gold'],
   true
 ),
 (
@@ -348,6 +420,7 @@ INSERT INTO public.products (
   '0.5–10 mm Adjustable Dial · 90 Min',
   'Alat cukur elektrik tanpa kabel berbilah baja presisi dengan roda pengatur panjang 20 langkah.',
   'Matte Obsidian',
+  ARRAY['Matte Obsidian'],
   true
 ),
 (
@@ -368,22 +441,54 @@ INSERT INTO public.products (
   'Compact Handheld · Siap 30 Detik',
   'Setrika uap genggam praktis untuk merapikan pakaian tanpa merusak serat kain.',
   'Crimson Matte',
+  ARRAY['Crimson Matte'],
   true
 )
 ON CONFLICT (id) DO NOTHING;
 
--- 3. Insert size variants for the newly seeded products
+-- 3. Insert accurate 1:1 size variants for sized apparel & footwear products
+-- (For footwear, sleeve encodes the EU shoe size so PDP & Cart display EU 40–43 / EU 37–40 accurately)
 INSERT INTO public.product_variants (product_id, size, stock, chest, length, shoulder, sleeve)
-SELECT p.id, s.size, 15, 30, 32, 15, 10
+VALUES
+  -- Oversized Poplin Crisp Shirt (Baju Wanita)
+  ('poplin-shirt-chalk', 'S'::public.garment_size, 15, 54, 69, 47, 56),
+  ('poplin-shirt-chalk', 'M'::public.garment_size, 15, 57, 71, 49, 58),
+  ('poplin-shirt-chalk', 'L'::public.garment_size, 15, 60, 73, 51, 60),
+  ('poplin-shirt-chalk', 'XL'::public.garment_size, 15, 63, 75, 53, 61),
+
+  -- High-Waist Wide Pleated Trousers (Celana Wanita)
+  ('pleated-trousers-espresso', 'S'::public.garment_size, 15, 34, 99, 31, 25),
+  ('pleated-trousers-espresso', 'M'::public.garment_size, 15, 36, 101, 33, 26),
+  ('pleated-trousers-espresso', 'L'::public.garment_size, 15, 39, 103, 35, 27),
+  ('pleated-trousers-espresso', 'XL'::public.garment_size, 15, 42, 104, 37, 28),
+
+  -- Vulcanized Canvas Low Sneakers (Sepatu Pria · EU 40–43, Insole 26–29 cm)
+  ('vulcanized-low-sneakers-bone', 'S'::public.garment_size, 15, 10, 26, 9, 40),
+  ('vulcanized-low-sneakers-bone', 'M'::public.garment_size, 15, 10, 27, 9, 41),
+  ('vulcanized-low-sneakers-bone', 'L'::public.garment_size, 15, 11, 28, 10, 42),
+  ('vulcanized-low-sneakers-bone', 'XL'::public.garment_size, 15, 11, 29, 10, 43),
+
+  -- Minimalist Court Leather Sneakers (Sepatu Wanita · EU 37–40, Insole 23–26 cm)
+  ('minimal-court-sneakers-white', 'S'::public.garment_size, 15, 9, 23, 8, 37),
+  ('minimal-court-sneakers-white', 'M'::public.garment_size, 15, 9, 24, 8, 38),
+  ('minimal-court-sneakers-white', 'L'::public.garment_size, 15, 10, 25, 9, 39),
+  ('minimal-court-sneakers-white', 'XL'::public.garment_size, 15, 10, 26, 9, 40)
+ON CONFLICT (product_id, size) DO NOTHING;
+
+-- 4. Insert One-Size variants for Aksesori, Skincare, Parfum, and Tools
+INSERT INTO public.product_variants (product_id, size, stock, chest, length, shoulder, sleeve)
+SELECT p.id, s.size, 15, s.chest, s.length, s.shoulder, s.sleeve
 FROM public.products p
-CROSS JOIN (VALUES ('S'::public.garment_size), ('M'::public.garment_size), ('L'::public.garment_size), ('XL'::public.garment_size)) AS s(size)
+CROSS JOIN (
+  VALUES
+    ('S'::public.garment_size, 24, 28, 12, 8),
+    ('M'::public.garment_size, 26, 30, 14, 9),
+    ('L'::public.garment_size, 28, 32, 15, 10),
+    ('XL'::public.garment_size, 30, 34, 16, 11)
+) AS s(size, chest, length, shoulder, sleeve)
 WHERE p.id IN (
-  'poplin-shirt-chalk',
   'urban-twill-cap-obsidian',
   'clean-bucket-hat-sand',
-  'pleated-trousers-espresso',
-  'vulcanized-low-sneakers-bone',
-  'minimal-court-sneakers-white',
   'ripstop-sling-bag-matte',
   'field-watch-steel',
   'pebble-leather-bag-dove',
@@ -391,6 +496,7 @@ WHERE p.id IN (
   'barrier-night-serum-30ml',
   'daily-sunscreen-spf35',
   'salises-oil-control-facewash',
+  'obsidian-cedar-edp-100ml',
   'rose-quartz-guasha-set',
   'vanity-brush-grooming-tools',
   'precision-cordless-trimmer',
