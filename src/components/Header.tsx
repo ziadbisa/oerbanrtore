@@ -74,14 +74,13 @@ export function Header({
               aria-label="Orkestra AI — Fitur Spesial Member"
               title="Orkestra AI (Member)"
               aria-current={activeTab === 'orchestra' ? 'page' : undefined}
-              className={`flex items-center justify-center gap-2 rounded-xl transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary ${
+              className={`flex items-center justify-center rounded-xl transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary ${
                 activeTab === 'orchestra'
-                  ? 'px-3 py-1 bg-primary/5 backdrop-blur-xs shadow-sm ring-1 ring-primary/15 text-primary'
-                  : 'px-2 py-1 text-on-surface-variant hover:text-primary hover:bg-surface-container/60'
+                  ? 'px-2.5 py-1 bg-primary/5 backdrop-blur-xs shadow-sm ring-1 ring-primary/15'
+                  : 'px-1'
               }`}
             >
-              <BuildingCrestLogo className="w-[24px] h-[30px]" />
-              <span className="font-display text-xs font-bold tracking-wide">Orkestra AI</span>
+              <BuildingCrestLogo className="w-[28px] h-[36px]" />
             </Link>
           ) : (
             <div
