@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { URBAN_SEED_CONTENTS } from '../src/data/urbanCurationData.ts';
 import { resolveAllowedMidtransFinishOrigin } from '../src/utils/midtrans.ts';
 import { DEFAULT_SITE_ORIGIN } from '../src/utils/seo.ts';
 import { resolveEnvValue } from './httpUtils.ts';
@@ -123,13 +124,25 @@ export async function buildSitemapXml(originInput?: string): Promise<string> {
   const staticEntries: SitemapEntry[] = [
     { loc: `${origin}/`, changefreq: 'daily', priority: '1.0' },
     { loc: `${origin}/store`, changefreq: 'daily', priority: '0.95' },
+    { loc: `${origin}/urban`, changefreq: 'daily', priority: '0.9' },
+    { loc: `${origin}/urban/fitness`, changefreq: 'weekly', priority: '0.8' },
+    { loc: `${origin}/urban/nutrition`, changefreq: 'weekly', priority: '0.8' },
+    { loc: `${origin}/urban/skincare`, changefreq: 'weekly', priority: '0.8' },
+    { loc: `${origin}/urban/style`, changefreq: 'weekly', priority: '0.8' },
+    { loc: `${origin}/urban/habits`, changefreq: 'weekly', priority: '0.8' },
     { loc: `${origin}/panduan-ukuran`, changefreq: 'monthly', priority: '0.7' },
     { loc: `${origin}/kebijakan-retur`, changefreq: 'monthly', priority: '0.6' },
     { loc: `${origin}/kebijakan-privasi`, changefreq: 'monthly', priority: '0.5' },
     { loc: `${origin}/syarat-ketentuan`, changefreq: 'monthly', priority: '0.5' },
   ];
 
-  return renderSitemapXml([...staticEntries, ...productEntries]);
+  const urbanArticleEntries: SitemapEntry[] = URBAN_SEED_CONTENTS.map((item) => ({
+    loc: `${origin}/urban/${item.pillar}/${item.slug}`,
+    changefreq: 'weekly',
+    priority: '0.75',
+  }));
+
+  return renderSitemapXml([...staticEntries, ...urbanArticleEntries, ...productEntries]);
 }
 
 export async function handleSitemapRequest(req: IncomingMessage, res: ServerResponse) {

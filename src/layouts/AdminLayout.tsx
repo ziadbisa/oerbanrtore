@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
+  BookOpen,
   ChevronRight,
   LayoutDashboard,
   LogOut,
@@ -25,6 +26,7 @@ const ADMIN_NAV_ITEMS = [
   { to: '/admin/produk', label: 'Produk & Stok', Icon: ShoppingBag },
   { to: '/admin/laporan', label: 'Laporan Penjualan', Icon: BarChart3 },
   { to: '/admin/promo', label: 'Promo', Icon: Tag },
+  { to: '/admin/curation', label: 'Kurasi Urban', Icon: BookOpen },
 ];
 
 export function AdminLayout() {

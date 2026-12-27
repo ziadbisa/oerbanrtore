@@ -362,11 +362,40 @@ export async function buildOgPayloadForPath(rawPath: string, origin: string): Pr
     { title: string; description: string; path: string; noindex?: boolean }
   > = {
     '/urban': {
-      title: `Urban — Lifestyle & Habit | ${DEFAULT_SITE_NAME}`,
+      title: `Urban — Kurasi Gaya Hidup Berbasis Bukti | ${DEFAULT_SITE_NAME}`,
       description:
-        'Ruang Urban OerbanStore untuk konten dan fitur lifestyle, habit, kesehatan & kebugaran.',
+        'Simple, Produktif, Worth It. Kurasi Fitness, Nutrition, Skincare, Style & Habits dari sumber Tier 1 & Tier 2 terverifikasi.',
       path: '/urban',
-      noindex: true,
+    },
+    '/urban/fitness': {
+      title: `Urban Fitness — Latihan Berbasis Riset | ${DEFAULT_SITE_NAME}`,
+      description:
+        'Panduan latihan berbasis bukti, progressive overload, home workout, dan pemulihan otot.',
+      path: '/urban/fitness',
+    },
+    '/urban/nutrition': {
+      title: `Urban Nutrition — Nutrisi Rasional & Menu Lokal | ${DEFAULT_SITE_NAME}`,
+      description:
+        'Panduan nutrisi berbasis riset, defisit kalori sehat, dan adaptasi menu lokal halal praktis.',
+      path: '/urban/nutrition',
+    },
+    '/urban/skincare': {
+      title: `Urban Skincare — Sains Bahan Aktif & Iklim Tropis | ${DEFAULT_SITE_NAME}`,
+      description:
+        'Rutinitas skincare minimalis 3 langkah, cek fakta sunscreen, dan sains bahan aktif dermatologi.',
+      path: '/urban/skincare',
+    },
+    '/urban/style': {
+      title: `Urban Style — Proporsi Tubuh & Capsule Wardrobe | ${DEFAULT_SITE_NAME}`,
+      description:
+        'Panduan fit pakaian, analisis warna, dan kriteria objektif memilih item dasar yang awet.',
+      path: '/urban/style',
+    },
+    '/urban/habits': {
+      title: `Urban Habits — Protokol Tidur, Fokus & Habit Stacking | ${DEFAULT_SITE_NAME}`,
+      description:
+        'Protokol cahaya sirkadian, fokus mendalam, dan kebiasaan harian berbasis sains tanpa biaya.',
+      path: '/urban/habits',
     },
     '/store': {
       title: `Store — Baju, Celana, Sepatu, Aksesori, Skincare, Parfum & Tools | ${DEFAULT_SITE_NAME}`,

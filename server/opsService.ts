@@ -16,6 +16,12 @@ import {
   type OrderNotificationEventType,
   dispatchOrderNotification,
 } from './notificationService.ts';
+import {
+  handleUrbanIngest,
+  handleUrbanRecommendations,
+  handleUrbanSynthesize,
+} from './urbanPipelineService.ts';
+import type { UrbanPillar } from '../src/utils/urbanCuration.ts';
 
 const BITESHIP_TIMEOUT_MS = 6000;
 const ERROR_ALERT_TIMEOUT_MS = 4000;
@@ -350,20 +356,39 @@ export async function handleErrorReportPayload(req: IncomingMessage, payload: Er
   return { status: 202, body: { accepted: true } };
 }
 
+function hasValidCronSecret(req: IncomingMessage): boolean {
+  const secret = resolveEnvValue(['CRON_SECRET']);
+  if (!secret) return false;
+  const token = extractBearerToken(req);
+  if (!token) return false;
+  return token === secret;
+}
+
 export async function handleOpsRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const parsedUrl = new URL(req.url || '/api/ops', 'http://localhost');
+  const queryAction = parsedUrl.searchParams.get('action') || '';
+
+  // Public deterministic GET endpoint: GET /api/ops?action=urban-recommendations
+  if (req.method === 'GET' && queryAction === 'urban-recommendations') {
+    const result = await handleUrbanRecommendations(parsedUrl.searchParams);
+    sendJson(res, result.status, result.body);
+    return;
+  }
+
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'Method Not Allowed' });
     return;
   }
 
-  const originCheck = validateSameOriginBrowserRequest(req);
-  if (originCheck.ok === false) {
-    sendJson(res, originCheck.status, { error: originCheck.error });
-    return;
+  // Allow CRON_SECRET machine-to-machine calls for urban-ingest / urban-synthesize without browser Origin
+  const isCronAuthorized = hasValidCronSecret(req);
+  if (!isCronAuthorized) {
+    const originCheck = validateSameOriginBrowserRequest(req);
+    if (originCheck.ok === false) {
+      sendJson(res, originCheck.status, { error: originCheck.error });
+      return;
+    }
   }
-
-  const parsedUrl = new URL(req.url || '/api/ops', 'http://localhost');
-  const queryAction = parsedUrl.searchParams.get('action') || '';
 
   const body = await readJsonBodyWithLimit<Record<string, unknown>>(req, 64 * 1024);
   if (body.ok === false) {
@@ -372,6 +397,42 @@ export async function handleOpsRequest(req: IncomingMessage, res: ServerResponse
   }
 
   const action = String(queryAction || body.data.action || '').trim();
+
+  if (action === 'urban-ingest') {
+    if (!isCronAuthorized) {
+      const auth = await verifyAdminBearer(req);
+      if (auth.ok === false) {
+        sendJson(res, auth.status, { error: auth.error });
+        return;
+      }
+    }
+    const pillar =
+      typeof body.data.pillar === 'string' &&
+      ['fitness', 'nutrition', 'skincare', 'style', 'habits'].includes(body.data.pillar)
+        ? (body.data.pillar as UrbanPillar)
+        : undefined;
+    const result = await handleUrbanIngest({ pillar });
+    sendJson(res, result.status, result.body);
+    return;
+  }
+
+  if (action === 'urban-synthesize') {
+    if (!isCronAuthorized) {
+      const auth = await verifyAdminBearer(req);
+      if (auth.ok === false) {
+        sendJson(res, auth.status, { error: auth.error });
+        return;
+      }
+    }
+    const rawItemId = typeof body.data.rawItemId === 'string' ? body.data.rawItemId.trim() : '';
+    if (!rawItemId) {
+      sendJson(res, 400, { error: 'rawItemId wajib diisi.' });
+      return;
+    }
+    const result = await handleUrbanSynthesize(rawItemId);
+    sendJson(res, result.status, result.body);
+    return;
+  }
 
   if (action === 'shipping-rates') {
     const result = await handleShippingRatesPayload(body.data as unknown as ShippingRatesPayload);
