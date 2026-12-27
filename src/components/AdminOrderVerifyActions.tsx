@@ -104,6 +104,7 @@ export function AdminOrderVerifyActions({ order, onVerified }: AdminOrderVerifyA
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <input
             type="text"
+            aria-label="Alasan penolakan bukti pembayaran"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Tulis alasan penolakan (mis. nominal tidak sesuai)..."

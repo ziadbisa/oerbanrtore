@@ -11,6 +11,7 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
+import { SeoHead } from '../../components/SeoHead';
 import { useStore } from '../../context/StoreContext';
 import { getSupabaseAccessToken } from '../../lib/supabase';
 import {
@@ -286,6 +287,10 @@ export function AdminProductFormPage() {
 
   return (
     <div className="flex flex-col gap-6 max-w-4xl">
+      <SeoHead
+        title={`${isEditMode ? `Edit ${name || 'Produk'}` : 'Tambah Produk Baru'} — Admin OerbanStore`}
+        noindex
+      />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link

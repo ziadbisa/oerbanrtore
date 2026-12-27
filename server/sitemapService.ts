@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolveAllowedMidtransFinishOrigin } from '../src/utils/midtrans.ts';
 import { DEFAULT_SITE_ORIGIN } from '../src/utils/seo.ts';
-import { resolveEnvValue } from './aiCsService.ts';
+import { resolveEnvValue } from './httpUtils.ts';
 
 export interface SitemapEntry {
   loc: string;

@@ -18,7 +18,14 @@ export function LookbookPage() {
     toggleRestockAlert,
     addToCart,
     showToast,
+    storeSettings,
   } = useStore();
+
+  const visibleProducts = useMemo(
+    () =>
+      storeSettings.products.hideOutOfStock ? products.filter((p) => !p.soldOut) : products,
+    [products, storeSettings.products.hideOutOfStock]
+  );
 
   const handleInspectProduct = (product: Product, preferredSize?: GarmentSize) => {
     const sizeToUse = preferredSize || selectedSize;
@@ -39,7 +46,7 @@ export function LookbookPage() {
         jsonLd={homeJsonLd}
       />
       <LookbookView
-        products={products}
+        products={visibleProducts}
         selectedSize={selectedSize}
         onSelectSize={setSelectedSize}
         wishlistIds={wishlistIds}

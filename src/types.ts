@@ -4,6 +4,7 @@ export type ActiveTab =
   | 'lookbook'
   | 'garment'
   | 'orchestra'
+  | 'wishlist'
   | 'cart'
   | 'pay'
   | 'orders'

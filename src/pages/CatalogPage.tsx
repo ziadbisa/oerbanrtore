@@ -31,6 +31,7 @@ export function CatalogPage() {
     restockAlertIds,
     toggleRestockAlert,
     addToCart,
+    storeSettings,
   } = useStore();
 
   const rawCategory = searchParams.get('kategori') as CatalogCategory | null;
@@ -51,18 +52,22 @@ export function CatalogPage() {
     setSearchParams(params, { replace: true });
   };
 
+  const hideOutOfStock = storeSettings.products.hideOutOfStock;
+
   const sortedProducts = useMemo(
     () =>
-      [...products].sort((a, b) => {
-        const aBest = a.shortTag === 'Best Seller' ? 1 : 0;
-        const bBest = b.shortTag === 'Best Seller' ? 1 : 0;
-        if (aBest !== bBest) return bBest - aBest;
-        const aSold = a.soldOut ? 1 : 0;
-        const bSold = b.soldOut ? 1 : 0;
-        if (aSold !== bSold) return aSold - bSold;
-        return b.soldCount - a.soldCount;
-      }),
-    [products]
+      [...products]
+        .filter((p) => !hideOutOfStock || !p.soldOut)
+        .sort((a, b) => {
+          const aBest = a.shortTag === 'Best Seller' ? 1 : 0;
+          const bBest = b.shortTag === 'Best Seller' ? 1 : 0;
+          if (aBest !== bBest) return bBest - aBest;
+          const aSold = a.soldOut ? 1 : 0;
+          const bSold = b.soldOut ? 1 : 0;
+          if (aSold !== bSold) return aSold - bSold;
+          return b.soldCount - a.soldCount;
+        }),
+    [products, hideOutOfStock]
   );
 
   const wishlistSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);

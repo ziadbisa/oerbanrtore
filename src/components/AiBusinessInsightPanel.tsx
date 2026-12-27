@@ -27,7 +27,13 @@ export function AiBusinessInsightPanel({ metrics, periodLabel }: AiBusinessInsig
 
   useEffect(() => {
     if (insight && resultRef.current) {
-      resultRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      resultRef.current.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'nearest',
+      });
     }
   }, [insight]);
 

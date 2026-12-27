@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { IndonesianRegionFields } from '../components/IndonesianRegionFields';
+import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 import { SavedAddress } from '../types';
@@ -119,6 +120,7 @@ export function AddressSettingsPage() {
 
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-12 bg-surface">
+      <SeoHead title="Kelola Alamat Pengiriman — OerbanStore" noindex />
       <div className="max-w-3xl mx-auto flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">

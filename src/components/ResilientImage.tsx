@@ -18,7 +18,7 @@ export function ResilientImage({
   alt,
   className = '',
   fallbackLabel,
-  loading = 'eager',
+  loading = 'lazy',
   fetchPriority,
   decoding,
   width,

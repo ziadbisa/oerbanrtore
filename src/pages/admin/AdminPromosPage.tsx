@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus, RefreshCw, Tag, Trash2 } from 'lucide-react';
+import { SeoHead } from '../../components/SeoHead';
 import { useStore } from '../../context/StoreContext';
 import { formatIDR } from '../../data/catalog';
 import {
@@ -81,6 +82,7 @@ export function AdminPromosPage() {
 
   return (
     <div className="flex flex-col gap-6 max-w-4xl">
+      <SeoHead title="Kelola Kode Promo — Admin OerbanStore" noindex />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-on-surface tracking-tight">
@@ -108,10 +110,14 @@ export function AdminPromosPage() {
         className="bg-surface-white rounded-2xl p-5 border border-border-subtle/60 shadow-xs grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
       >
         <div>
-          <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+          <label
+            htmlFor="promo-code"
+            className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5"
+          >
             Kode Promo
           </label>
           <input
+            id="promo-code"
             type="text"
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
@@ -121,10 +127,14 @@ export function AdminPromosPage() {
         </div>
 
         <div>
-          <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+          <label
+            htmlFor="promo-discount"
+            className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5"
+          >
             Diskon (%)
           </label>
           <input
+            id="promo-discount"
             type="number"
             min={1}
             max={90}
@@ -135,10 +145,14 @@ export function AdminPromosPage() {
         </div>
 
         <div>
-          <label className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
+          <label
+            htmlFor="promo-min-subtotal"
+            className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5"
+          >
             Min. Belanja (IDR)
           </label>
           <input
+            id="promo-min-subtotal"
             type="number"
             min={0}
             step={50000}

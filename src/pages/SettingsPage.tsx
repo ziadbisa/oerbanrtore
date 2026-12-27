@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   ChevronRight,
+  Heart,
   LogOut,
   MapPin,
   Package,
@@ -12,6 +13,7 @@ import {
   ShoppingBag,
   User,
 } from 'lucide-react';
+import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 
@@ -23,6 +25,7 @@ export function SettingsPage() {
     savedAddresses,
     defaultAddress,
     userOrders,
+    wishlistIds,
     cartCount,
     showToast,
   } = useStore();
@@ -35,6 +38,7 @@ export function SettingsPage() {
 
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-12 bg-surface">
+      <SeoHead title="Pengaturan & Akun — OerbanStore" noindex />
       <div className="max-w-2xl mx-auto flex flex-col gap-6">
         <div className="flex items-center gap-3">
           <button
@@ -147,6 +151,28 @@ export function SettingsPage() {
                   </span>
                   <span className="text-xs text-on-surface-variant block">
                     Countdown bayar 1 jam, upload bukti transfer, dan unduh invoice.
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-text-muted shrink-0" />
+            </Link>
+
+            <Link
+              to="/favorit"
+              className="flex items-center justify-between gap-4 p-4 sm:p-5 hover:bg-surface-container-low transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-on-surface shrink-0">
+                  <Heart className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="font-display text-sm font-bold text-on-surface block">
+                    Daftar Favorit ({wishlistIds.length})
+                  </span>
+                  <span className="text-xs text-on-surface-variant block">
+                    {wishlistIds.length > 0
+                      ? `${wishlistIds.length} produk incaran tersimpan`
+                      : 'Belum ada produk yang disimpan di favorit'}
                   </span>
                 </div>
               </div>

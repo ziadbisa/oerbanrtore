@@ -12,6 +12,7 @@ import {
   Truck,
   XCircle,
 } from 'lucide-react';
+import { SeoHead } from '../../components/SeoHead';
 import { useStore } from '../../context/StoreContext';
 import { usePaymentProofUrl } from '../../hooks/usePaymentProofUrl';
 import { syncMidtransStatus } from '../../services/midtransClient';
@@ -200,6 +201,7 @@ export function AdminOrderDetailPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <SeoHead title={`Pesanan ${order.orderNumber} — Admin OerbanStore`} noindex />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link

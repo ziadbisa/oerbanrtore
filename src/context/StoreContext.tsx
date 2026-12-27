@@ -1,13 +1,15 @@
 import { ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { CATALOG_PRODUCTS } from '../data/catalog';
 import { useAuth } from './AuthContext';
+import { useToast } from './ToastContext';
 import {
   clearUserCartDb,
   createOrderViaRpc,
   deleteUserAddressDb,
   expireOverdueOrderRpc,
-  fetchAllOrdersAdmin,
+  fetchAdminNotificationOrders,
   fetchCatalogProducts,
+  fetchStoreSettingsDb,
   fetchUserAddresses,
   fetchUserCart,
   fetchUserOrders,
@@ -34,6 +36,12 @@ import {
   SavedAddress,
   ShippingMethodId,
 } from '../types';
+import {
+  AdminStoreSettings,
+  loadAdminSettingsFromStorage,
+  mergeAdminSettings,
+  saveAdminSettingsToStorage,
+} from '../utils/adminSettings';
 import { buildRoleNotifications, computeSafeCartCount } from '../utils/notifications';
 
 const CART_STORAGE_KEY = 'oerbanstore_cart_v2';
@@ -82,7 +90,8 @@ interface StoreContextValue {
   unreadNotificationCount: number;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
-  toastMessage: string | null;
+  storeSettings: AdminStoreSettings;
+  refreshStoreSettings: () => Promise<void>;
   showToast: (msg: string) => void;
   saveBuyerProfile: (profile: BuyerProfile) => Promise<void>;
   addToCart: (product: Product, size: GarmentSize, quantity: number, selectedColor?: string) => void;
@@ -119,6 +128,7 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const { user, profile, isAdmin, isConfigured, refreshProfile } = useAuth();
+  const { showToast } = useToast();
   const prevUserIdRef = useRef<string | undefined>(user?.id);
 
   const [products, setProducts] = useState<Product[]>(CATALOG_PRODUCTS);
@@ -127,7 +137,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [catalogSource, setCatalogSource] = useState<'supabase' | 'fallback'>('fallback');
   const [catalogLoaded, setCatalogLoaded] = useState<boolean>(!isConfigured);
   const [selectedSize, setSelectedSize] = useState<GarmentSize>('L');
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [storeSettings, setStoreSettings] = useState<AdminStoreSettings>(() =>
+    loadAdminSettingsFromStorage()
+  );
+
+  const maxQtyPerItem = Math.min(10, Math.max(1, storeSettings.products.maxQtyPerItem || 10));
 
   const [checkoutMode, setCheckoutMode] = useState<CheckoutMode>(() => {
     try {
@@ -268,9 +282,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setCatalogLoaded(true);
   }, []);
 
+  const refreshStoreSettings = useCallback(async () => {
+    try {
+      const remote = await fetchStoreSettingsDb();
+      if (remote) {
+        const merged = mergeAdminSettings(remote as Partial<AdminStoreSettings>);
+        setStoreSettings(merged);
+        saveAdminSettingsToStorage(merged);
+      }
+    } catch {
+      // Keep local / default fallback settings cleanly
+    }
+  }, []);
+
   useEffect(() => {
     loadCatalog();
-  }, [loadCatalog]);
+    refreshStoreSettings();
+  }, [loadCatalog, refreshStoreSettings]);
 
   useEffect(() => {
     try {
@@ -411,7 +439,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return;
     }
     let mounted = true;
-    fetchAllOrdersAdmin().then((orders) => {
+    fetchAdminNotificationOrders(30).then((orders) => {
       if (mounted) setAdminOrders(orders);
     });
     return () => {
@@ -513,16 +541,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [latestOrder]);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-  }, []);
-
-  useEffect(() => {
-    if (!toastMessage) return;
-    const t = window.setTimeout(() => setToastMessage(null), 2600);
-    return () => window.clearTimeout(t);
-  }, [toastMessage]);
-
   const cartCount = useMemo(() => computeSafeCartCount(cartItems, products), [cartItems, products]);
 
   const clearCart = useCallback(() => {
@@ -538,88 +556,100 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [user]);
 
-  const saveBuyerProfile = async (nextProfile: BuyerProfile) => {
-    setBuyerProfile(nextProfile);
-    try {
-      localStorage.setItem(SAVED_ADDRESS_KEY, JSON.stringify(nextProfile));
-    } catch {
-      // ignore storage errors
-    }
-    if (user) {
+  const saveBuyerProfile = useCallback(
+    async (nextProfile: BuyerProfile) => {
+      setBuyerProfile(nextProfile);
       try {
-        await saveUserBuyerProfile(user.id, nextProfile);
-        await refreshProfile();
+        localStorage.setItem(SAVED_ADDRESS_KEY, JSON.stringify(nextProfile));
       } catch {
-        // non-blocking fallback
+        // ignore storage errors
       }
-    }
-    showToast('Data pembeli & alamat berhasil disimpan.');
-  };
-
-  const saveAddress = async (
-    payload: Omit<SavedAddress, 'id'> & { id?: string }
-  ): Promise<SavedAddress> => {
-    const id = payload.id || createAddressId();
-    const shouldBeDefault = payload.isDefault || savedAddresses.length === 0;
-    const nextItem: SavedAddress = {
-      ...payload,
-      id,
-      label: payload.label.trim() || 'Alamat Pengiriman',
-      isDefault: shouldBeDefault,
-    };
-
-    setSavedAddresses((prev) => {
-      const exists = prev.some((a) => a.id === id);
-      const baseList = exists ? prev.map((a) => (a.id === id ? nextItem : a)) : [...prev, nextItem];
-      if (!shouldBeDefault) return baseList;
-      return baseList.map((a) => ({ ...a, isDefault: a.id === id }));
-    });
-
-    const writeTasks: Promise<unknown>[] = [];
-    if (shouldBeDefault) {
-      writeTasks.push(saveBuyerProfile(nextItem));
-    }
-    if (user) {
-      writeTasks.push(upsertUserAddressDb(user.id, nextItem).catch(() => {}));
-    }
-    await Promise.all(writeTasks);
-    return nextItem;
-  };
-
-  const setDefaultAddress = async (addressId: string) => {
-    const target = savedAddresses.find((a) => a.id === addressId);
-    if (!target) return;
-    setSavedAddresses((prev) => prev.map((a) => ({ ...a, isDefault: a.id === addressId })));
-    await saveBuyerProfile({ ...target });
-    if (user) {
-      setDefaultUserAddressDb(user.id, addressId).catch(() => {});
-    }
-    showToast(`Alamat "${target.label}" ditetapkan sebagai alamat utama.`);
-  };
-
-  const deleteAddress = async (addressId: string) => {
-    const remaining = savedAddresses.filter((a) => a.id !== addressId);
-    let normalized = remaining;
-    if (remaining.length > 0 && !remaining.some((a) => a.isDefault)) {
-      normalized = remaining.map((a, idx) => ({ ...a, isDefault: idx === 0 }));
-    }
-    setSavedAddresses(normalized);
-    if (normalized[0]) {
-      const nextDef = normalized.find((a) => a.isDefault) || normalized[0];
-      await saveBuyerProfile(nextDef);
-    } else {
-      setBuyerProfile(null);
-      try {
-        localStorage.removeItem(SAVED_ADDRESS_KEY);
-      } catch {
-        // ignore
+      if (user) {
+        try {
+          await saveUserBuyerProfile(user.id, nextProfile);
+          await refreshProfile();
+        } catch {
+          // non-blocking fallback
+        }
       }
-    }
-    if (user) {
-      deleteUserAddressDb(user.id, addressId).catch(() => {});
-    }
-    showToast('Alamat pengiriman dihapus.');
-  };
+      showToast('Data pembeli & alamat berhasil disimpan.');
+    },
+    [user, refreshProfile, showToast]
+  );
+
+  const saveAddress = useCallback(
+    async (payload: Omit<SavedAddress, 'id'> & { id?: string }): Promise<SavedAddress> => {
+      const id = payload.id || createAddressId();
+      const shouldBeDefault = payload.isDefault || savedAddresses.length === 0;
+      const nextItem: SavedAddress = {
+        ...payload,
+        id,
+        label: payload.label.trim() || 'Alamat Pengiriman',
+        isDefault: shouldBeDefault,
+      };
+
+      setSavedAddresses((prev) => {
+        const exists = prev.some((a) => a.id === id);
+        const baseList = exists
+          ? prev.map((a) => (a.id === id ? nextItem : a))
+          : [...prev, nextItem];
+        if (!shouldBeDefault) return baseList;
+        return baseList.map((a) => ({ ...a, isDefault: a.id === id }));
+      });
+
+      const writeTasks: Promise<unknown>[] = [];
+      if (shouldBeDefault) {
+        writeTasks.push(saveBuyerProfile(nextItem));
+      }
+      if (user) {
+        writeTasks.push(upsertUserAddressDb(user.id, nextItem).catch(() => {}));
+      }
+      await Promise.all(writeTasks);
+      return nextItem;
+    },
+    [savedAddresses.length, saveBuyerProfile, user]
+  );
+
+  const setDefaultAddress = useCallback(
+    async (addressId: string) => {
+      const target = savedAddresses.find((a) => a.id === addressId);
+      if (!target) return;
+      setSavedAddresses((prev) => prev.map((a) => ({ ...a, isDefault: a.id === addressId })));
+      await saveBuyerProfile({ ...target });
+      if (user) {
+        setDefaultUserAddressDb(user.id, addressId).catch(() => {});
+      }
+      showToast(`Alamat "${target.label}" ditetapkan sebagai alamat utama.`);
+    },
+    [savedAddresses, saveBuyerProfile, user, showToast]
+  );
+
+  const deleteAddress = useCallback(
+    async (addressId: string) => {
+      const remaining = savedAddresses.filter((a) => a.id !== addressId);
+      let normalized = remaining;
+      if (remaining.length > 0 && !remaining.some((a) => a.isDefault)) {
+        normalized = remaining.map((a, idx) => ({ ...a, isDefault: idx === 0 }));
+      }
+      setSavedAddresses(normalized);
+      if (normalized[0]) {
+        const nextDef = normalized.find((a) => a.isDefault) || normalized[0];
+        await saveBuyerProfile(nextDef);
+      } else {
+        setBuyerProfile(null);
+        try {
+          localStorage.removeItem(SAVED_ADDRESS_KEY);
+        } catch {
+          // ignore
+        }
+      }
+      if (user) {
+        deleteUserAddressDb(user.id, addressId).catch(() => {});
+      }
+      showToast('Alamat pengiriman dihapus.');
+    },
+    [savedAddresses, saveBuyerProfile, user, showToast]
+  );
 
   const notifStorageKey = `${NOTIF_READ_PREFIX}${user?.id || 'guest'}_${isAdmin ? 'admin' : 'store'}`;
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>(() => {
@@ -649,8 +679,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         latestOrder,
         adminOrders,
         products,
+        lowStockThreshold: storeSettings.products.lowStockThreshold,
+        freeShippingMinSubtotal: storeSettings.orders.freeShippingMinSubtotal,
       }),
-    [user, isAdmin, userOrders, latestOrder, adminOrders, products]
+    [
+      user,
+      isAdmin,
+      userOrders,
+      latestOrder,
+      adminOrders,
+      products,
+      storeSettings.products.lowStockThreshold,
+      storeSettings.orders.freeShippingMinSubtotal,
+    ]
   );
 
   const unreadNotificationCount = useMemo(
@@ -687,100 +728,99 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   }, [notifications, notifStorageKey]);
 
-  const addToCart = (
-    product: Product,
-    size: GarmentSize,
-    quantity: number,
-    selectedColor?: string
-  ) => {
-    if (product.soldOut) return;
-    if (product.stockBySize && product.stockBySize[size] <= 0) {
-      showToast(`Stok ${product.name} ukuran ${size} sedang habis.`);
-      return;
-    }
-
-    const colorChoice = selectedColor || product.colorway;
-
-    setCartItems((prev) => {
-      const idx = prev.findIndex(
-        (i) =>
-          i.productId === product.id &&
-          i.size === size &&
-          (i.selectedColor || product.colorway) === colorChoice
-      );
-      let updatedItem: CartItem;
-      let nextCart: CartItem[];
-
-      if (idx > -1) {
-        const next = [...prev];
-        updatedItem = {
-          ...next[idx],
-          selectedColor: colorChoice,
-          quantity: Math.min(10, next[idx].quantity + quantity),
-          selected: true,
-        };
-        next[idx] = updatedItem;
-        nextCart = next;
-      } else {
-        updatedItem = {
-          productId: product.id,
-          size,
-          selectedColor: colorChoice,
-          quantity,
-          selected: true,
-        };
-        nextCart = [...prev, updatedItem];
+  const addToCart = useCallback(
+    (product: Product, size: GarmentSize, quantity: number, selectedColor?: string) => {
+      if (product.soldOut) return;
+      const sizeStock = product.stockBySize ? product.stockBySize[size] : maxQtyPerItem;
+      if (product.stockBySize && sizeStock <= 0) {
+        showToast(`Stok ${product.name} ukuran ${size} sedang habis.`);
+        return;
       }
 
-      if (user) {
-        upsertCartItemDb(user.id, updatedItem).catch(() => {});
-      }
-      return nextCart;
-    });
-    showToast(`${product.name} (${colorChoice}, ${size}) masuk ke keranjang.`);
-  };
+      const colorChoice = selectedColor || product.colorway;
+      const cap = Math.min(maxQtyPerItem, Math.max(1, sizeStock));
 
-  const startBuyNow = (
-    product: Product,
-    size: GarmentSize,
-    quantity: number,
-    selectedColor?: string
-  ) => {
-    if (product.soldOut) return;
-    setDirectBuyItem({
-      productId: product.id,
-      size,
-      selectedColor: selectedColor || product.colorway,
-      quantity,
-      selected: true,
-    });
-    setCheckoutMode('direct');
-  };
+      setCartItems((prev) => {
+        const idx = prev.findIndex(
+          (i) =>
+            i.productId === product.id &&
+            i.size === size &&
+            (i.selectedColor || product.colorway) === colorChoice
+        );
+        let updatedItem: CartItem;
+        let nextCart: CartItem[];
 
-  const toggleCartSelect = (
-    productId: string,
-    size: GarmentSize,
-    selectedColor?: string
-  ) => {
-    setCartItems((prev) =>
-      prev.map((item) => {
-        const matchColor =
-          selectedColor === undefined ||
-          (item.selectedColor || products.find((p) => p.id === productId)?.colorway) ===
-            selectedColor;
-        if (item.productId === productId && item.size === size && matchColor) {
-          const nextItem = { ...item, selected: !item.selected };
-          if (user) {
-            upsertCartItemDb(user.id, nextItem).catch(() => {});
-          }
-          return nextItem;
+        if (idx > -1) {
+          const next = [...prev];
+          updatedItem = {
+            ...next[idx],
+            selectedColor: colorChoice,
+            quantity: Math.min(cap, next[idx].quantity + quantity),
+            selected: true,
+          };
+          next[idx] = updatedItem;
+          nextCart = next;
+        } else {
+          updatedItem = {
+            productId: product.id,
+            size,
+            selectedColor: colorChoice,
+            quantity: Math.min(cap, Math.max(1, quantity)),
+            selected: true,
+          };
+          nextCart = [...prev, updatedItem];
         }
-        return item;
-      })
-    );
-  };
 
-  const toggleCartSelectAll = () => {
+        if (user) {
+          upsertCartItemDb(user.id, updatedItem).catch(() => {});
+        }
+        return nextCart;
+      });
+      showToast(`${product.name} (${colorChoice}, ${size}) masuk ke keranjang.`);
+    },
+    [maxQtyPerItem, showToast, user]
+  );
+
+  const startBuyNow = useCallback(
+    (product: Product, size: GarmentSize, quantity: number, selectedColor?: string) => {
+      if (product.soldOut) return;
+      const sizeStock = product.stockBySize ? product.stockBySize[size] : maxQtyPerItem;
+      const cap = Math.min(maxQtyPerItem, Math.max(1, sizeStock));
+      setDirectBuyItem({
+        productId: product.id,
+        size,
+        selectedColor: selectedColor || product.colorway,
+        quantity: Math.min(cap, Math.max(1, quantity)),
+        selected: true,
+      });
+      setCheckoutMode('direct');
+    },
+    [maxQtyPerItem]
+  );
+
+  const toggleCartSelect = useCallback(
+    (productId: string, size: GarmentSize, selectedColor?: string) => {
+      setCartItems((prev) =>
+        prev.map((item) => {
+          const matchColor =
+            selectedColor === undefined ||
+            (item.selectedColor || productsRef.current.find((p) => p.id === productId)?.colorway) ===
+              selectedColor;
+          if (item.productId === productId && item.size === size && matchColor) {
+            const nextItem = { ...item, selected: !item.selected };
+            if (user) {
+              upsertCartItemDb(user.id, nextItem).catch(() => {});
+            }
+            return nextItem;
+          }
+          return item;
+        })
+      );
+    },
+    [user]
+  );
+
+  const toggleCartSelectAll = useCallback(() => {
     setCartItems((prev) => {
       const allChecked = prev.length > 0 && prev.every((item) => item.selected);
       const nextSelected = !allChecked;
@@ -789,108 +829,120 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       return prev.map((item) => ({ ...item, selected: nextSelected }));
     });
-  };
+  }, [user]);
 
-  const updateCartQuantity = (
-    productId: string,
-    size: GarmentSize,
-    delta: number,
-    selectedColor?: string
-  ) => {
-    setCartItems((prev) =>
-      prev
-        .map((item) => {
-          const matchColor =
-            selectedColor === undefined ||
-            (item.selectedColor || products.find((p) => p.id === productId)?.colorway) ===
-              selectedColor;
-          if (item.productId === productId && item.size === size && matchColor) {
-            const nextQty = Math.min(10, item.quantity + delta);
-            const updated = { ...item, quantity: nextQty };
-            if (user) {
-              if (nextQty <= 0) {
-                removeCartItemDb(user.id, productId, size, item.selectedColor).catch(() => {});
-              } else {
-                upsertCartItemDb(user.id, updated).catch(() => {});
+  const updateCartQuantity = useCallback(
+    (productId: string, size: GarmentSize, delta: number, selectedColor?: string) => {
+      setCartItems((prev) =>
+        prev
+          .map((item) => {
+            const matchedProduct = productsRef.current.find((p) => p.id === productId);
+            const matchColor =
+              selectedColor === undefined ||
+              (item.selectedColor || matchedProduct?.colorway) === selectedColor;
+            if (item.productId === productId && item.size === size && matchColor) {
+              const sizeStock = matchedProduct?.stockBySize
+                ? matchedProduct.stockBySize[size]
+                : maxQtyPerItem;
+              const cap = Math.min(maxQtyPerItem, Math.max(1, sizeStock));
+              const nextQty = Math.min(cap, item.quantity + delta);
+              const updated = { ...item, quantity: nextQty };
+              if (user) {
+                if (nextQty <= 0) {
+                  removeCartItemDb(user.id, productId, size, item.selectedColor).catch(() => {});
+                } else {
+                  upsertCartItemDb(user.id, updated).catch(() => {});
+                }
               }
+              return updated;
             }
-            return updated;
-          }
-          return item;
-        })
-        .filter((item) => item.quantity > 0)
-    );
-  };
-
-  const removeCartItem = (
-    productId: string,
-    size: GarmentSize,
-    selectedColor?: string
-  ) => {
-    setCartItems((prev) =>
-      prev.filter((item) => {
-        const matchColor =
-          selectedColor === undefined ||
-          (item.selectedColor || products.find((p) => p.id === productId)?.colorway) ===
-            selectedColor;
-        return !(item.productId === productId && item.size === size && matchColor);
-      })
-    );
-    if (user) {
-      removeCartItemDb(user.id, productId, size, selectedColor).catch(() => {});
-    }
-    showToast('Item dihapus dari keranjang.');
-  };
-
-  const toggleWishlist = (productId: string) => {
-    setWishlistIds((prev) => {
-      const exists = prev.includes(productId);
-      if (user) {
-        toggleWishlistDb(user.id, productId, !exists).catch(() => {});
-      }
-      showToast(exists ? 'Dihapus dari daftar simpan.' : 'Disimpan ke daftar favorit.');
-      return exists ? prev.filter((id) => id !== productId) : [...prev, productId];
-    });
-  };
-
-  const toggleRestockAlert = (productId: string) => {
-    setRestockAlertIds((prev) => {
-      const exists = prev.includes(productId);
-      if (user) {
-        toggleRestockAlertDb(user.id, productId, !exists).catch(() => {});
-      }
-      showToast(
-        exists
-          ? 'Pengingat stok dinonaktifkan.'
-          : 'Notifikasi saat stok tersedia kembali diaktifkan.'
+            return item;
+          })
+          .filter((item) => item.quantity > 0)
       );
-      return exists ? prev.filter((id) => id !== productId) : [...prev, productId];
-    });
-  };
+    },
+    [maxQtyPerItem, user]
+  );
 
-  const completeOrder = (
-    receipt: OrderReceipt,
-    meta: { mode: CheckoutMode; paidCartKeys: string[] }
-  ) => {
-    setLatestOrder(receipt);
-    setUserOrders((prev) => [receipt, ...prev.filter((o) => o.orderNumber !== receipt.orderNumber)]);
-    if (meta.paidCartKeys.length > 0) {
+  const removeCartItem = useCallback(
+    (productId: string, size: GarmentSize, selectedColor?: string) => {
       setCartItems((prev) =>
         prev.filter((item) => {
-          const itemColor =
-            item.selectedColor || products.find((p) => p.id === item.productId)?.colorway || '';
-          const fullKey = `${item.productId}::${item.size}::${itemColor}`;
-          const shortKey = `${item.productId}::${item.size}`;
-          return !meta.paidCartKeys.includes(fullKey) && !meta.paidCartKeys.includes(shortKey);
+          const matchColor =
+            selectedColor === undefined ||
+            (item.selectedColor || productsRef.current.find((p) => p.id === productId)?.colorway) ===
+              selectedColor;
+          return !(item.productId === productId && item.size === size && matchColor);
         })
       );
-    }
-    setDirectBuyItem(null);
-    setCheckoutMode('cart');
-    setPromoCode('');
-    loadCatalog();
-    showToast(`Pesanan #${receipt.orderNumber} berhasil dibuat.`);
-  };
+      if (user) {
+        removeCartItemDb(user.id, productId, size, selectedColor).catch(() => {});
+      }
+      showToast('Item dihapus dari keranjang.');
+    },
+    [user, showToast]
+  );
+
+  const toggleWishlist = useCallback(
+    (productId: string) => {
+      setWishlistIds((prev) => {
+        const exists = prev.includes(productId);
+        if (user) {
+          toggleWishlistDb(user.id, productId, !exists).catch(() => {});
+        }
+        showToast(exists ? 'Dihapus dari daftar simpan.' : 'Disimpan ke daftar favorit.');
+        return exists ? prev.filter((id) => id !== productId) : [...prev, productId];
+      });
+    },
+    [user, showToast]
+  );
+
+  const toggleRestockAlert = useCallback(
+    (productId: string) => {
+      setRestockAlertIds((prev) => {
+        const exists = prev.includes(productId);
+        if (user) {
+          toggleRestockAlertDb(user.id, productId, !exists).catch(() => {});
+        }
+        showToast(
+          exists
+            ? 'Pengingat stok dinonaktifkan.'
+            : 'Notifikasi saat stok tersedia kembali diaktifkan.'
+        );
+        return exists ? prev.filter((id) => id !== productId) : [...prev, productId];
+      });
+    },
+    [user, showToast]
+  );
+
+  const completeOrder = useCallback(
+    (receipt: OrderReceipt, meta: { mode: CheckoutMode; paidCartKeys: string[] }) => {
+      setLatestOrder(receipt);
+      setUserOrders((prev) => [
+        receipt,
+        ...prev.filter((o) => o.orderNumber !== receipt.orderNumber),
+      ]);
+      if (meta.paidCartKeys.length > 0) {
+        setCartItems((prev) =>
+          prev.filter((item) => {
+            const itemColor =
+              item.selectedColor ||
+              productsRef.current.find((p) => p.id === item.productId)?.colorway ||
+              '';
+            const fullKey = `${item.productId}::${item.size}::${itemColor}`;
+            const shortKey = `${item.productId}::${item.size}`;
+            return !meta.paidCartKeys.includes(fullKey) && !meta.paidCartKeys.includes(shortKey);
+          })
+        );
+      }
+      setDirectBuyItem(null);
+      setCheckoutMode('cart');
+      setPromoCode('');
+      loadCatalog();
+      showToast(`Pesanan #${receipt.orderNumber} berhasil dibuat.`);
+    },
+    [loadCatalog, showToast]
+  );
 
   const expireOrder = useCallback(
     async (orderId: string) => {
@@ -924,59 +976,101 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [user]);
 
-  return (
-    <StoreContext.Provider
-      value={{
-        products,
-        catalogSource,
-        loadCatalog,
-        selectedSize,
-        setSelectedSize,
-        cartItems,
-        cartCount,
-        clearCart,
-        wishlistIds,
-        restockAlertIds,
-        buyerProfile,
-        savedAddresses,
-        defaultAddress,
-        saveAddress,
-        deleteAddress,
-        setDefaultAddress,
-        promoCode,
-        setPromoCode,
-        checkoutMode,
-        setCheckoutMode,
-        directBuyItem,
-        setDirectBuyItem,
-        userOrders,
-        latestOrder,
-        notifications,
-        readNotificationIds,
-        unreadNotificationCount,
-        markNotificationRead,
-        markAllNotificationsRead,
-        toastMessage,
-        showToast,
-        saveBuyerProfile,
-        addToCart,
-        startBuyNow,
-        toggleCartSelect,
-        toggleCartSelectAll,
-        updateCartQuantity,
-        removeCartItem,
-        toggleWishlist,
-        toggleRestockAlert,
-        submitRemoteOrder: createOrderViaRpc,
-        completeOrder,
-        expireOrder,
-        updateOrderLocal,
-        refreshOrders,
-      }}
-    >
-      {children}
-    </StoreContext.Provider>
+  const contextValue = useMemo<StoreContextValue>(
+    () => ({
+      products,
+      catalogSource,
+      loadCatalog,
+      selectedSize,
+      setSelectedSize,
+      cartItems,
+      cartCount,
+      clearCart,
+      wishlistIds,
+      restockAlertIds,
+      buyerProfile,
+      savedAddresses,
+      defaultAddress,
+      saveAddress,
+      deleteAddress,
+      setDefaultAddress,
+      promoCode,
+      setPromoCode,
+      checkoutMode,
+      setCheckoutMode,
+      directBuyItem,
+      setDirectBuyItem,
+      userOrders,
+      latestOrder,
+      notifications,
+      readNotificationIds,
+      unreadNotificationCount,
+      markNotificationRead,
+      markAllNotificationsRead,
+      storeSettings,
+      refreshStoreSettings,
+      showToast,
+      saveBuyerProfile,
+      addToCart,
+      startBuyNow,
+      toggleCartSelect,
+      toggleCartSelectAll,
+      updateCartQuantity,
+      removeCartItem,
+      toggleWishlist,
+      toggleRestockAlert,
+      submitRemoteOrder: createOrderViaRpc,
+      completeOrder,
+      expireOrder,
+      updateOrderLocal,
+      refreshOrders,
+    }),
+    [
+      products,
+      catalogSource,
+      loadCatalog,
+      selectedSize,
+      cartItems,
+      cartCount,
+      clearCart,
+      wishlistIds,
+      restockAlertIds,
+      buyerProfile,
+      savedAddresses,
+      defaultAddress,
+      saveAddress,
+      deleteAddress,
+      setDefaultAddress,
+      promoCode,
+      checkoutMode,
+      directBuyItem,
+      userOrders,
+      latestOrder,
+      notifications,
+      readNotificationIds,
+      unreadNotificationCount,
+      markNotificationRead,
+      markAllNotificationsRead,
+      storeSettings,
+      refreshStoreSettings,
+      showToast,
+      saveBuyerProfile,
+      addToCart,
+      startBuyNow,
+      toggleCartSelect,
+      toggleCartSelectAll,
+      updateCartQuantity,
+      removeCartItem,
+      toggleWishlist,
+      toggleRestockAlert,
+      completeOrder,
+      expireOrder,
+      updateOrderLocal,
+      refreshOrders,
+    ]
   );
+
+  return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }
 
 export function useStore() {

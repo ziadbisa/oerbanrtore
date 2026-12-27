@@ -4,6 +4,7 @@ import { AdminSecurityTab } from '../../components/admin/settings/AdminSecurityT
 import { OrderShippingSettingsTab } from '../../components/admin/settings/OrderShippingSettingsTab';
 import { ProductStockSettingsTab } from '../../components/admin/settings/ProductStockSettingsTab';
 import { StorefrontSettingsTab } from '../../components/admin/settings/StorefrontSettingsTab';
+import { SeoHead } from '../../components/SeoHead';
 import { useStore } from '../../context/StoreContext';
 import { fetchStoreSettingsDb, saveStoreSettingsDb } from '../../services/supabaseApi';
 import {
@@ -49,7 +50,7 @@ const SETTINGS_TABS: Array<{
 ];
 
 export function AdminSettingsPage() {
-  const { showToast } = useStore();
+  const { showToast, refreshStoreSettings } = useStore();
   const [activeTab, setActiveTab] = useState<SettingsTabId>('storefront');
   const [settings, setSettings] = useState<AdminStoreSettings>(() => loadAdminSettingsFromStorage());
   const [saving, setSaving] = useState(false);
@@ -88,6 +89,7 @@ export function AdminSettingsPage() {
     try {
       saveAdminSettingsToStorage(settings);
       await saveStoreSettingsDb(settings);
+      await refreshStoreSettings();
       showToast('Pengaturan toko berhasil disimpan.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Pengaturan tersimpan secara lokal.');
@@ -117,6 +119,7 @@ export function AdminSettingsPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <SeoHead title="Pengaturan Toko & Admin — Admin OerbanStore" noindex />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-on-surface tracking-tight">

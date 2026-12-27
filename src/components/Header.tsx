@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { LayoutDashboard, LogIn, Search, Settings, ShoppingBag } from 'lucide-react';
+import { Heart, LayoutDashboard, LogIn, Search, Settings, ShoppingBag } from 'lucide-react';
 import { ActiveTab } from '../types';
 import { BuildingCrestLogo } from './BuildingCrestLogo';
 import { NotificationBell } from './NotificationBell';
@@ -8,6 +8,7 @@ interface HeaderProps {
   activeTab: ActiveTab;
   onSelectTab?: (tab: ActiveTab) => void;
   cartCount: number;
+  wishlistCount?: number;
   onOpenCartDrawer?: () => void;
   onOpenSearch?: () => void;
   isAuthenticated: boolean;
@@ -19,6 +20,7 @@ interface HeaderProps {
 export function Header({
   activeTab,
   cartCount,
+  wishlistCount = 0,
   isAuthenticated,
   isAdmin,
 }: HeaderProps) {
@@ -105,6 +107,31 @@ export function Header({
           </Link>
 
           <NotificationBell />
+
+          <Link
+            to="/favorit"
+            aria-label={`Daftar Favorit (${wishlistCount} produk)`}
+            title="Daftar Favorit"
+            aria-current={activeTab === 'wishlist' ? 'page' : undefined}
+            className={`relative w-10 h-10 flex items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
+              activeTab === 'wishlist'
+                ? 'bg-primary text-on-primary'
+                : 'text-on-surface hover:bg-surface-container'
+            }`}
+          >
+            <Heart className="w-5 h-5" strokeWidth={1.8} aria-hidden="true" />
+            {wishlistCount > 0 && (
+              <span
+                className={`absolute top-1 right-1 min-w-[17px] h-[17px] px-1 rounded-full font-mono text-[10px] font-bold flex items-center justify-center tabular-nums ${
+                  activeTab === 'wishlist'
+                    ? 'bg-volt-accent text-primary'
+                    : 'bg-primary text-on-primary'
+                }`}
+              >
+                {wishlistCount}
+              </span>
+            )}
+          </Link>
 
           <Link
             to="/keranjang"

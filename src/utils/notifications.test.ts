@@ -116,3 +116,41 @@ test('buildRoleNotifications returns guest promo/system items and admin verify/s
   assert.equal(adminNotifs.some((n) => n.id === 'admin-verify-OER-2026-9999'), true);
   assert.equal(adminNotifs.some((n) => n.category === 'stock'), true);
 });
+
+test('buildRoleNotifications respects custom lowStockThreshold and freeShippingMinSubtotal', () => {
+  const customGuest = buildRoleNotifications({
+    isAuthenticated: false,
+    isAdmin: false,
+    userOrders: [],
+    latestOrder: null,
+    products: SAMPLE_PRODUCTS,
+    freeShippingMinSubtotal: 750000,
+  });
+  const shippingNotif = customGuest.find((n) => n.id === 'store-system-shipping');
+  assert.ok(shippingNotif?.message.includes('750.000'));
+
+  // With threshold 5, both sample products have at least one size <= 5; with threshold 1, only 1 does
+  const adminHighThreshold = buildRoleNotifications({
+    isAuthenticated: true,
+    isAdmin: true,
+    userOrders: [],
+    latestOrder: null,
+    adminOrders: [],
+    products: SAMPLE_PRODUCTS,
+    lowStockThreshold: 5,
+  });
+  const stockNotifsHigh = adminHighThreshold.filter((n) => n.category === 'stock');
+  assert.equal(stockNotifsHigh.length, 2);
+
+  const adminLowThreshold = buildRoleNotifications({
+    isAuthenticated: true,
+    isAdmin: true,
+    userOrders: [],
+    latestOrder: null,
+    adminOrders: [],
+    products: SAMPLE_PRODUCTS,
+    lowStockThreshold: 1,
+  });
+  const stockNotifsLow = adminLowThreshold.filter((n) => n.category === 'stock');
+  assert.equal(stockNotifsLow.length, 1);
+});

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { getSupabaseAccessToken } from '../lib/supabase';
 import {
   AI_CHAT_MAX_MESSAGES,
@@ -115,8 +116,10 @@ export function AiCustomerServiceWidget() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
-  const { products, buyerProfile } = useStore();
+  const { products, buyerProfile, storeSettings } = useStore();
   const isMember = Boolean(user);
+  const storeWaNumber =
+    normalizeIndonesianWhatsApp(storeSettings.storefront.whatsappCs) || STORE_WHATSAPP_NUMBER;
 
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_WELCOME_MESSAGE]);
@@ -152,6 +155,9 @@ export function AiCustomerServiceWidget() {
 
   const hasActiveQuotaCountdown = Boolean(quotaRecord && quotaRecord.count > 0);
   const launcherRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useFocusTrap(isOpen, dialogRef);
 
   useEffect(() => {
     if (!isOpen || !hasActiveQuotaCountdown) return;
@@ -174,7 +180,10 @@ export function AiCustomerServiceWidget() {
 
   useEffect(() => {
     if (isOpen) {
-      listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      listEndRef.current?.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
     }
   }, [messages, isOpen, sending]);
 
@@ -336,10 +345,13 @@ export function AiCustomerServiceWidget() {
       {/* Floating Chat Window */}
       {isOpen && (
         <div
+          ref={dialogRef}
           id="ai-cs-dialog"
           role="dialog"
+          aria-modal="true"
           aria-labelledby="ai-cs-dialog-title"
-          className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[390px] h-[520px] max-h-[calc(100vh-7rem)] bg-surface-white rounded-2xl border border-border-subtle shadow-2xl flex flex-col overflow-hidden"
+          tabIndex={-1}
+          className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[390px] h-[520px] max-h-[calc(100vh-7rem)] bg-surface-white rounded-2xl border border-border-subtle shadow-2xl flex flex-col overflow-hidden outline-none"
         >
           {/* Header */}
           <div className="px-4 py-3 bg-primary text-on-primary flex items-center justify-between gap-2 shrink-0 relative z-10">
@@ -427,7 +439,7 @@ export function AiCustomerServiceWidget() {
                 </Link>
               </div>
               <a
-                href={`https://wa.me/${STORE_WHATSAPP_NUMBER}`}
+                href={`https://wa.me/${storeWaNumber}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-[11px] font-semibold text-emerald-primary hover:underline inline-flex items-center gap-1 pt-1"
@@ -536,7 +548,7 @@ export function AiCustomerServiceWidget() {
                 }
                 setWaError(null);
                 const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.text;
-                const url = buildWhatsAppHandoffUrl(STORE_WHATSAPP_NUMBER, normalized, lastUserMsg);
+                const url = buildWhatsAppHandoffUrl(storeWaNumber, normalized, lastUserMsg);
                 setWaHandoffUrl(url);
                 window.open(url, '_blank', 'noopener,noreferrer');
               }}

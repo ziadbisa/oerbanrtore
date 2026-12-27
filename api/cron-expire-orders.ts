@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { resolveEnvValue, sendJson } from '../server/aiCsService.ts';
+import { resolveEnvValue, sendJson } from '../server/httpUtils.ts';
 
 function isValidCronSecret(provided: string, expected: string): boolean {
   const a = Buffer.from(provided, 'utf8');

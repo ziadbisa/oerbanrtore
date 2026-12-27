@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, Minus, Plus, ShoppingBag, Tag, Trash2 } from 'lucide-react';
 import { formatIDR } from '../data/catalog';
 import { CartItem, GarmentSize, Product } from '../types';
@@ -15,6 +16,7 @@ interface CartViewProps {
   items: CartItem[];
   promoCode: string;
   freeShippingThreshold?: number;
+  maxQtyPerItem?: number;
   onApplyPromoCode: (code: string) => void;
   onValidatePromo?: (
     code: string,
@@ -40,6 +42,7 @@ export function CartView(props: CartViewProps) {
     items,
     promoCode,
     freeShippingThreshold = FREE_SHIPPING_THRESHOLD,
+    maxQtyPerItem = 10,
     onApplyPromoCode,
     onValidatePromo,
     onToggleSelect,
@@ -250,7 +253,8 @@ export function CartView(props: CartViewProps) {
                       ? 0
                       : 10;
                   const itemOutOfStock = Boolean(product.soldOut) || sizeStock <= 0;
-                  const maxQty = Math.min(10, Math.max(0, sizeStock));
+                  const maxQty = Math.min(Math.max(1, maxQtyPerItem), Math.max(0, sizeStock));
+                  const productUrl = `/produk/${product.slug}?size=${size}`;
                   return (
                   <div
                     key={`${product.id}-${size}-${colorLabel}`}
@@ -281,7 +285,11 @@ export function CartView(props: CartViewProps) {
                       </span>
                     </label>
 
-                    <div className="w-20 aspect-[3/4] rounded-lg overflow-hidden bg-surface-container shrink-0">
+                    <Link
+                      to={productUrl}
+                      aria-label={`Lihat detail ${product.name}`}
+                      className="w-20 aspect-[3/4] rounded-lg overflow-hidden bg-surface-container shrink-0 block focus-visible:outline-2 focus-visible:outline-primary"
+                    >
                       <ResilientImage
                         src={product.image}
                         alt={product.imageAlt}
@@ -291,7 +299,7 @@ export function CartView(props: CartViewProps) {
                         }`}
                         fallbackLabel={product.name}
                       />
-                    </div>
+                    </Link>
 
                     <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
                       <div className="flex items-start justify-between gap-2">
@@ -301,7 +309,12 @@ export function CartView(props: CartViewProps) {
                               selected ? 'text-on-surface' : 'text-on-surface-variant'
                             }`}
                           >
-                            {product.name}
+                            <Link
+                              to={productUrl}
+                              className="hover:text-primary hover:underline transition-colors"
+                            >
+                              {product.name}
+                            </Link>
                           </h3>
                           <div className="flex items-center gap-2 font-mono text-[11px] text-text-muted mt-0.5">
                             <span>{formatVariantSizeLabel(product, size)}</span>

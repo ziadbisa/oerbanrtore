@@ -1,10 +1,23 @@
 import { Link } from 'react-router-dom';
+import { useStore } from '../context/StoreContext';
+import { normalizeIndonesianWhatsApp } from '../utils/aiChatUtils';
 
-const STORE_WHATSAPP_NUMBER =
+const FALLBACK_WHATSAPP_NUMBER =
   (import.meta.env.VITE_STORE_WHATSAPP_NUMBER as string | undefined)?.replace(/[^\d]/g, '') ||
   '6281234567890';
 
+function normalizeSocialHandle(handle: string | undefined, fallback: string): string {
+  const cleaned = (handle || '').trim().replace(/^@+/, '').replace(/[^a-zA-Z0-9._-]/g, '');
+  return cleaned || fallback;
+}
+
 export function StorefrontFooter() {
+  const { storeSettings } = useStore();
+  const { whatsappCs, instagramHandle, tiktokHandle } = storeSettings.storefront;
+  const waNumber = normalizeIndonesianWhatsApp(whatsappCs) || FALLBACK_WHATSAPP_NUMBER;
+  const igSlug = normalizeSocialHandle(instagramHandle, 'oerbanstore');
+  const ttSlug = normalizeSocialHandle(tiktokHandle, 'oerbanstore');
+
   return (
     <footer className="w-full px-4 sm:px-6 lg:px-10 py-10 bg-surface-container-low border-t border-border-subtle mt-auto">
       <div className="max-w-6xl mx-auto flex flex-col gap-6">
@@ -34,6 +47,12 @@ export function StorefrontFooter() {
                 Bantuan
               </span>
               <Link
+                to="/favorit"
+                className="text-sm text-on-surface-variant hover:text-primary transition-colors text-left"
+              >
+                Daftar Favorit
+              </Link>
+              <Link
                 to="/panduan-ukuran"
                 className="text-sm text-on-surface-variant hover:text-primary transition-colors text-left"
               >
@@ -58,23 +77,23 @@ export function StorefrontFooter() {
                 Komunitas &amp; Kontak
               </span>
               <a
-                href="https://www.instagram.com/oerbanstore"
+                href={`https://www.instagram.com/${igSlug}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-sm text-on-surface-variant hover:text-primary transition-colors text-left"
               >
-                Instagram @oerbanstore
+                Instagram @{igSlug}
               </a>
               <a
-                href="https://www.tiktok.com/@oerbanstore"
+                href={`https://www.tiktok.com/@${ttSlug}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-sm text-on-surface-variant hover:text-primary transition-colors text-left"
               >
-                TikTok @oerbanstore
+                TikTok @{ttSlug}
               </a>
               <a
-                href={`https://wa.me/${STORE_WHATSAPP_NUMBER}`}
+                href={`https://wa.me/${waNumber}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-sm text-on-surface-variant hover:text-primary transition-colors text-left"

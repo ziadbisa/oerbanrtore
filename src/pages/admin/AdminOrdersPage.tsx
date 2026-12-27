@@ -1,59 +1,78 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FileText, RefreshCw, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileText, RefreshCw, Search } from 'lucide-react';
 import { AdminOrderVerifyActions } from '../../components/AdminOrderVerifyActions';
-import { expireAllOverdueOrdersAdminRpc, fetchAllOrdersAdmin } from '../../services/supabaseApi';
+import { SeoHead } from '../../components/SeoHead';
+import {
+  expireAllOverdueOrdersAdminRpc,
+  fetchOrdersPageAdmin,
+} from '../../services/supabaseApi';
 import { OrderReceipt } from '../../types';
 import { formatIDR } from '../../utils/formatters';
 import { getOrderStatusMeta, getPaymentStatusMeta } from '../../utils/orderStatus';
 
+const ORDERS_PER_PAGE = 20;
+
 export function AdminOrdersPage() {
   const [orders, setOrders] = useState<OrderReceipt[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
-  const [filterPayment, setFilterPayment] = useState<'all' | 'awaiting_verification' | 'unpaid' | 'paid'>('all');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [filterPayment, setFilterPayment] = useState<
+    'all' | 'awaiting_verification' | 'unpaid' | 'paid' | 'refunded'
+  >('all');
 
-  const loadOrders = async () => {
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setDebouncedQuery(query);
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [query]);
+
+  const loadOrders = useCallback(async (runExpireSweep = false) => {
     setLoading(true);
     try {
-      await expireAllOverdueOrdersAdminRpc().catch(() => 0);
-      const data = await fetchAllOrdersAdmin();
-      setOrders(data);
+      if (runExpireSweep) {
+        await expireAllOverdueOrdersAdminRpc().catch(() => 0);
+      }
+      const res = await fetchOrdersPageAdmin({
+        page,
+        pageSize: ORDERS_PER_PAGE,
+        paymentFilter: filterPayment,
+        query: debouncedQuery,
+      });
+      setOrders(res.orders);
+      setTotalCount(res.totalCount);
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, filterPayment, debouncedQuery]);
 
   useEffect(() => {
-    loadOrders();
-  }, []);
+    loadOrders(page === 1 && !debouncedQuery && filterPayment === 'all');
+  }, [loadOrders, page, debouncedQuery, filterPayment]);
 
-  const filtered = orders.filter((o) => {
-    if (filterPayment !== 'all' && o.paymentStatus !== filterPayment) return false;
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      o.orderNumber.toLowerCase().includes(q) ||
-      o.customerName.toLowerCase().includes(q) ||
-      o.phone.toLowerCase().includes(q)
-    );
-  });
+  const totalPages = Math.max(1, Math.ceil(totalCount / ORDERS_PER_PAGE));
 
   return (
     <div className="flex flex-col gap-5">
+      <SeoHead title="Kelola Pesanan — Admin OerbanStore" noindex />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-on-surface tracking-tight">
-            Daftar Pesanan ({filtered.length})
+            Daftar Pesanan ({totalCount})
           </h1>
           <p className="text-xs sm:text-sm text-on-surface-variant">
-            Klik pesanan untuk memverifikasi bukti transfer atau mengubah status pengiriman.
+            Klik pesanan untuk memverifikasi bukti transfer, input resi kurir, atau mengubah status.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={loadOrders}
+          onClick={() => loadOrders(true)}
           disabled={loading}
           className="h-10 px-4 rounded-xl bg-surface-white border border-border-subtle font-display text-xs font-bold inline-flex items-center gap-2 hover:bg-surface-container"
         >
@@ -76,20 +95,24 @@ export function AdminOrdersPage() {
           />
         </div>
 
-        <div className="flex items-center gap-1.5" role="group" aria-label="Filter status pembayaran">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter status pembayaran">
           {(
             [
               { id: 'all', label: 'Semua' },
               { id: 'awaiting_verification', label: 'Perlu Verifikasi' },
               { id: 'unpaid', label: 'Belum Lunas' },
               { id: 'paid', label: 'Lunas' },
+              { id: 'refunded', label: 'Refund' },
             ] as const
           ).map((tab) => (
             <button
               key={tab.id}
               type="button"
               aria-pressed={filterPayment === tab.id}
-              onClick={() => setFilterPayment(tab.id)}
+              onClick={() => {
+                setFilterPayment(tab.id);
+                setPage(1);
+              }}
               className={`h-10 px-3.5 rounded-xl font-display text-xs font-bold transition-colors ${
                 filterPayment === tab.id
                   ? 'bg-primary text-white'
@@ -102,13 +125,13 @@ export function AdminOrdersPage() {
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {orders.length === 0 ? (
         <div className="bg-surface-white rounded-2xl p-10 text-center border border-border-subtle/60 text-sm text-on-surface-variant">
           {loading ? 'Memuat daftar pesanan...' : 'Tidak ada pesanan yang cocok dengan filter.'}
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          {filtered.map((order) => (
+          {orders.map((order) => (
             <div
               key={order.orderNumber}
               className="bg-surface-white rounded-2xl p-4 sm:p-5 border border-border-subtle/60 shadow-xs flex flex-col gap-3"
@@ -166,10 +189,43 @@ export function AdminOrdersPage() {
                 </div>
               </div>
 
-              <AdminOrderVerifyActions order={order} onVerified={loadOrders} />
+              <AdminOrderVerifyActions order={order} onVerified={() => loadOrders(false)} />
             </div>
           ))}
         </div>
+      )}
+
+      {/* Pagination Controls */}
+      {totalPages > 1 && (
+        <nav
+          aria-label="Navigasi Halaman Pesanan"
+          className="flex flex-wrap items-center justify-between gap-3 bg-surface-white rounded-2xl p-3.5 border border-border-subtle/60"
+        >
+          <span className="font-mono text-xs text-text-muted">
+            Halaman <strong className="text-on-surface">{page}</strong> dari{' '}
+            <strong className="text-on-surface">{totalPages}</strong> ({totalCount} pesanan)
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="h-9 px-3 rounded-xl border border-border-subtle bg-surface-white hover:bg-surface-container font-display text-xs font-bold inline-flex items-center gap-1 disabled:opacity-45"
+            >
+              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+              <span>Sebelumnya</span>
+            </button>
+            <button
+              type="button"
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="h-9 px-3 rounded-xl border border-border-subtle bg-surface-white hover:bg-surface-container font-display text-xs font-bold inline-flex items-center gap-1 disabled:opacity-45"
+            >
+              <span>Berikutnya</span>
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </nav>
       )}
     </div>
   );

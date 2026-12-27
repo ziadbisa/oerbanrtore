@@ -16,7 +16,7 @@ import {
   readJsonBodyWithLimit,
   resolveEnvValue,
   sendJson,
-} from './aiCsService.ts';
+} from './httpUtils.ts';
 
 interface MidtransConfig {
   serverKey: string;

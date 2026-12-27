@@ -16,6 +16,8 @@ export interface BuildNotificationsParams {
   latestOrder: OrderReceipt | null;
   adminOrders?: OrderReceipt[];
   products: Product[];
+  lowStockThreshold?: number;
+  freeShippingMinSubtotal?: number;
 }
 
 /**
@@ -44,6 +46,8 @@ export function buildRoleNotifications({
   latestOrder,
   adminOrders = [],
   products,
+  lowStockThreshold = 2,
+  freeShippingMinSubtotal = 500000,
 }: BuildNotificationsParams): AppNotification[] {
   const items: AppNotification[] = [];
 
@@ -76,15 +80,16 @@ export function buildRoleNotifications({
       });
     }
 
+    const safeLowThreshold = Math.max(0, lowStockThreshold);
     const lowStockProducts = products.filter(
       (p) =>
         p.isActive !== false &&
         p.stockBySize &&
-        Object.values(p.stockBySize).some((qty) => qty <= 2)
+        Object.values(p.stockBySize).some((qty) => qty <= safeLowThreshold)
     );
     lowStockProducts.slice(0, 4).forEach((prod) => {
       const lowSizes = Object.entries(prod.stockBySize || {})
-        .filter(([, qty]) => qty <= 2)
+        .filter(([, qty]) => qty <= safeLowThreshold)
         .map(([sz, qty]) => `${sz}:${qty}`)
         .join(', ');
       items.push({
@@ -156,7 +161,7 @@ export function buildRoleNotifications({
   items.push({
     id: 'store-system-shipping',
     title: 'Gratis Ongkir & Tukar Size 7 Hari',
-    message: 'Bebas ongkir reguler min. Rp 500.000 dan garansi tukar ukuran tanpa ribet.',
+    message: `Bebas ongkir reguler min. Rp ${freeShippingMinSubtotal.toLocaleString('id-ID')} dan garansi tukar ukuran pakaian 7 hari.`,
     category: 'system',
     createdAt: 'Info Toko',
     linkTo: '/panduan-ukuran',

@@ -11,17 +11,19 @@ import {
 } from 'lucide-react';
 import { AdminOrderVerifyActions } from '../../components/AdminOrderVerifyActions';
 import { AiBusinessInsightPanel } from '../../components/AiBusinessInsightPanel';
+import { SeoHead } from '../../components/SeoHead';
+import { useStore } from '../../context/StoreContext';
 import {
   fetchAllOrdersAdmin,
   fetchAllProductsAdmin,
   fetchPromoCodesAdmin,
 } from '../../services/supabaseApi';
 import { OrderReceipt, Product, PromoCodeRecord } from '../../types';
-import { loadAdminSettingsFromStorage } from '../../utils/adminSettings';
 import { formatIDR } from '../../utils/formatters';
 import { computeSalesReportMetrics } from '../../utils/salesReport';
 
 export function AdminDashboardPage() {
+  const { storeSettings } = useStore();
   const [orders, setOrders] = useState<OrderReceipt[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [promos, setPromos] = useState<PromoCodeRecord[]>([]);
@@ -50,8 +52,7 @@ export function AdminDashboardPage() {
   const awaitingVerification = orders.filter((o) => o.paymentStatus === 'awaiting_verification');
   const paidOrders = orders.filter((o) => o.paymentStatus === 'paid');
   const totalRevenue = paidOrders.reduce((s, o) => s + o.totalAmount, 0);
-  const adminSettings = useMemo(() => loadAdminSettingsFromStorage(), []);
-  const lowStockThreshold = adminSettings.products.lowStockThreshold || 2;
+  const lowStockThreshold = storeSettings.products.lowStockThreshold || 2;
   const lowStockCount = products.filter((p) =>
     Object.values(p.stockBySize || {}).some((qty) => qty <= lowStockThreshold)
   ).length;
@@ -62,6 +63,7 @@ export function AdminDashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <SeoHead title="Dashboard — Admin OerbanStore" noindex />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-on-surface tracking-tight">
@@ -120,7 +122,7 @@ export function AdminDashboardPage() {
             {products.length} SKU
           </div>
           <span className="text-xs text-crimson-danger font-medium mt-2 block">
-            {lowStockCount} produk stok menipis (≤ {adminSettings.products.lowStockThreshold})
+            {lowStockCount} produk stok menipis (≤ {lowStockThreshold})
           </span>
         </div>
 

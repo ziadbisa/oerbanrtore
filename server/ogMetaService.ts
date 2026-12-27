@@ -17,7 +17,7 @@ import {
   inferImageMimeType,
   truncateMetaDescription,
 } from '../src/utils/seo.ts';
-import { resolveEnvValue } from './aiCsService.ts';
+import { resolveEnvValue } from './httpUtils.ts';
 
 interface StaticSeedProduct {
   id: string;

@@ -76,7 +76,10 @@ export function LookbookView({
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
     }
   };
 
@@ -84,82 +87,50 @@ export function LookbookView({
     <div className="flex flex-col w-full">
       {/* HERO LOOKBOOK SECTION */}
       <section className="relative w-full bg-primary text-on-primary overflow-hidden">
-        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 items-stretch">
-          {/* Desktop Left Editorial Column / Mobile Overlay Content */}
-          <div className="relative w-full lg:col-span-7 aspect-[4/5] sm:aspect-[16/10] lg:aspect-auto lg:min-h-[560px] flex flex-col justify-end p-4 sm:p-8 lg:p-12 order-1 lg:order-2 overflow-hidden">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 items-stretch relative">
+          {/* Hero Visual: spans full mobile card via col-start-1 row-start-1, and sits on right 7 cols on desktop */}
+          <div className="col-start-1 row-start-1 lg:col-start-6 lg:col-span-7 relative w-full aspect-[4/5] sm:aspect-[16/10] lg:aspect-auto lg:min-h-[560px] overflow-hidden">
             <ResilientImage
               src={HERO_LOOKBOOK_IMAGE}
               alt="Model streetwear mengenakan kaos boxy charcoal dan celana kargo OerbanStore"
               width={1200}
               height={1500}
+              loading="eager"
               fetchPriority="high"
               className="absolute inset-0 w-full h-full object-cover object-center"
               fallbackLabel="OerbanStore"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-primary via-primary/55 to-transparent lg:bg-gradient-to-r lg:from-primary/70 lg:via-transparent lg:to-transparent" />
-
-            {/* Mobile-only Hero Overlay Copy (aria-hidden so DOM has exactly one semantic H1) */}
-            <div aria-hidden="true" className="relative z-10 flex flex-col gap-3 lg:hidden">
-              <span className="self-start px-2.5 py-1 rounded-full bg-volt-accent text-primary font-mono text-[10px] font-bold uppercase tracking-wider">
-                Lifestyle &amp; Habit
-              </span>
-              <p className="font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-surface-white leading-[0.95] text-balance">
-                REBUT GAYA LO.
-              </p>
-              <p className="text-sm text-surface-container-highest/90 line-clamp-2 max-w-md">
-                Bukan hanya beli barang, tapi juga perubahan.
-              </p>
-              <div className="flex items-center gap-2.5 pt-2">
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onClick={() => scrollToSection('katalog-section')}
-                  className="flex-1 h-12 px-4 bg-surface-white text-primary rounded-xl font-display text-sm font-bold flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-transform whitespace-nowrap"
-                >
-                  <span>Belanja Sekarang</span>
-                  <ArrowDown className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onClick={() => scrollToSection('size-spotlight')}
-                  className="h-12 px-4 bg-surface-white/15 backdrop-blur-md text-surface-white rounded-xl font-display text-sm font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition-transform whitespace-nowrap shrink-0"
-                >
-                  <Ruler className="w-4 h-4 text-volt-accent" />
-                  <span>Cek Ukuran</span>
-                </button>
-              </div>
-            </div>
           </div>
 
-          {/* Primary Semantic Hero Copy Panel (single H1 in DOM) */}
-          <div className="sr-only lg:not-sr-only lg:flex lg:col-span-5 flex-col justify-between p-12 bg-primary text-on-primary order-1">
-            <div className="flex flex-col gap-5 my-auto py-8">
-              <span className="self-start px-3 py-1 rounded-full bg-volt-accent text-primary font-mono text-[11px] font-bold uppercase tracking-wider">
+          {/* Single Semantic Hero Copy Panel (responsive overlay on mobile, left editorial panel on desktop) */}
+          <div className="col-start-1 row-start-1 lg:col-start-1 lg:col-span-5 relative z-10 flex flex-col justify-end lg:justify-between p-4 sm:p-8 lg:p-12 lg:bg-primary text-on-primary">
+            <div className="flex flex-col gap-3 lg:gap-5 lg:my-auto lg:py-8">
+              <span className="self-start px-2.5 py-1 lg:px-3 rounded-full bg-volt-accent text-primary font-mono text-[10px] lg:text-[11px] font-bold uppercase tracking-wider">
                 Lifestyle &amp; Habit
               </span>
-              <h1 className="font-display text-5xl xl:text-6xl font-bold uppercase tracking-tight text-surface-white leading-[0.95] text-balance">
-                <span className="sr-only">OerbanStore Streetwear Heavyweight Indonesia — </span>
+              <h1 className="font-display text-4xl sm:text-5xl xl:text-6xl font-bold uppercase tracking-tight text-surface-white leading-[0.95] text-balance">
+                <span className="sr-only">OerbanStore Multi-Category Lifestyle Store Indonesia — </span>
                 REBUT GAYA LO.
               </h1>
-              <p className="text-base text-surface-container-highest/85 leading-relaxed max-w-md">
+              <p className="text-sm lg:text-base text-surface-container-highest/90 lg:text-surface-container-highest/85 leading-relaxed max-w-md">
                 Bukan hanya beli barang, tapi juga perubahan.
               </p>
-              <div className="flex items-center gap-3 pt-2">
+              <div className="flex items-center gap-2.5 lg:gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => scrollToSection('katalog-section')}
-                  className="h-12 px-6 bg-surface-white text-primary rounded-xl font-display text-sm font-bold flex items-center justify-center gap-2 shadow-lg hover:bg-volt-accent transition-colors active:scale-95 whitespace-nowrap"
+                  className="flex-1 lg:flex-none h-12 px-4 lg:px-6 bg-surface-white text-primary rounded-xl font-display text-sm font-bold flex items-center justify-center gap-2 shadow-lg hover:bg-volt-accent active:scale-95 transition-all whitespace-nowrap"
                 >
                   <span>Belanja Sekarang</span>
-                  <ArrowDown className="w-4 h-4" />
+                  <ArrowDown className="w-4 h-4" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onClick={() => scrollToSection('size-spotlight')}
-                  className="h-12 px-5 bg-surface-white/10 text-surface-white rounded-xl font-display text-sm font-semibold flex items-center justify-center gap-2 hover:bg-surface-white/20 transition-colors active:scale-95 whitespace-nowrap"
+                  className="h-12 px-4 lg:px-5 bg-surface-white/15 lg:bg-surface-white/10 backdrop-blur-md lg:backdrop-blur-none text-surface-white rounded-xl font-display text-sm font-semibold flex items-center justify-center gap-1.5 lg:gap-2 hover:bg-surface-white/20 active:scale-95 transition-all whitespace-nowrap shrink-0"
                 >
-                  <Ruler className="w-4 h-4 text-volt-accent" />
+                  <Ruler className="w-4 h-4 text-volt-accent" aria-hidden="true" />
                   <span>Cek Ukuran</span>
                 </button>
               </div>
@@ -323,9 +294,9 @@ export function LookbookView({
       <SizeSpotlight
         selectedSize={selectedSize}
         onSelectSize={onSelectSize}
-        onInspectGarmentWithSize={(size) =>
-          onInspectProduct(products[0], size)
-        }
+        onInspectGarmentWithSize={(size) => {
+          if (products[0]) onInspectProduct(products[0], size);
+        }}
       />
 
       {/* KEUNGGULAN BELANJA */}

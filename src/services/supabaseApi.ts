@@ -614,7 +614,8 @@ export async function fetchUserOrders(userId: string): Promise<OrderReceipt[]> {
     .from('orders')
     .select('*, order_items(*)')
     .eq('user_id', userId)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .limit(100);
 
   if (error || !data) return [];
   return (data as DbOrderRow[]).map(mapDbOrder);
@@ -762,15 +763,69 @@ export async function updateProductAdmin(
   if (error) throw error;
 }
 
-export async function fetchAllOrdersAdmin(): Promise<OrderReceipt[]> {
+export async function fetchAllOrdersAdmin(limit: number = 500): Promise<OrderReceipt[]> {
   if (!supabase) return [];
   const { data, error } = await supabase
     .from('orders')
     .select('*, order_items(*)')
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .limit(limit);
 
   if (error || !data) return [];
   return (data as DbOrderRow[]).map(mapDbOrder);
+}
+
+/**
+ * Lightweight bounded query used by StoreContext for Admin NotificationBell
+ * so visiting storefront pages never loads the entire order history.
+ */
+export async function fetchAdminNotificationOrders(limit: number = 30): Promise<OrderReceipt[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*, order_items(*)')
+    .or('status.eq.pending_payment,payment_status.eq.awaiting_verification')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (error || !data) return [];
+  return (data as DbOrderRow[]).map(mapDbOrder);
+}
+
+export async function fetchOrdersPageAdmin(params: {
+  page: number;
+  pageSize: number;
+  paymentFilter?: 'all' | 'awaiting_verification' | 'unpaid' | 'paid' | 'refunded';
+  query?: string;
+}): Promise<{ orders: OrderReceipt[]; totalCount: number }> {
+  if (!supabase) return { orders: [], totalCount: 0 };
+  const page = Math.max(1, params.page);
+  const pageSize = Math.min(100, Math.max(5, params.pageSize));
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  let req = supabase
+    .from('orders')
+    .select('*, order_items(*)', { count: 'exact' })
+    .order('created_at', { ascending: false });
+
+  if (params.paymentFilter && params.paymentFilter !== 'all') {
+    req = req.eq('payment_status', params.paymentFilter);
+  }
+
+  const cleanQuery = (params.query || '').trim().replace(/[%_,()]/g, '');
+  if (cleanQuery) {
+    req = req.or(
+      `order_number.ilike.%${cleanQuery}%,customer_name.ilike.%${cleanQuery}%,phone.ilike.%${cleanQuery}%`
+    );
+  }
+
+  const { data, count, error } = await req.range(from, to);
+  if (error || !data) return { orders: [], totalCount: 0 };
+  return {
+    orders: (data as DbOrderRow[]).map(mapDbOrder),
+    totalCount: typeof count === 'number' ? count : data.length,
+  };
 }
 
 export async function updateOrderStatusAdmin(

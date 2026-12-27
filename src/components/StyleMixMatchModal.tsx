@@ -16,8 +16,8 @@ import {
 import { LOOK_MODEL_PRIA_IMAGE, LOOK_MODEL_WANITA_IMAGE, formatIDR } from '../data/catalog';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { getSupabaseAccessToken } from '../lib/supabase';
-import { fetchStoreSettingsDb } from '../services/supabaseApi';
 import {
   GarmentSize,
   LookStylistCatalogItem,
@@ -25,7 +25,6 @@ import {
   LookVisualReferenceItem,
   Product,
 } from '../types';
-import { DEFAULT_ADMIN_SETTINGS, mergeAdminSettings } from '../utils/adminSettings';
 import { calculateRecommendedSize } from '../utils/formatters';
 import { loadSavedOrchestraProfile } from '../utils/orchestraProfile';
 import {
@@ -146,6 +145,7 @@ export function StyleMixMatchModal({
     setSelectedSize,
     buyerProfile,
     defaultAddress,
+    storeSettings,
   } = useStore();
 
   const savedOrchestra = useMemo(
@@ -182,11 +182,14 @@ export function StyleMixMatchModal({
   const [checkedSlotIndices, setCheckedSlotIndices] = useState<Set<number>>(
     () => new Set([0, 1, 2, 3])
   );
-  const [orderSettings, setOrderSettings] = useState(DEFAULT_ADMIN_SETTINGS.orders);
+  const orderSettings = storeSettings.orders;
 
+  const modalPanelRef = useRef<HTMLDivElement | null>(null);
   const lastAutoKeyRef = useRef<string>('');
   const visualCacheRef = useRef<Map<string, string | null>>(new Map());
   const visualReqSeqRef = useRef<number>(0);
+
+  useFocusTrap(isOpen, modalPanelRef);
 
   const productsById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
@@ -196,23 +199,6 @@ export function StyleMixMatchModal({
     () => calculateRecommendedSize(parsedHeight, parsedWeight),
     [parsedHeight, parsedWeight]
   );
-
-  useEffect(() => {
-    if (!isOpen) return;
-    let active = true;
-    fetchStoreSettingsDb()
-      .then((raw) => {
-        if (!active || !raw) return;
-        const merged = mergeAdminSettings(raw as Partial<typeof DEFAULT_ADMIN_SETTINGS>);
-        setOrderSettings(merged.orders);
-      })
-      .catch(() => {
-        // Fallback safely to DEFAULT_ADMIN_SETTINGS.orders
-      });
-    return () => {
-      active = false;
-    };
-  }, [isOpen]);
 
   const sanitizedCatalog = useMemo<LookStylistCatalogItem[]>(
     () =>
@@ -593,7 +579,9 @@ export function StyleMixMatchModal({
         onClick={onClose}
       >
         <div
-          className="w-full max-w-md bg-surface-white rounded-2xl shadow-2xl border border-border-subtle overflow-hidden my-auto"
+          ref={modalPanelRef}
+          tabIndex={-1}
+          className="w-full max-w-md bg-surface-white rounded-2xl shadow-2xl border border-border-subtle overflow-hidden my-auto outline-none"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="px-5 py-4 border-b border-border-subtle bg-surface-container-low/70 flex items-center justify-between gap-3">
@@ -669,7 +657,9 @@ export function StyleMixMatchModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-5xl bg-surface-white rounded-2xl shadow-2xl border border-border-subtle overflow-hidden my-auto flex flex-col max-h-[92vh]"
+        ref={modalPanelRef}
+        tabIndex={-1}
+        className="w-full max-w-5xl bg-surface-white rounded-2xl shadow-2xl border border-border-subtle overflow-hidden my-auto flex flex-col max-h-[92vh] outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Clean Compact Control Bar */}
@@ -957,7 +947,7 @@ export function StyleMixMatchModal({
                                 <button
                                   type="button"
                                   onClick={() => setCartPickerSlot(null)}
-                                  className="text-[10px] font-mono text-text-muted hover:text-primary cursor-pointer"
+                                  className="min-h-8 px-2.5 rounded-md text-[10px] font-mono text-text-muted hover:text-primary hover:bg-surface-container cursor-pointer"
                                 >
                                   Tutup
                                 </button>

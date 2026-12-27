@@ -17,7 +17,7 @@ import { BuildingCrestLogo } from '../components/BuildingCrestLogo';
 import { NotificationBell } from '../components/NotificationBell';
 import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
-import { useStore } from '../context/StoreContext';
+import { useToast } from '../context/ToastContext';
 
 const ADMIN_NAV_ITEMS = [
   { to: '/admin/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
@@ -30,7 +30,7 @@ const ADMIN_NAV_ITEMS = [
 export function AdminLayout() {
   const navigate = useNavigate();
   const { profile, signOut } = useAuth();
-  const { toastMessage, showToast } = useStore();
+  const { toastMessage, showToast } = useToast();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
@@ -122,16 +122,10 @@ export function AdminLayout() {
         </div>
       </header>
 
-      {/* Auto-Hide Left Vertical Sidebar (Reveals on Left-Edge Hover, Keyboard Focus, or Menu Click) */}
+      {/* Auto-Hide Left Vertical Sidebar (Reveals on Left-Edge Hover or Menu Click) */}
       <div
         onMouseEnter={() => setSidebarOpen(true)}
         onMouseLeave={() => setSidebarOpen(false)}
-        onFocus={() => setSidebarOpen(true)}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-            setSidebarOpen(false);
-          }
-        }}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             setSidebarOpen(false);
@@ -155,8 +149,11 @@ export function AdminLayout() {
         <aside
           id="admin-sidebar-drawer"
           aria-label="Navigasi Admin"
-          className={`pointer-events-auto h-full w-60 bg-surface-white/96 backdrop-blur-xl border-r border-border-subtle shadow-xl p-3 flex flex-col gap-1.5 transition-transform duration-200 ease-out focus-within:translate-x-0 ${
-            sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          aria-hidden={!sidebarOpen}
+          className={`h-full w-60 bg-surface-white/96 backdrop-blur-xl border-r border-border-subtle shadow-xl p-3 flex flex-col gap-1.5 transition-all duration-200 ease-out ${
+            sidebarOpen
+              ? 'pointer-events-auto visible translate-x-0'
+              : 'pointer-events-none invisible -translate-x-full'
           }`}
         >
           <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-text-muted px-3 pt-1 pb-1.5">
@@ -168,6 +165,7 @@ export function AdminLayout() {
               <NavLink
                 key={to}
                 to={to}
+                tabIndex={sidebarOpen ? 0 : -1}
                 onClick={() => setSidebarOpen(false)}
                 className={({ isActive }) =>
                   `h-10 px-3.5 rounded-xl font-display text-xs font-bold inline-flex items-center gap-2.5 transition-colors ${
@@ -197,7 +195,7 @@ export function AdminLayout() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-primary text-surface-white font-sans text-xs font-medium shadow-xl border border-white/10 whitespace-nowrap max-w-[90vw] truncate"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-primary text-surface-white font-sans text-xs font-medium shadow-xl border border-white/10 max-w-[90vw] whitespace-normal text-center"
         >
           {toastMessage}
         </div>

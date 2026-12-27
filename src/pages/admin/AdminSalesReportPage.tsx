@@ -15,11 +15,11 @@ import {
   Truck,
 } from 'lucide-react';
 import { AiBusinessInsightPanel } from '../../components/AiBusinessInsightPanel';
+import { SeoHead } from '../../components/SeoHead';
 import { useStore } from '../../context/StoreContext';
 import { formatIDR } from '../../data/catalog';
 import { fetchAllOrdersAdmin, fetchAllProductsAdmin } from '../../services/supabaseApi';
 import { OrderReceipt, Product } from '../../types';
-import { loadAdminSettingsFromStorage } from '../../utils/adminSettings';
 import {
   ReportPeriod,
   buildSalesReportCsv,
@@ -40,7 +40,7 @@ const PERIOD_OPTIONS: Array<{ id: ReportPeriod; label: string }> = [
 export function AdminSalesReportPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedProductId = searchParams.get('produk') || '';
-  const { showToast } = useStore();
+  const { showToast, storeSettings } = useStore();
   const [orders, setOrders] = useState<OrderReceipt[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,8 +49,7 @@ export function AdminSalesReportPage() {
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
 
-  const adminSettings = useMemo(() => loadAdminSettingsFromStorage(), []);
-  const lowStockThreshold = adminSettings.products.lowStockThreshold || 2;
+  const lowStockThreshold = storeSettings.products.lowStockThreshold || 2;
 
   const loadData = async () => {
     setLoading(true);
@@ -114,6 +113,7 @@ export function AdminSalesReportPage() {
 
   return (
     <div className="flex flex-col gap-6 print:gap-4">
+      <SeoHead title="Laporan Penjualan — Admin OerbanStore" noindex />
       {/* Header & Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -178,6 +178,7 @@ export function AdminSalesReportPage() {
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <input
               type="date"
+              aria-label="Tanggal mulai laporan"
               value={customStart}
               onChange={(e) => setCustomStart(e.target.value)}
               className="h-9 px-3 rounded-lg bg-surface-container-low border border-border-subtle font-mono"
@@ -185,6 +186,7 @@ export function AdminSalesReportPage() {
             <span className="text-text-muted">s.d.</span>
             <input
               type="date"
+              aria-label="Tanggal akhir laporan"
               value={customEnd}
               onChange={(e) => setCustomEnd(e.target.value)}
               className="h-9 px-3 rounded-lg bg-surface-container-low border border-border-subtle font-mono"

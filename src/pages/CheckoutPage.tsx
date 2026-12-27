@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   MapPin,
@@ -14,7 +15,7 @@ import { ResilientImage } from '../components/ResilientImage';
 import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
-import { fetchStoreSettingsDb, validatePromoViaRpc } from '../services/supabaseApi';
+import { validatePromoViaRpc } from '../services/supabaseApi';
 import {
   BuyerProfile,
   CartItem,
@@ -23,7 +24,7 @@ import {
   PaymentMethodId,
   ShippingMethodId,
 } from '../types';
-import { DEFAULT_ADMIN_SETTINGS, mergeAdminSettings } from '../utils/adminSettings';
+import { DEFAULT_ADMIN_SETTINGS } from '../utils/adminSettings';
 import {
   calculatePromoDiscount,
   calculateRegulerShippingCost,
@@ -47,6 +48,7 @@ export function CheckoutPage() {
     buyerProfile,
     savedAddresses,
     defaultAddress,
+    storeSettings,
     saveAddress,
     saveBuyerProfile,
     toggleCartSelect,
@@ -68,7 +70,9 @@ export function CheckoutPage() {
 
   const [shippingMethod, setShippingMethod] = useState<ShippingMethodId>('reguler');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('qris');
-  const [orderSettings, setOrderSettings] = useState(DEFAULT_ADMIN_SETTINGS.orders);
+  const orderSettings = storeSettings.orders;
+  const operationalStatus = storeSettings.storefront.operationalStatus;
+  const isStoreClosedForOrders = operationalStatus !== 'open';
   const [remotePromoDiscount, setRemotePromoDiscount] = useState<number | null>(null);
   const [promoNotice, setPromoNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -78,32 +82,18 @@ export function CheckoutPage() {
   const [directAddedCartKeys, setDirectAddedCartKeys] = useState<string[]>([]);
 
   useEffect(() => {
-    let active = true;
-    fetchStoreSettingsDb()
-      .then((raw) => {
-        if (!active || !raw) return;
-        const merged = mergeAdminSettings(raw as Partial<typeof DEFAULT_ADMIN_SETTINGS>);
-        setOrderSettings(merged.orders);
-
-        const enabledPayments = merged.orders.paymentMethods.filter((pm) => pm.enabled);
-        if (enabledPayments.length > 0) {
-          setPaymentMethod((curr) =>
-            enabledPayments.some((pm) => pm.id === curr) ? curr : enabledPayments[0].id
-          );
-        }
-        if (!merged.orders.regulerEnabled && merged.orders.instantEnabled) {
-          setShippingMethod('instant');
-        } else if (!merged.orders.instantEnabled && merged.orders.regulerEnabled) {
-          setShippingMethod('reguler');
-        }
-      })
-      .catch(() => {
-        // Fallback safely to DEFAULT_ADMIN_SETTINGS.orders
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    const enabledPayments = orderSettings.paymentMethods.filter((pm) => pm.enabled);
+    if (enabledPayments.length > 0) {
+      setPaymentMethod((curr) =>
+        enabledPayments.some((pm) => pm.id === curr) ? curr : enabledPayments[0].id
+      );
+    }
+    if (!orderSettings.regulerEnabled && orderSettings.instantEnabled) {
+      setShippingMethod('instant');
+    } else if (!orderSettings.instantEnabled && orderSettings.regulerEnabled) {
+      setShippingMethod('reguler');
+    }
+  }, [orderSettings]);
 
   useEffect(() => {
     const target =
@@ -236,6 +226,13 @@ export function CheckoutPage() {
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isStoreClosedForOrders) {
+      setFormError(
+        storeSettings.storefront.maintenanceMessage ||
+          'Toko sedang tidak menerima pesanan baru untuk sementara.'
+      );
+      return;
+    }
     const result = validateBuyerProfileInput({
       customerName,
       phone,
@@ -411,6 +408,23 @@ export function CheckoutPage() {
           </div>
         </div>
         <SeoHead title="Checkout — OerbanStore" noindex />
+
+        {isStoreClosedForOrders && (
+          <div
+            role="alert"
+            className="p-4 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-950 text-xs sm:text-sm font-medium flex items-start gap-2.5"
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-700 mt-0.5" aria-hidden="true" />
+            <span>
+              <strong className="font-display uppercase tracking-wider mr-1">
+                {operationalStatus === 'maintenance'
+                  ? 'Mode Maintenance:'
+                  : 'Checkout Ditutup Sementara:'}
+              </strong>
+              {storeSettings.storefront.maintenanceMessage}
+            </span>
+          </div>
+        )}
 
         {formError && (
           <div
@@ -809,10 +823,14 @@ export function CheckoutPage() {
 
             <button
               type="submit"
-              disabled={submittingOrder}
-              className="w-full h-12 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider hover:bg-primary-container transition-colors disabled:opacity-60"
+              disabled={submittingOrder || isStoreClosedForOrders}
+              className="w-full h-12 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider hover:bg-primary-container transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {submittingOrder ? 'Memproses Pesanan...' : 'Buat Pesanan Sekarang'}
+              {isStoreClosedForOrders
+                ? 'Pesanan Sementara Ditutup'
+                : submittingOrder
+                  ? 'Memproses Pesanan...'
+                  : 'Buat Pesanan Sekarang'}
             </button>
 
             <p className="text-[11px] text-center text-text-muted">

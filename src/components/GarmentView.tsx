@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
@@ -15,6 +15,7 @@ import {
   Truck,
   X,
 } from 'lucide-react';
+import { useStore } from '../context/StoreContext';
 import { formatIDR } from '../data/catalog';
 import { GarmentSize, Product } from '../types';
 import {
@@ -23,7 +24,10 @@ import {
   resolveVariantSizeForProduct,
 } from '../utils/productVariants';
 import { ResilientImage } from './ResilientImage';
-import { StyleMixMatchModal } from './StyleMixMatchModal';
+
+const StyleMixMatchModal = lazy(() =>
+  import('./StyleMixMatchModal').then((m) => ({ default: m.StyleMixMatchModal }))
+);
 
 interface GarmentViewProps {
   products: Product[];
@@ -85,12 +89,14 @@ export function GarmentView({
   const effectiveSize = resolveVariantSizeForProduct(product, selectedSize);
   const activeSpecs = product.measurements[effectiveSize];
   const isBottoms = product.filterTags.includes('Bottoms') || product.filterTags.includes('Celana');
+  const { storeSettings } = useStore();
+  const maxQtyPerItem = Math.min(10, Math.max(1, storeSettings.products.maxQtyPerItem || 10));
   const selectedSizeStock = product.stockBySize
     ? product.stockBySize[effectiveSize]
     : product.soldOut
       ? 0
-      : 10;
-  const maxQty = Math.max(1, Math.min(10, selectedSizeStock));
+      : maxQtyPerItem;
+  const maxQty = Math.max(1, Math.min(maxQtyPerItem, selectedSizeStock));
 
   useEffect(() => {
     const nextColors =
@@ -191,6 +197,7 @@ export function GarmentView({
                 alt={product.imageAlt}
                 width={900}
                 height={1200}
+                loading="eager"
                 fetchPriority="high"
                 className={`w-full h-full object-cover object-center ${
                   product.soldOut ? 'grayscale opacity-70' : ''
@@ -550,13 +557,17 @@ export function GarmentView({
           </div>
         </div>
       </div>
-      <StyleMixMatchModal
-        isOpen={styleMixOpen}
-        onClose={() => setStyleMixOpen(false)}
-        product={product}
-        products={products}
-        selectedSize={selectedSize}
-      />
+      <Suspense fallback={null}>
+        {styleMixOpen && (
+          <StyleMixMatchModal
+            isOpen={styleMixOpen}
+            onClose={() => setStyleMixOpen(false)}
+            product={product}
+            products={products}
+            selectedSize={selectedSize}
+          />
+        )}
+      </Suspense>
     </section>
   );
 }

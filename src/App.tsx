@@ -2,8 +2,14 @@ import { Suspense, lazy, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { PrintLayout } from './layouts/PrintLayout';
 import { StorefrontLayout } from './layouts/StorefrontLayout';
-import { LookbookPage } from './pages/LookbookPage';
 import { AdminRoute, GuestOnlyRoute, ProtectedRoute } from './routes/RouteGuards';
+
+const LookbookPage = lazy(() =>
+  import('./pages/LookbookPage').then((m) => ({ default: m.LookbookPage }))
+);
+const WishlistPage = lazy(() =>
+  import('./pages/WishlistPage').then((m) => ({ default: m.WishlistPage }))
+);
 
 const AdminLayout = lazy(() =>
   import('./layouts/AdminLayout').then((m) => ({ default: m.AdminLayout }))
@@ -123,6 +129,7 @@ export default function App() {
           <Route path="/pria" element={<Navigate to="/store" replace />} />
           <Route path="/wanita" element={<Navigate to="/store" replace />} />
           <Route path="/produk/:slug" element={<ProductDetailPage />} />
+          <Route path="/favorit" element={<WishlistPage />} />
           <Route path="/keranjang" element={<CartPage />} />
           <Route path="/panduan-ukuran" element={<SizeGuidePage />} />
           <Route path="/kebijakan-retur" element={<ReturnPolicyPage />} />
