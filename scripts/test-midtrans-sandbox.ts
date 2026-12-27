@@ -12,16 +12,20 @@ function readEnv(key: string): string {
 }
 
 async function main() {
-  const serverKey = readEnv('MIDTRANS_SERVER_KEY');
-  const clientKey = readEnv('MIDTRANS_CLIENT_KEY');
   const isProdRaw = readEnv('MIDTRANS_IS_PRODUCTION').toLowerCase();
   const isProduction = isProdRaw === 'true';
+  const serverKey = isProduction
+    ? readEnv('MIDTRANS_SERVER_KEY')
+    : readEnv('MIDTRANS_SERVER_KEY_SB') || readEnv('MIDTRANS_SERVER_KEY');
+  const clientKey = isProduction
+    ? readEnv('MIDTRANS_CLIENT_KEY')
+    : readEnv('MIDTRANS_CLIENT_KEY_SB') || readEnv('MIDTRANS_CLIENT_KEY');
   const serviceRoleKey = readEnv('SUPABASE_SERVICE_ROLE_KEY');
 
   console.log('=== OerbanStore Midtrans Sandbox Verification ===');
   console.log(`MIDTRANS_IS_PRODUCTION : ${isProdRaw || '(unset -> false)'}`);
   console.log(
-    `MIDTRANS_SERVER_KEY    : ${
+    `ACTIVE SERVER KEY      : ${
       !serverKey || serverKey.includes('YOUR_')
         ? 'MISSING'
         : serverKey.startsWith('SB-Mid-')
@@ -32,13 +36,13 @@ async function main() {
     }`
   );
   console.log(
-    `MIDTRANS_CLIENT_KEY    : ${
+    `ACTIVE CLIENT KEY      : ${
       !clientKey || clientKey.includes('YOUR_')
         ? 'MISSING'
         : clientKey.startsWith('SB-Mid-')
           ? 'SANDBOX (SB-Mid-client-...)'
           : clientKey.startsWith('Mid-')
-            ? 'PRODUCTION (Mid-client-...)'
+            ? 'WARNING: starts with Mid-client-... (tanpa prefix SB-)'
             : 'SET (custom format)'
     }`
   );
@@ -49,25 +53,36 @@ async function main() {
   );
 
   if (!serverKey || serverKey.includes('YOUR_')) {
-    console.error('\n[FAIL] MIDTRANS_SERVER_KEY belum diisi di .env.');
+    console.error('\n[FAIL] MIDTRANS_SERVER_KEY_SB / MIDTRANS_SERVER_KEY belum diisi di .env.');
     process.exit(1);
   }
 
-  if (isProduction || serverKey.startsWith('Mid-') || clientKey.startsWith('Mid-')) {
+  if (isProduction || serverKey.startsWith('Mid-')) {
     console.error(
       '\n[BLOCKED] Skrip ini khusus untuk uji Midtrans SANDBOX.\n' +
-        'Saat ini .env masih memakai kunci Production atau MIDTRANS_IS_PRODUCTION="true".\n' +
-        'Ganti sementara di .env dengan kunci dari https://dashboard.sandbox.midtrans.com/settings/config_info:\n' +
-        '  MIDTRANS_SERVER_KEY="SB-Mid-server-..."\n' +
-        '  MIDTRANS_CLIENT_KEY="SB-Mid-client-..."\n' +
+        'Saat ini .env masih memakai Server Key Production atau MIDTRANS_IS_PRODUCTION="true".\n' +
+        'Set di .env dengan kunci dari https://dashboard.sandbox.midtrans.com/settings/config_info:\n' +
+        '  MIDTRANS_SERVER_KEY_SB="SB-Mid-server-..."\n' +
+        '  MIDTRANS_CLIENT_KEY_SB="SB-Mid-client-..."\n' +
         '  MIDTRANS_IS_PRODUCTION="false"'
     );
     process.exit(2);
   }
 
-  const mismatch = detectMidtransEnvironmentMismatch({ serverKey, clientKey, isProduction });
-  if (mismatch) {
-    console.error(`\n[FAIL] ${mismatch}`);
+  if (clientKey && !clientKey.startsWith('SB-Mid-')) {
+    console.warn(
+      '\n[WARN] MIDTRANS_CLIENT_KEY_SB tidak berawalan "SB-Mid-client-".\n' +
+        '       Snap popup di browser (snap.js) memerlukan Sandbox Client Key berawalan "SB-Mid-client-...".\n' +
+        '       Pastikan prefix "SB-" tidak terpotong saat menyalin dari Dashboard Sandbox Midtrans!'
+    );
+  }
+
+  const serverMismatch = detectMidtransEnvironmentMismatch({
+    serverKey,
+    isProduction,
+  });
+  if (serverMismatch) {
+    console.error(`\n[FAIL] ${serverMismatch}`);
     process.exit(1);
   }
 

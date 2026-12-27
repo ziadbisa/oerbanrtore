@@ -99,13 +99,22 @@ export function detectMidtransEnvironmentMismatch(params: {
 }
 
 function getMidtransConfig(): MidtransConfig | null {
-  const serverKey = resolveEnvValue(['MIDTRANS_SERVER_KEY']);
+  const isProduction =
+    (resolveEnvValue(['MIDTRANS_IS_PRODUCTION']) || '').toLowerCase() === 'true';
+  const serverKey = isProduction
+    ? resolveEnvValue(['MIDTRANS_SERVER_KEY'])
+    : resolveEnvValue(['MIDTRANS_SERVER_KEY_SB', 'MIDTRANS_SERVER_KEY']);
   if (!serverKey || serverKey.includes('YOUR_SERVER_KEY')) {
     return null;
   }
-  const clientKey = resolveEnvValue(['MIDTRANS_CLIENT_KEY', 'VITE_MIDTRANS_CLIENT_KEY']) || '';
-  const isProduction =
-    (resolveEnvValue(['MIDTRANS_IS_PRODUCTION']) || '').toLowerCase() === 'true';
+  const clientKey =
+    (isProduction
+      ? resolveEnvValue(['MIDTRANS_CLIENT_KEY', 'VITE_MIDTRANS_CLIENT_KEY'])
+      : resolveEnvValue([
+          'MIDTRANS_CLIENT_KEY_SB',
+          'MIDTRANS_CLIENT_KEY',
+          'VITE_MIDTRANS_CLIENT_KEY',
+        ])) || '';
 
   return {
     serverKey,
