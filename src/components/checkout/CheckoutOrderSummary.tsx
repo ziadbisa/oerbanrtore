@@ -176,7 +176,7 @@ export function CheckoutOrderSummary({
 
       <p className="text-[11px] text-center text-text-muted leading-relaxed">
         {paymentGatewayEnabled
-          ? `Setelah pesanan dibuat, halaman pembayaran Midtrans & alternatif transfer akan terbuka dengan batas waktu ${paymentDeadlineLabel}.`
+          ? `Setelah pesanan dibuat, halaman pembayaran otomatis Midtrans (QRIS/VA/e-wallet tanpa upload bukti) akan terbuka dengan batas waktu ${paymentDeadlineLabel}.`
           : `Setelah pesanan dibuat, halaman instruksi transfer manual & upload bukti pembayaran akan terbuka dengan batas waktu ${paymentDeadlineLabel}.`}{' '}
         Dengan melanjutkan, Anda menyetujui{' '}
         <Link to="/syarat-ketentuan" className="underline hover:text-primary font-semibold">

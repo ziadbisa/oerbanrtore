@@ -319,9 +319,11 @@ export function PaymentProofPanel({
     );
   }
 
+  const showManualTransferFlow = !isGatewayActive || isAwaiting || Boolean(safeProofUrl);
+
   return (
     <div className="flex flex-col gap-4">
-      {/* Midtrans Instant Payment Gateway Panel (shown only when KYC approved & gateway enabled) */}
+      {/* Midtrans Instant Payment Gateway Panel (automatic QRIS/VA/e-wallet — no manual proof upload required) */}
       {!isExpired && isGatewayActive && (
         <div className="p-4 sm:p-5 rounded-xl bg-surface-white border-2 border-primary/15 shadow-xs flex flex-col gap-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -332,16 +334,16 @@ export function PaymentProofPanel({
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="font-display text-sm font-bold text-on-surface">
-                    Pembayaran Instan Otomatis (Midtrans)
+                    Pembayaran Otomatis (QRIS, VA &amp; E-Wallet)
                   </h3>
                   <span className="px-2 py-0.5 rounded bg-volt-accent text-primary font-mono text-[10px] font-bold uppercase">
-                    Verifikasi Otomatis
+                    Tanpa Upload Bukti
                   </span>
                 </div>
                 <p className="text-xs text-on-surface-variant mt-0.5">
                   {isAwaiting
                     ? 'Bukti transfer manual Anda sedang diverifikasi admin. Hindari pembayaran ganda via Midtrans.'
-                    : 'Bayar cepat via QRIS, Virtual Account (BCA/Mandiri), GoPay, atau ShopeePay — status langsung LUNAS tanpa perlu upload bukti.'}
+                    : 'Bayar via QRIS, Virtual Account (BCA/Mandiri), GoPay, atau ShopeePay — status pesanan otomatis berubah LUNAS tanpa perlu upload bukti transfer.'}
                 </p>
               </div>
             </div>
@@ -393,6 +395,15 @@ export function PaymentProofPanel({
               <span>{syncingStatus ? 'Mengecek...' : 'Cek Status Bayar'}</span>
             </button>
 
+            <button
+              type="button"
+              onClick={onOpenInvoice}
+              className="h-11 px-4 rounded-xl border border-border-subtle bg-surface-white hover:bg-surface-container text-on-surface font-display text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Lihat Invoice / PDF</span>
+            </button>
+
             {!isAwaiting && midtransRedirectUrl && (
               <>
                 <a
@@ -416,11 +427,20 @@ export function PaymentProofPanel({
               </>
             )}
           </div>
+
+          {error && !showManualTransferFlow && (
+            <p
+              role="alert"
+              className="text-xs font-semibold text-crimson-danger bg-crimson-danger/10 p-3 rounded-lg"
+            >
+              {error}
+            </p>
+          )}
         </div>
       )}
 
-      {/* Bank / Rekening Tujuan Transfer (Primary when payment gateway KYC pending, fallback when active) */}
-      {!isExpired && (
+      {/* Bank / Rekening Tujuan Transfer (Only shown in Manual Mode when gateway is inactive) */}
+      {!isExpired && !isGatewayActive && (
         <div
           className={`p-4 sm:p-5 rounded-xl flex flex-col gap-3 ${
             isGatewayActive
@@ -520,7 +540,8 @@ export function PaymentProofPanel({
         </div>
       )}
 
-      {/* Upload Bukti Transfer (Compressed WebP Max 5MB) */}
+      {/* Upload Bukti Transfer (Hidden in automatic gateway mode unless order is expired or already has a manual proof) */}
+      {(showManualTransferFlow || isExpired) && (
       <div className="p-4 rounded-xl bg-surface-white border border-border-subtle flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
@@ -706,6 +727,7 @@ export function PaymentProofPanel({
           </p>
         )}
       </div>
+      )}
     </div>
   );
 }

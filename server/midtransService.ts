@@ -247,35 +247,70 @@ async function callMidtransSnapApi(
 
 async function persistMidtransSessionCompat(
   serviceClient: SupabaseClient,
-  params: { orderId: string; token: string; redirectUrl: string; midtransOrderId: string }
+  userClient: SupabaseClient,
+  params: { orderId: string; orderNumber: string; token: string; redirectUrl: string; midtransOrderId: string }
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  // Try 4-arg RPC (migration 013/014); seamlessly fall back to 3-arg RPC (migration 012) if 013+ is not yet applied
-  const { error } = await serviceClient.rpc('save_order_midtrans_session', {
+  if (!/^https:\/\/app\.(sandbox\.)?midtrans\.com\//i.test(params.redirectUrl)) {
+    return { ok: false, error: 'Redirect URL Midtrans tidak valid.' };
+  }
+  const escapedOrderNum = params.orderNumber.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!new RegExp(`^${escapedOrderNum}(-R\\d+)?$`, 'i').test(params.midtransOrderId)) {
+    return { ok: false, error: 'Midtrans order_id tidak sesuai dengan nomor pesanan.' };
+  }
+
+  // 1. Primary path (migration 014+): service_role-only 4-arg RPC
+  const { error: svcErr } = await serviceClient.rpc('save_order_midtrans_session', {
     p_order_id: params.orderId,
     p_token: params.token,
     p_redirect_url: params.redirectUrl,
     p_midtrans_order_id: params.midtransOrderId,
   });
+  if (!svcErr) return { ok: true };
 
-  if (error && /could not find the function|schema cache/i.test(error.message)) {
-    const { error: fallbackErr } = await serviceClient.rpc('save_order_midtrans_session', {
+  // 2. Backwards-compat path (migration 013): authenticated 4-arg RPC checks auth.uid()
+  if (/masuk|auth|permission denied|could not find the function|schema cache/i.test(svcErr.message)) {
+    const { error: user4Err } = await userClient.rpc('save_order_midtrans_session', {
       p_order_id: params.orderId,
       p_token: params.token,
       p_redirect_url: params.redirectUrl,
+      p_midtrans_order_id: params.midtransOrderId,
     });
-    if (fallbackErr) {
-      console.error('[Midtrans] save_order_midtrans_session fallback failed:', fallbackErr.message);
-      return { ok: false, error: fallbackErr.message };
+    if (!user4Err) return { ok: true };
+
+    // 3. Backwards-compat path (migration 012): authenticated 3-arg RPC
+    if (/could not find the function|schema cache/i.test(user4Err.message)) {
+      const { error: user3Err } = await userClient.rpc('save_order_midtrans_session', {
+        p_order_id: params.orderId,
+        p_token: params.token,
+        p_redirect_url: params.redirectUrl,
+      });
+      if (!user3Err) return { ok: true };
     }
+  }
+
+  // 4. Safe direct service_role fallback (ownership, status & origin already verified server-side)
+  const { error: directErr } = await serviceClient
+    .from('orders')
+    .update({
+      midtrans_token: params.token,
+      midtrans_redirect_url: params.redirectUrl,
+      midtrans_order_id: params.midtransOrderId,
+      midtrans_transaction_status: 'pending',
+    })
+    .eq('id', params.orderId)
+    .neq('payment_status', 'paid');
+
+  if (!directErr) {
     return { ok: true };
   }
 
-  if (error) {
-    console.error('[Midtrans] save_order_midtrans_session failed:', error.message);
-    return { ok: false, error: error.message };
-  }
-
-  return { ok: true };
+  console.error(
+    '[Midtrans] persistMidtransSessionCompat failed:',
+    svcErr.message,
+    '| direct fallback:',
+    directErr.message
+  );
+  return { ok: false, error: directErr.message };
 }
 
 export async function handleMidtransCreateTransaction(
@@ -474,8 +509,9 @@ export async function handleMidtransCreateTransaction(
     return { status: snapRes.status === 504 ? 504 : 502, body: { error: snapRes.error } };
   }
 
-  const persistRes = await persistMidtransSessionCompat(serviceClient, {
+  const persistRes = await persistMidtransSessionCompat(serviceClient, userClient, {
     orderId: order.id,
+    orderNumber: order.order_number,
     token: snapRes.token,
     redirectUrl: snapRes.redirectUrl,
     midtransOrderId: activeSnapOrderId,

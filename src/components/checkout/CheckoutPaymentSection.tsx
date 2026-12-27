@@ -10,6 +10,32 @@ interface CheckoutPaymentSectionProps {
   onSelectPaymentMethod: (method: PaymentMethodId) => void;
 }
 
+const AUTO_GATEWAY_METHOD_LABELS: Record<
+  PaymentMethodId,
+  { label: string; note: string }
+> = {
+  qris: {
+    label: 'QRIS Otomatis',
+    note: 'Scan semua m-banking & e-wallet · verifikasi otomatis tanpa upload bukti',
+  },
+  bca_va: {
+    label: 'BCA Virtual Account',
+    note: 'Nomor VA otomatis · langsung terkonfirmasi lunas tanpa upload bukti',
+  },
+  mandiri_va: {
+    label: 'Mandiri Virtual Account',
+    note: 'Mandiri Bill / VA · verifikasi otomatis tanpa upload bukti',
+  },
+  gopay: {
+    label: 'GoPay',
+    note: 'Bayar langsung lewat GoPay · verifikasi otomatis tanpa upload bukti',
+  },
+  shopeepay: {
+    label: 'ShopeePay',
+    note: 'Bayar instan lewat ShopeePay · verifikasi otomatis tanpa upload bukti',
+  },
+};
+
 export function CheckoutPaymentSection({
   methods,
   selectedMethod,
@@ -33,7 +59,7 @@ export function CheckoutPaymentSection({
               : 'bg-surface-container text-on-surface-variant'
           }`}
         >
-          {paymentGatewayEnabled ? 'Gateway Otomatis' : 'Transfer Manual · Verifikasi Admin'}
+          {paymentGatewayEnabled ? 'Verifikasi Otomatis · Tanpa Upload Bukti' : 'Transfer Manual · Verifikasi Admin'}
         </span>
       </div>
 
@@ -46,6 +72,9 @@ export function CheckoutPaymentSection({
       <div className="flex flex-col gap-2" role="group" aria-label="Pilih metode pembayaran">
         {methods.map((pm) => {
           const selected = selectedMethod === pm.id;
+          const autoCopy = AUTO_GATEWAY_METHOD_LABELS[pm.id];
+          const displayLabel = paymentGatewayEnabled && autoCopy ? autoCopy.label : pm.label;
+          const displayNote = paymentGatewayEnabled && autoCopy ? autoCopy.note : pm.note;
           return (
             <button
               key={pm.id}
@@ -60,9 +89,9 @@ export function CheckoutPaymentSection({
             >
               <div>
                 <span className="font-display text-sm font-bold text-on-surface block">
-                  {pm.label}
+                  {displayLabel}
                 </span>
-                <span className="text-xs text-on-surface-variant">{pm.note}</span>
+                <span className="text-xs text-on-surface-variant">{displayNote}</span>
               </div>
               <span
                 className={`w-5 h-5 rounded-full flex items-center justify-center border ${
