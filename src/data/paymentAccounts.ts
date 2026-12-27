@@ -30,12 +30,12 @@ export const PAYMENT_DESTINATIONS: Record<PaymentMethodId, PaymentDestinationInf
   },
   qris: {
     id: 'qris',
-    title: 'QRIS Instant (Disarankan via Midtrans di Atas)',
+    title: 'QRIS Merchant OerbanStore',
     bankOrProvider: 'QRIS OerbanStore · NMID ID1026008819201',
     accountNumber: 'ID1026008819201',
     accountHolder: 'OerbanStore Official',
     instruction:
-      'Gunakan tombol "Bayar Sekarang (Midtrans)" di atas untuk menampilkan kode QRIS dinamis yang langsung terverifikasi otomatis. Jika mengalami kendala, silakan transfer manual via BCA/Mandiri/GoPay lalu unggah bukti transfer.',
+      'Lakukan pembayaran sesuai total tagihan menggunakan QRIS merchant resmi OerbanStore di atas (atau transfer ke rekening BCA/Mandiri/GoPay), lalu unggah screenshot bukti transaksi Anda.',
   },
   gopay: {
     id: 'gopay',

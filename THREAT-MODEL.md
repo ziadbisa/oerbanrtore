@@ -33,7 +33,7 @@ OerbanStore is a Multi-Category Lifestyle Store and evidence-based Urban Curatio
 
 ## Surfaces
 ### S1 AI & Customer APIs
-- paths: `api/ai-*.ts`, `server/aiCsService.ts`, `server/httpUtils.ts`
+- paths: `api/ai-*.ts`, `server/aiCsService.ts`, `server/ai/*.ts`, `server/httpUtils.ts`
 - reached by: P1, P2, P4
 - input: JSON chat messages, catalog snapshots, TB/BB metrics, base64 member photos, Authorization Bearer JWT
 - invariants:

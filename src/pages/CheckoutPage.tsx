@@ -1,23 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AlertTriangle, ArrowLeft, ShoppingBag } from 'lucide-react';
 import {
-  AlertTriangle,
-  ArrowLeft,
-  Check,
-  MapPin,
-  Pencil,
-  ShieldCheck,
-  ShoppingBag,
-  Truck,
-} from 'lucide-react';
-import { IndonesianRegionFields } from '../components/IndonesianRegionFields';
-import { ResilientImage } from '../components/ResilientImage';
+  CheckoutAddressSection,
+  type CheckoutInvalidField,
+} from '../components/checkout/CheckoutAddressSection';
+import { CheckoutOrderSummary } from '../components/checkout/CheckoutOrderSummary';
+import { CheckoutPaymentSection } from '../components/checkout/CheckoutPaymentSection';
+import { CheckoutShippingSection } from '../components/checkout/CheckoutShippingSection';
 import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 import { fetchShippingRatesApi } from '../services/opsClient';
 import { validatePromoViaRpc } from '../services/supabaseApi';
-import {
+import type {
   BuyerProfile,
   CartItem,
   GarmentSize,
@@ -30,10 +26,8 @@ import {
   calculatePromoDiscount,
   validateBuyerProfileInput,
 } from '../utils/checkout';
-import { formatIDR } from '../utils/formatters';
-import { formatVariantSizeLabel } from '../utils/productVariants';
 import {
-  LiveCourierRateOption,
+  type LiveCourierRateOption,
   calculateRegionalShippingQuote,
 } from '../utils/shippingZones';
 
@@ -73,15 +67,19 @@ export function CheckoutPage() {
   const [isEditingAddress, setIsEditingAddress] = useState(!activeInitialAddress);
 
   const [shippingMethod, setShippingMethod] = useState<ShippingMethodId>('reguler');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('qris');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('bca_va');
   const orderSettings = storeSettings.orders;
   const operationalStatus = storeSettings.storefront.operationalStatus;
   const isStoreClosedForOrders = operationalStatus !== 'open';
   const [remotePromoDiscount, setRemotePromoDiscount] = useState<number | null>(null);
   const [promoNotice, setPromoNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [invalidField, setInvalidField] = useState<'customerName' | 'phone' | 'address' | null>(null);
+  const [invalidField, setInvalidField] = useState<CheckoutInvalidField>(null);
   const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [liveCourierRates, setLiveCourierRates] = useState<LiveCourierRateOption[]>([]);
+  const [biteshipConfigured, setBiteshipConfigured] = useState(false);
+  const [showCartPicker, setShowCartPicker] = useState(false);
+  const [directAddedCartKeys, setDirectAddedCartKeys] = useState<string[]>([]);
 
   const formErrorRef = useRef<HTMLDivElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -106,11 +104,6 @@ export function CheckoutPage() {
     }
     formErrorRef.current?.focus();
   }, [formError, invalidField, isEditingAddress]);
-  const [liveCourierRates, setLiveCourierRates] = useState<LiveCourierRateOption[]>([]);
-  const [biteshipConfigured, setBiteshipConfigured] = useState(false);
-
-  const [showCartPicker, setShowCartPicker] = useState(false);
-  const [directAddedCartKeys, setDirectAddedCartKeys] = useState<string[]>([]);
 
   useEffect(() => {
     const enabledPayments = orderSettings.paymentMethods.filter((pm) => pm.enabled);
@@ -177,7 +170,9 @@ export function CheckoutPage() {
 
   const enabledPaymentMethods = orderSettings.paymentMethods.filter((pm) => pm.enabled);
   const visiblePaymentMethods =
-    enabledPaymentMethods.length > 0 ? enabledPaymentMethods : DEFAULT_ADMIN_SETTINGS.orders.paymentMethods;
+    enabledPaymentMethods.length > 0
+      ? enabledPaymentMethods
+      : DEFAULT_ADMIN_SETTINGS.orders.paymentMethods;
 
   const subtotal = enrichedItems.reduce((s, i) => s + i.product.price * i.quantity, 0);
   const totalUnitCount = enrichedItems.reduce((s, i) => s + i.quantity, 0);
@@ -194,7 +189,11 @@ export function CheckoutPage() {
   });
 
   useEffect(() => {
-    if (!regionalQuote.instantAvailable && shippingMethod === 'instant' && orderSettings.regulerEnabled) {
+    if (
+      !regionalQuote.instantAvailable &&
+      shippingMethod === 'instant' &&
+      orderSettings.regulerEnabled
+    ) {
       setShippingMethod('reguler');
     }
   }, [regionalQuote.instantAvailable, shippingMethod, orderSettings.regulerEnabled]);
@@ -273,16 +272,24 @@ export function CheckoutPage() {
   const discount = isConfigured
     ? (remotePromoDiscount ?? 0)
     : calculatePromoDiscount(subtotal, promoCode);
-  const regulerCost = regionalQuote.regulerCost;
   const effectiveShippingMethod: ShippingMethodId =
     shippingMethod === 'instant' && regionalQuote.instantAvailable ? 'instant' : 'reguler';
   const shippingCost =
-    effectiveShippingMethod === 'instant' ? regionalQuote.instantCost : regulerCost;
+    effectiveShippingMethod === 'instant'
+      ? regionalQuote.instantCost
+      : regionalQuote.regulerCost;
   const totalAmount = Math.max(0, subtotal - discount) + shippingCost;
   const paymentDeadlineLabel =
     orderSettings.paymentDeadlineMinutes >= 60 && orderSettings.paymentDeadlineMinutes % 60 === 0
       ? `${orderSettings.paymentDeadlineMinutes / 60} jam`
       : `${orderSettings.paymentDeadlineMinutes} menit`;
+
+  const resolveInvalidField = (errorText: string): CheckoutInvalidField => {
+    if (!customerName.trim()) return 'customerName';
+    if (!phone.trim() || errorText.includes('WhatsApp')) return 'phone';
+    if (!address.trim()) return 'address';
+    return null;
+  };
 
   const handleSaveAddress = async () => {
     const result = validateBuyerProfileInput({
@@ -296,22 +303,13 @@ export function CheckoutPage() {
       postalCode,
     });
     if (result.valid === false) {
-      if (!customerName.trim()) {
-        setInvalidField('customerName');
-      } else if (!phone.trim() || result.error.includes('WhatsApp')) {
-        setInvalidField('phone');
-      } else if (!address.trim()) {
-        setInvalidField('address');
-      } else {
-        setInvalidField(null);
-      }
+      setInvalidField(resolveInvalidField(result.error));
       setFormError(result.error);
       return;
     }
     const saved = await saveAddress({
       id: selectedAddressId || undefined,
-      label:
-        savedAddresses.find((a) => a.id === selectedAddressId)?.label || 'Alamat Utama',
+      label: savedAddresses.find((a) => a.id === selectedAddressId)?.label || 'Alamat Utama',
       ...result.profile,
       notes: notes.trim() || undefined,
       isDefault:
@@ -344,15 +342,7 @@ export function CheckoutPage() {
       postalCode,
     });
     if (result.valid === false) {
-      if (!customerName.trim()) {
-        setInvalidField('customerName');
-      } else if (!phone.trim() || result.error.includes('WhatsApp')) {
-        setInvalidField('phone');
-      } else if (!address.trim()) {
-        setInvalidField('address');
-      } else {
-        setInvalidField(null);
-      }
+      setInvalidField(resolveInvalidField(result.error));
       setFormError(result.error);
       setIsEditingAddress(true);
       return;
@@ -464,7 +454,7 @@ export function CheckoutPage() {
       <section className="w-full px-4 sm:px-6 lg:px-10 py-14 bg-surface">
         <div className="max-w-lg mx-auto bg-surface-white rounded-3xl p-8 text-center border border-border-subtle/60 flex flex-col items-center gap-4">
           <div className="w-14 h-14 rounded-2xl bg-surface-container flex items-center justify-center text-on-surface">
-            <ShoppingBag className="w-6 h-6" />
+            <ShoppingBag className="w-6 h-6" aria-hidden="true" />
           </div>
           <div>
             <h1 className="font-display text-xl font-bold text-on-surface">
@@ -495,10 +485,7 @@ export function CheckoutPage() {
 
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-12 bg-surface">
-      <form
-        onSubmit={handleSubmitOrder}
-        className="max-w-6xl mx-auto flex flex-col gap-6"
-      >
+      <form onSubmit={handleSubmitOrder} className="max-w-6xl mx-auto flex flex-col gap-6">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -506,11 +493,11 @@ export function CheckoutPage() {
             aria-label="Kembali ke keranjang"
             className="w-10 h-10 rounded-xl bg-surface-white border border-border-subtle/80 flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors shrink-0"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="w-5 h-5" aria-hidden="true" />
           </button>
           <div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-on-surface tracking-tight">
-              Checkout Pengiriman & Pembayaran
+              Checkout Pengiriman &amp; Pembayaran
             </h1>
             <p className="text-xs sm:text-sm text-on-surface-variant">
               Lengkapi alamat pengiriman dan pilih metode pembayaran sebelum batas waktu{' '}
@@ -550,488 +537,101 @@ export function CheckoutPage() {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Address + Shipping + Payment */}
           <div className="lg:col-span-7 flex flex-col gap-6">
-            {/* Step 1: Alamat Pengiriman */}
-            <div className="bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-on-surface" />
-                  <h2 className="font-display text-base font-bold text-on-surface">
-                    1. Alamat Pengiriman
-                  </h2>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Link
-                    to="/settings/alamat"
-                    className="text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:underline"
-                  >
-                    Kelola Alamat
-                  </Link>
-                  {!isEditingAddress && (
-                    <button
-                      type="button"
-                      onClick={() => setIsEditingAddress(true)}
-                      className="text-xs font-semibold text-on-surface hover:underline inline-flex items-center gap-1"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      Ubah Alamat
-                    </button>
-                  )}
-                </div>
-              </div>
+            <CheckoutAddressSection
+              savedAddresses={savedAddresses}
+              selectedAddressId={selectedAddressId}
+              activeInitialAddress={activeInitialAddress}
+              buyerProfile={buyerProfile}
+              isEditingAddress={isEditingAddress}
+              customerName={customerName}
+              phone={phone}
+              address={address}
+              province={province}
+              city={city}
+              district={district}
+              postalCode={postalCode}
+              notes={notes}
+              invalidField={invalidField}
+              nameInputRef={nameInputRef}
+              phoneInputRef={phoneInputRef}
+              addressInputRef={addressInputRef}
+              onSelectSavedAddress={(id) => {
+                setSelectedAddressId(id);
+                setIsEditingAddress(false);
+              }}
+              onStartEditing={() => setIsEditingAddress(true)}
+              onChangeName={(val) => {
+                setCustomerName(val);
+                if (invalidField === 'customerName') setInvalidField(null);
+              }}
+              onChangePhone={(val) => {
+                setPhone(val);
+                if (invalidField === 'phone') setInvalidField(null);
+              }}
+              onChangeRegion={(next) => {
+                setProvince(next.province);
+                setCity(next.city);
+                setDistrict(next.district);
+                setPostalCode(next.postalCode);
+              }}
+              onChangeAddress={(val) => {
+                setAddress(val);
+                if (invalidField === 'address') setInvalidField(null);
+              }}
+              onChangeNotes={setNotes}
+              onSaveAddress={handleSaveAddress}
+            />
 
-              {savedAddresses.length > 0 && (
-                <div className="flex flex-wrap gap-2" role="group" aria-label="Pilih alamat tersimpan">
-                  {savedAddresses.map((addr) => {
-                    const isSelected = addr.id === selectedAddressId;
-                    return (
-                      <button
-                        key={addr.id}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => {
-                          setSelectedAddressId(addr.id);
-                          setIsEditingAddress(false);
-                        }}
-                        className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors inline-flex items-center gap-1.5 ${
-                          isSelected
-                            ? 'border-primary bg-primary text-white'
-                            : 'border-border-subtle bg-surface-container-low text-on-surface hover:border-border-strong'
-                        }`}
-                      >
-                        <span>{addr.label}</span>
-                        {addr.isDefault && (
-                          <span
-                            className={`text-[10px] px-1.5 py-0.2 rounded ${
-                              isSelected
-                                ? 'bg-volt-accent text-primary'
-                                : 'bg-emerald-primary/15 text-emerald-primary'
-                            }`}
-                          >
-                            Utama
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+            <CheckoutShippingSection
+              regulerEnabled={orderSettings.regulerEnabled}
+              instantEnabled={orderSettings.instantEnabled}
+              freeShippingMinSubtotal={orderSettings.freeShippingMinSubtotal}
+              effectiveShippingMethod={effectiveShippingMethod}
+              regionalQuote={regionalQuote}
+              postalCode={postalCode}
+              biteshipConfigured={biteshipConfigured}
+              liveCourierRates={liveCourierRates}
+              onSelectShippingMethod={setShippingMethod}
+            />
 
-              {!isEditingAddress && (activeInitialAddress || buyerProfile) ? (
-                <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle/60 text-xs sm:text-sm text-on-surface-variant flex flex-col gap-1">
-                  <div className="font-bold text-on-surface">
-                    {customerName} · {phone}
-                  </div>
-                  <div>
-                    {address}, Kec. {district}, {city}, {province} {postalCode}
-                  </div>
-                  {notes && <div className="text-xs text-text-muted">Catatan: {notes}</div>}
-                </div>
-              ) : (
-                <div className="flex flex-col gap-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-                        Nama Penerima
-                      </span>
-                      <input
-                        ref={nameInputRef}
-                        type="text"
-                        autoComplete="name"
-                        value={customerName}
-                        onChange={(e) => {
-                          setCustomerName(e.target.value);
-                          if (invalidField === 'customerName') setInvalidField(null);
-                        }}
-                        aria-invalid={invalidField === 'customerName' ? 'true' : undefined}
-                        aria-describedby={invalidField === 'customerName' ? 'checkout-form-error' : undefined}
-                        placeholder="Nama Lengkap Penerima"
-                        className={`h-11 px-3.5 rounded-xl bg-surface-container-low border text-sm ${
-                          invalidField === 'customerName' ? 'border-crimson-danger' : 'border-border-subtle'
-                        }`}
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-                        No. WhatsApp
-                      </span>
-                      <input
-                        ref={phoneInputRef}
-                        type="tel"
-                        autoComplete="tel"
-                        value={phone}
-                        onChange={(e) => {
-                          setPhone(e.target.value);
-                          if (invalidField === 'phone') setInvalidField(null);
-                        }}
-                        aria-invalid={invalidField === 'phone' ? 'true' : undefined}
-                        aria-describedby={invalidField === 'phone' ? 'checkout-form-error' : undefined}
-                        placeholder="No. WhatsApp (08xxxxxxxx)"
-                        className={`h-11 px-3.5 rounded-xl bg-surface-container-low border text-sm ${
-                          invalidField === 'phone' ? 'border-crimson-danger' : 'border-border-subtle'
-                        }`}
-                      />
-                    </label>
-                  </div>
-                  <IndonesianRegionFields
-                    province={province}
-                    city={city}
-                    district={district}
-                    postalCode={postalCode}
-                    onChange={(next) => {
-                      setProvince(next.province);
-                      setCity(next.city);
-                      setDistrict(next.district);
-                      setPostalCode(next.postalCode);
-                    }}
-                  />
-                  <label className="flex flex-col gap-1">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-                      Alamat Lengkap
-                    </span>
-                    <textarea
-                      ref={addressInputRef}
-                      rows={2}
-                      autoComplete="street-address"
-                      value={address}
-                      onChange={(e) => {
-                        setAddress(e.target.value);
-                        if (invalidField === 'address') setInvalidField(null);
-                      }}
-                      aria-invalid={invalidField === 'address' ? 'true' : undefined}
-                      aria-describedby={invalidField === 'address' ? 'checkout-form-error' : undefined}
-                      placeholder="Alamat lengkap (nama jalan, no rumah, gedung/apartemen)"
-                      className={`p-3.5 rounded-xl bg-surface-container-low border text-sm resize-none ${
-                        invalidField === 'address' ? 'border-crimson-danger' : 'border-border-subtle'
-                      }`}
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-                      Catatan Kurir (Opsional)
-                    </span>
-                    <input
-                      type="text"
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Catatan pengiriman untuk kurir (opsional)"
-                      className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
-                    />
-                  </label>
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={handleSaveAddress}
-                      className="h-9 px-4 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider"
-                    >
-                      Simpan Alamat
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Step 2: Pengiriman */}
-            <div className="bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Truck className="w-4 h-4 text-on-surface" />
-                  <h2 className="font-display text-base font-bold text-on-surface">
-                    2. Metode Pengiriman
-                  </h2>
-                </div>
-                <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant">
-                  Zona: {regionalQuote.zoneLabel} · {regionalQuote.billableKg} kg
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="group" aria-label="Pilih metode pengiriman">
-                {orderSettings.regulerEnabled && (
-                  <button
-                    type="button"
-                    aria-pressed={effectiveShippingMethod === 'reguler'}
-                    onClick={() => setShippingMethod('reguler')}
-                    className={`p-4 rounded-xl border text-left transition-all ${
-                      effectiveShippingMethod === 'reguler'
-                        ? 'border-primary bg-primary/[0.04]'
-                        : 'border-border-subtle hover:border-border-strong'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-sm font-bold text-on-surface">
-                        Reguler Nasional
-                      </span>
-                      <span className="font-mono text-xs font-bold text-emerald-primary">
-                        {regulerCost === 0 ? 'GRATIS' : formatIDR(regulerCost)}
-                      </span>
-                    </div>
-                    <p className="text-xs text-on-surface-variant mt-1">
-                      Estimasi tiba {regionalQuote.estimatedDays} (Zona {regionalQuote.zoneLabel}).
-                    </p>
-                    {regionalQuote.freeShippingSubsidy > 0 && regulerCost > 0 && (
-                      <p className="text-[11px] font-semibold text-emerald-primary mt-1">
-                        Termasuk subsidi ongkir -{formatIDR(regionalQuote.freeShippingSubsidy)} (tarif awal{' '}
-                        {formatIDR(regionalQuote.rawRegulerCost)}).
-                      </p>
-                    )}
-                    {regionalQuote.freeShippingSubsidy === 0 && (
-                      <p className="text-[11px] text-text-muted mt-1">
-                        Gratis / subsidi ongkir mulai belanja{' '}
-                        {formatIDR(orderSettings.freeShippingMinSubtotal)}.
-                      </p>
-                    )}
-                  </button>
-                )}
-
-                {orderSettings.instantEnabled && (
-                  <button
-                    type="button"
-                    disabled={!regionalQuote.instantAvailable}
-                    aria-pressed={effectiveShippingMethod === 'instant'}
-                    onClick={() => {
-                      if (regionalQuote.instantAvailable) setShippingMethod('instant');
-                    }}
-                    className={`p-4 rounded-xl border text-left transition-all ${
-                      !regionalQuote.instantAvailable
-                        ? 'border-border-subtle bg-surface-container-low/60 opacity-60 cursor-not-allowed'
-                        : effectiveShippingMethod === 'instant'
-                          ? 'border-primary bg-primary/[0.04]'
-                          : 'border-border-subtle hover:border-border-strong'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-sm font-bold text-on-surface">
-                        Instant Same-Day
-                      </span>
-                      <span className="font-mono text-xs font-bold text-on-surface">
-                        {regionalQuote.instantAvailable
-                          ? formatIDR(regionalQuote.instantCost)
-                          : 'Jabodetabek'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-on-surface-variant mt-1">
-                      {regionalQuote.instantAvailable
-                        ? 'Prioritas kirim hari ini dari gudang Jakarta.'
-                        : regionalQuote.instantUnavailableReason}
-                    </p>
-                  </button>
-                )}
-              </div>
-
-              {biteshipConfigured && liveCourierRates.length > 0 && (
-                <div className="p-3 rounded-xl bg-surface-container-low border border-border-subtle/70 flex flex-col gap-1.5">
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-text-muted">
-                    Referensi Tarif Kurir Live (Biteship · Kode Pos {postalCode})
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    {liveCourierRates.slice(0, 4).map((rate) => (
-                      <div
-                        key={`${rate.courierCode}-${rate.serviceName}`}
-                        className="flex items-center justify-between text-[11px] bg-surface-white px-2.5 py-1.5 rounded-lg border border-border-subtle/50"
-                      >
-                        <span className="font-semibold text-on-surface truncate pr-2">
-                          {rate.courierName} {rate.serviceName} ({rate.estimatedDays})
-                        </span>
-                        <span className="font-mono font-bold text-on-surface shrink-0">
-                          {formatIDR(rate.price)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Step 3: Pembayaran */}
-            <div className="bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-on-surface" />
-                <h2 className="font-display text-base font-bold text-on-surface">
-                  3. Metode Pembayaran
-                </h2>
-              </div>
-
-              <div className="flex flex-col gap-2" role="group" aria-label="Pilih metode pembayaran">
-                {visiblePaymentMethods.map((pm) => {
-                  const selected = paymentMethod === pm.id;
-                  return (
-                    <button
-                      key={pm.id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setPaymentMethod(pm.id)}
-                      className={`p-3.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-all ${
-                        selected
-                          ? 'border-primary bg-primary/[0.04]'
-                          : 'border-border-subtle hover:border-border-strong'
-                      }`}
-                    >
-                      <div>
-                        <span className="font-display text-sm font-bold text-on-surface block">
-                          {pm.label}
-                        </span>
-                        <span className="text-xs text-on-surface-variant">{pm.note}</span>
-                      </div>
-                      <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center border ${
-                          selected
-                            ? 'bg-primary border-primary text-white'
-                            : 'border-border-strong'
-                        }`}
-                      >
-                        {selected && <Check className="w-3 h-3" />}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <CheckoutPaymentSection
+              methods={visiblePaymentMethods}
+              selectedMethod={paymentMethod}
+              paymentGatewayEnabled={orderSettings.paymentGatewayEnabled}
+              paymentGatewayNote={orderSettings.paymentGatewayNote}
+              onSelectPaymentMethod={setPaymentMethod}
+            />
           </div>
 
-          {/* Right Column: Order Summary */}
-          <div className="lg:col-span-5 lg:sticky lg:top-24 bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-border-subtle/60">
-              <h2 className="font-display text-base font-bold text-on-surface">
-                Ringkasan Item ({enrichedItems.length})
-              </h2>
-              {enrichedCartItems.length > 0 && (
-                <button
-                  type="button"
-                  aria-expanded={showCartPicker}
-                  aria-controls="checkout-cart-picker"
-                  onClick={() => setShowCartPicker((prev) => !prev)}
-                  className="text-xs font-semibold text-on-surface hover:underline min-h-6"
-                >
-                  {showCartPicker ? 'Tutup Picker' : '+ Item Keranjang'}
-                </button>
-              )}
-            </div>
-
-            {showCartPicker && (
-              <div
-                id="checkout-cart-picker"
-                className="p-3 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-2 max-h-48 overflow-y-auto"
-              >
-                {enrichedCartItems.map((c) => {
-                  const key = getItemKey(c.productId, c.size, c.selectedColor || c.product.colorway);
-                  const isAdded =
-                    checkoutMode === 'direct' ? directAddedCartKeys.includes(key) : c.selected;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      aria-pressed={isAdded}
-                      onClick={() => {
-                        if (checkoutMode === 'direct') {
-                          setDirectAddedCartKeys((prev) =>
-                            prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
-                          );
-                        } else {
-                          toggleCartSelect(c.productId, c.size, c.selectedColor);
-                        }
-                      }}
-                      className="flex items-center justify-between gap-2 text-left text-xs p-2 rounded-lg hover:bg-surface-white"
-                    >
-                      <span className="truncate font-semibold text-on-surface">
-                        {c.product.name} ({c.size}) ×{c.quantity}
-                      </span>
-                      <span className="font-bold text-emerald-primary shrink-0">
-                        {isAdded ? 'Dipilih ✓' : 'Pilih'}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="flex flex-col gap-3">
-              {enrichedItems.map((item) => (
-                <div
-                  key={`${item.productId}-${item.size}-${item.selectedColor || ''}-${item.source}`}
-                  className="flex items-center gap-3"
-                >
-                  <div className="w-14 h-16 rounded-lg overflow-hidden bg-surface-container shrink-0">
-                    <ResilientImage
-                      src={item.product.image}
-                      alt={item.product.imageAlt}
-                      loading="lazy"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="font-display text-xs font-bold text-on-surface truncate">
-                      {item.product.name}
-                    </h3>
-                    <p className="text-[11px] text-on-surface-variant">
-                      {item.selectedColor || item.product.colorway} ·{' '}
-                      {formatVariantSizeLabel(item.product, item.size)} · ×{item.quantity}
-                    </p>
-                  </div>
-                  <span className="font-mono text-xs font-bold text-on-surface shrink-0">
-                    {formatIDR(item.product.price * item.quantity)}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            <div className="pt-4 border-t border-border-subtle/60 flex flex-col gap-2 text-xs">
-              <div className="flex justify-between text-on-surface-variant">
-                <span>Subtotal Produk</span>
-                <span className="font-mono font-semibold text-on-surface">
-                  {formatIDR(subtotal)}
-                </span>
-              </div>
-              {discount > 0 && (
-                <div className="flex justify-between text-emerald-primary">
-                  <span>Diskon Promo ({normalizedPromo})</span>
-                  <span className="font-mono font-semibold">- {formatIDR(discount)}</span>
-                </div>
-              )}
-              {promoNotice && normalizedPromo && (
-                <p className="text-[11px] text-amber-800 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
-                  Promo {normalizedPromo}: {promoNotice}
-                </p>
-              )}
-              <div className="flex justify-between text-on-surface-variant">
-                <span>Ongkos Kirim</span>
-                <span className="font-mono font-semibold text-on-surface">
-                  {shippingCost === 0 ? 'GRATIS' : formatIDR(shippingCost)}
-                </span>
-              </div>
-              <div className="pt-3 border-t border-border-subtle/60 flex justify-between items-baseline">
-                <span className="font-display text-sm font-bold text-on-surface">Total Bayar</span>
-                <span className="font-display text-xl font-bold text-on-surface">
-                  {formatIDR(totalAmount)}
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={submittingOrder || isStoreClosedForOrders}
-              className="w-full h-12 rounded-xl bg-primary text-white font-display text-xs font-bold uppercase tracking-wider hover:bg-primary-container transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {isStoreClosedForOrders
-                ? 'Pesanan Sementara Ditutup'
-                : submittingOrder
-                  ? 'Memproses Pesanan...'
-                  : 'Buat Pesanan Sekarang'}
-            </button>
-
-            <p className="text-[11px] text-center text-text-muted leading-relaxed">
-              Setelah pesanan dibuat, halaman pembayaran Midtrans &amp; alternatif transfer akan
-              terbuka dengan batas waktu {paymentDeadlineLabel}. Dengan melanjutkan, Anda menyetujui{' '}
-              <Link to="/syarat-ketentuan" className="underline hover:text-primary font-semibold">
-                Syarat &amp; Ketentuan
-              </Link>{' '}
-              dan{' '}
-              <Link to="/kebijakan-privasi" className="underline hover:text-primary font-semibold">
-                Kebijakan Privasi
-              </Link>{' '}
-              OerbanStore.
-            </p>
-          </div>
+          <CheckoutOrderSummary
+            enrichedItems={enrichedItems}
+            enrichedCartItems={enrichedCartItems}
+            checkoutMode={checkoutMode}
+            directAddedCartKeys={directAddedCartKeys}
+            showCartPicker={showCartPicker}
+            subtotal={subtotal}
+            discount={discount}
+            normalizedPromo={normalizedPromo}
+            promoNotice={promoNotice}
+            shippingCost={shippingCost}
+            totalAmount={totalAmount}
+            submittingOrder={submittingOrder}
+            isStoreClosedForOrders={isStoreClosedForOrders}
+            paymentGatewayEnabled={orderSettings.paymentGatewayEnabled}
+            paymentDeadlineLabel={paymentDeadlineLabel}
+            getItemKey={getItemKey}
+            onToggleCartPicker={() => setShowCartPicker((prev) => !prev)}
+            onTogglePickerItem={(item, key) => {
+              if (checkoutMode === 'direct') {
+                setDirectAddedCartKeys((prev) =>
+                  prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+                );
+              } else {
+                toggleCartSelect(item.productId, item.size, item.selectedColor);
+              }
+            }}
+          />
         </div>
       </form>
     </section>

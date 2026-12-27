@@ -34,6 +34,8 @@ export interface AdminStoreSettings {
     banners: StoreBannerSlide[];
   };
   orders: {
+    paymentGatewayEnabled: boolean;
+    paymentGatewayNote: string;
     paymentMethods: PaymentMethodConfig[];
     regulerEnabled: boolean;
     regulerCost: number;
@@ -92,12 +94,15 @@ export const DEFAULT_ADMIN_SETTINGS: AdminStoreSettings = {
     ],
   },
   orders: {
+    paymentGatewayEnabled: false,
+    paymentGatewayNote:
+      'Payment gateway otomatis (Midtrans) sedang dalam proses KYC. Pembayaran saat ini menggunakan transfer manual & verifikasi bukti oleh admin.',
     paymentMethods: [
-      { id: 'qris', label: 'QRIS Instant', enabled: true, note: 'Scan semua e-wallet & m-banking' },
-      { id: 'bca_va', label: 'BCA Virtual Account', enabled: true, note: 'Bebas biaya admin' },
-      { id: 'mandiri_va', label: 'Mandiri VA', enabled: true, note: 'Verifikasi otomatis' },
-      { id: 'gopay', label: 'GoPay', enabled: true, note: 'Bayar lewat Gojek' },
-      { id: 'shopeepay', label: 'ShopeePay', enabled: true, note: 'Pembayaran instan' },
+      { id: 'bca_va', label: 'Transfer Bank BCA', enabled: true, note: 'Transfer ke rekening BCA & upload bukti bayar' },
+      { id: 'mandiri_va', label: 'Transfer Bank Mandiri', enabled: true, note: 'Transfer via Livin / ATM & upload bukti bayar' },
+      { id: 'qris', label: 'QRIS Merchant', enabled: true, note: 'Bayar via QRIS merchant & upload bukti transaksi' },
+      { id: 'gopay', label: 'GoPay', enabled: true, note: 'Transfer ke GoPay merchant & upload bukti bayar' },
+      { id: 'shopeepay', label: 'ShopeePay', enabled: true, note: 'Transfer ke ShopeePay merchant & upload bukti bayar' },
     ],
     regulerEnabled: true,
     regulerCost: 20000,

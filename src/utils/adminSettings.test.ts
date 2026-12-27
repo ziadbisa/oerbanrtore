@@ -23,6 +23,15 @@ test('mergeAdminSettings preserves defaults while applying partial updates', () 
   assert.equal(merged.storefront.operationalStatus, 'maintenance');
   assert.equal(merged.products.lowStockThreshold, 5);
   assert.equal(merged.orders.freeShippingMinSubtotal, 500000);
+  assert.equal(merged.orders.paymentGatewayEnabled, false);
+
+  const enabledGateway = mergeAdminSettings({
+    orders: {
+      ...DEFAULT_ADMIN_SETTINGS.orders,
+      paymentGatewayEnabled: true,
+    },
+  });
+  assert.equal(enabledGateway.orders.paymentGatewayEnabled, true);
 });
 
 test('validatePasswordChange enforces minimum length and matching confirmation', () => {

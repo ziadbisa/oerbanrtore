@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { PAYMENT_DESTINATIONS } from '../data/paymentAccounts';
+import { useStore } from '../context/StoreContext';
 import {
   createMidtransSession,
   loadMidtransSnapScript,
@@ -41,6 +42,12 @@ export function PaymentProofPanel({
   onProofSubmitted,
   onOpenInvoice,
 }: PaymentProofPanelProps) {
+  const { storeSettings } = useStore();
+  const isGatewayActive = Boolean(storeSettings.orders.paymentGatewayEnabled);
+  const gatewayStatusNote = storeSettings.orders.paymentGatewayNote;
+  const hasExistingMidtransSession = Boolean(
+    order.midtransOrderId || order.midtransToken || order.midtransTransactionId
+  );
   const [copiedKey, setCopiedKey] = useState<'account' | 'code' | 'amount' | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -314,8 +321,8 @@ export function PaymentProofPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Midtrans Instant Payment Gateway Panel */}
-      {!isExpired && (
+      {/* Midtrans Instant Payment Gateway Panel (shown only when KYC approved & gateway enabled) */}
+      {!isExpired && isGatewayActive && (
         <div className="p-4 sm:p-5 rounded-xl bg-surface-white border-2 border-primary/15 shadow-xs flex flex-col gap-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
@@ -412,13 +419,21 @@ export function PaymentProofPanel({
         </div>
       )}
 
-      {/* Bank / Rekening Tujuan Transfer (Manual Fallback — hidden if expired to prevent late payment) */}
+      {/* Bank / Rekening Tujuan Transfer (Primary when payment gateway KYC pending, fallback when active) */}
       {!isExpired && (
-        <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-3">
+        <div
+          className={`p-4 sm:p-5 rounded-xl flex flex-col gap-3 ${
+            isGatewayActive
+              ? 'bg-surface-container-low border border-border-subtle'
+              : 'bg-surface-white border-2 border-primary/15 shadow-xs'
+          }`}
+        >
           <div className="flex items-start justify-between gap-2">
             <div>
               <span className="font-mono text-[10px] uppercase text-text-muted">
-                Alternatif Transfer Manual
+                {isGatewayActive
+                  ? 'Alternatif Transfer Manual'
+                  : 'Instruksi Transfer Manual · Verifikasi Admin'}
               </span>
               <h3 className="font-display text-sm font-bold text-on-surface mt-0.5">
                 {destination.title}
@@ -439,6 +454,13 @@ export function PaymentProofPanel({
                   : 'BELUM LUNAS'}
             </span>
           </div>
+
+          {!isGatewayActive && gatewayStatusNote && (
+            <div className="p-2.5 rounded-lg bg-surface-container-low border border-border-subtle/70 text-[11px] text-on-surface-variant flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 text-primary shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{gatewayStatusNote}</span>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
             <div className="p-3 rounded-lg bg-surface-white border border-border-subtle/70 flex items-center justify-between gap-2">
@@ -503,16 +525,24 @@ export function PaymentProofPanel({
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h3 className="font-display text-sm font-bold text-on-surface">
-              {isExpired ? 'Status Pembayaran Ditutup' : 'Upload Bukti Transfer (Manual)'}
+              {isExpired
+                ? 'Status Pembayaran Ditutup'
+                : isGatewayActive
+                  ? 'Upload Bukti Transfer (Manual)'
+                  : 'Upload Bukti Pembayaran'}
             </h3>
             <p className="text-[11px] text-on-surface-variant">
               {isExpired
-                ? 'Pesanan ini sudah kedaluwarsa atau dibatalkan. Jika Anda sudah terlanjur membayar via Midtrans, klik Cek Status Bayar.'
-                : 'Hanya diperlukan jika Anda transfer manual (bukan via Midtrans). Otomatis dikompresi ke WebP (maks 5 MB).'}
+                ? isGatewayActive || hasExistingMidtransSession
+                  ? 'Pesanan ini sudah kedaluwarsa atau dibatalkan. Jika Anda sudah terlanjur membayar via Midtrans, klik Cek Status Midtrans.'
+                  : 'Pesanan ini sudah kedaluwarsa atau dibatalkan. Silakan buat pesanan baru jika ingin melanjutkan belanja.'
+                : isGatewayActive
+                  ? 'Hanya diperlukan jika Anda transfer manual (bukan via Midtrans). Otomatis dikompresi ke WebP (maks 5 MB).'
+                  : 'Unggah foto atau screenshot bukti transfer agar pesanan segera diverifikasi admin. Otomatis dikompresi ke WebP (maks 5 MB).'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {isExpired && (
+            {isExpired && (isGatewayActive || hasExistingMidtransSession) && (
               <button
                 type="button"
                 disabled={syncingStatus}
@@ -531,7 +561,7 @@ export function PaymentProofPanel({
               onClick={onOpenInvoice}
               className="h-9 px-3 rounded-lg bg-surface-container hover:bg-surface-container-high font-display text-xs font-bold text-on-surface inline-flex items-center gap-1.5"
             >
-              <FileText className="w-3.5 h-3.5" />
+              <FileText className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Lihat Invoice / PDF</span>
             </button>
           </div>
@@ -539,10 +569,10 @@ export function PaymentProofPanel({
 
         {isRejected && order.paymentRejectionReason && (
           <div className="p-3 rounded-lg bg-crimson-danger/10 text-crimson-danger text-xs font-medium flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
-              Bukti ditolak admin: {order.paymentRejectionReason}. Silakan unggah ulang bukti yang
-              valid atau bayar instan via Midtrans.
+              Bukti ditolak admin: {order.paymentRejectionReason}. Silakan unggah ulang bukti transfer yang valid
+              {isGatewayActive ? ' atau bayar instan via Midtrans.' : '.'}
             </span>
           </div>
         )}
