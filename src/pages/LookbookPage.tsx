@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LookbookView } from '../components/LookbookView';
 import { SeoHead } from '../components/SeoHead';
@@ -27,13 +27,23 @@ export function LookbookPage() {
     [products, storeSettings.products.hideOutOfStock]
   );
 
-  const handleInspectProduct = (product: Product, preferredSize?: GarmentSize) => {
-    const sizeToUse = preferredSize || selectedSize;
-    if (preferredSize) {
-      setSelectedSize(preferredSize);
-    }
-    navigate(`/produk/${product.slug}?size=${sizeToUse}`);
-  };
+  const handleInspectProduct = useCallback(
+    (product: Product, preferredSize?: GarmentSize) => {
+      const sizeToUse = preferredSize || selectedSize;
+      if (preferredSize) {
+        setSelectedSize(preferredSize);
+      }
+      navigate(`/produk/${product.slug}?size=${sizeToUse}`);
+    },
+    [navigate, selectedSize, setSelectedSize]
+  );
+
+  const handleQuickAdd = useCallback(
+    (product: Product, size: GarmentSize) => {
+      addToCart(product, size, 1, product.colorway);
+    },
+    [addToCart]
+  );
 
   const homeJsonLd = useMemo(() => buildHomeJsonLd(), []);
 
@@ -54,7 +64,7 @@ export function LookbookPage() {
         restockAlertIds={restockAlertIds}
         onToggleRestockAlert={toggleRestockAlert}
         onInspectProduct={handleInspectProduct}
-        onQuickAdd={(product, size) => addToCart(product, size, 1, product.colorway)}
+        onQuickAdd={handleQuickAdd}
         onNotify={showToast}
       />
     </>

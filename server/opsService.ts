@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   type LiveCourierRateOption,
@@ -24,11 +25,17 @@ import {
 import type { UrbanPillar } from '../src/utils/urbanCuration.ts';
 
 const BITESHIP_TIMEOUT_MS = 6000;
+const BITESHIP_CACHE_TTL_MS = 10 * 60 * 1000;
+const BITESHIP_CACHE_MAX_ENTRIES = 200;
 const ERROR_ALERT_TIMEOUT_MS = 4000;
 const ERROR_RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
 const ERROR_RATE_LIMIT_MAX_PER_IP = 20;
 
 const errorRateBuckets = new Map<string, { windowStart: number; count: number }>();
+const biteshipRatesCache = new Map<
+  string,
+  { expiresAt: number; rates: LiveCourierRateOption[] }
+>();
 
 function getSupabasePublicCreds(): { url: string; anonKey: string } | null {
   const url = resolveEnvValue(['SUPABASE_URL', 'supabase_project_url', 'VITE_SUPABASE_URL']);
@@ -174,6 +181,13 @@ async function fetchBiteshipLiveRates(params: {
 
   const originPostalCode = resolveEnvValue(['BITESHIP_ORIGIN_POSTAL_CODE']) || '12190';
   const couriers = resolveEnvValue(['BITESHIP_COURIERS']) || 'jne,jnt,sicepat,anteraja,gosend,grab';
+  const billableKg = Math.max(1, Math.ceil(Math.max(300, params.weightGrams || 350) / 1000));
+  const cacheKey = `${originPostalCode}:${params.destinationPostalCode}:${billableKg}:${couriers}`;
+  const now = Date.now();
+  const cached = biteshipRatesCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.rates;
+  }
 
   try {
     const res = await fetch('https://api.biteship.com/v1/rates/couriers', {
@@ -205,7 +219,7 @@ async function fetchBiteshipLiveRates(params: {
     };
     if (!Array.isArray(data.pricing)) return [];
 
-    return data.pricing
+    const rates = data.pricing
       .filter((p) => typeof p.price === 'number' && p.price > 0)
       .map((p): LiveCourierRateOption => {
         const company = String(p.company || '').toLowerCase();
@@ -224,6 +238,13 @@ async function fetchBiteshipLiveRates(params: {
       })
       .sort((a, b) => a.price - b.price)
       .slice(0, 8);
+
+    if (biteshipRatesCache.size >= BITESHIP_CACHE_MAX_ENTRIES) {
+      const oldestKey = biteshipRatesCache.keys().next().value;
+      if (oldestKey) biteshipRatesCache.delete(oldestKey);
+    }
+    biteshipRatesCache.set(cacheKey, { expiresAt: now + BITESHIP_CACHE_TTL_MS, rates });
+    return rates;
   } catch {
     return [];
   }
@@ -361,7 +382,10 @@ function hasValidCronSecret(req: IncomingMessage): boolean {
   if (!secret) return false;
   const token = extractBearerToken(req);
   if (!token) return false;
-  return token === secret;
+  const a = Buffer.from(token, 'utf8');
+  const b = Buffer.from(secret, 'utf8');
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
 }
 
 export async function handleOpsRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {

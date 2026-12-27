@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Heart, ShoppingBag } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
 import { SeoHead } from '../components/SeoHead';
 import { useStore } from '../context/StoreContext';
+import { GarmentSize, Product } from '../types';
 
 export function WishlistPage() {
   const navigate = useNavigate();
@@ -24,6 +25,21 @@ export function WishlistPage() {
   }, [products, wishlistIds]);
 
   const restockSet = useMemo(() => new Set(restockAlertIds), [restockAlertIds]);
+
+  const handleInspect = useCallback(
+    (p: Product, sz: GarmentSize) => {
+      setSelectedSize(sz);
+      navigate(`/produk/${p.slug}?size=${sz}`);
+    },
+    [navigate, setSelectedSize]
+  );
+
+  const handleQuickAdd = useCallback(
+    (p: Product, sz: GarmentSize) => {
+      addToCart(p, sz, 1, p.colorway);
+    },
+    [addToCart]
+  );
 
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-12 bg-surface">
@@ -87,12 +103,9 @@ export function WishlistPage() {
                 selectedSize={selectedSize}
                 isFavorite
                 hasRestockAlert={restockSet.has(product.id)}
-                onInspect={(p, sz) => {
-                  setSelectedSize(sz);
-                  navigate(`/produk/${p.slug}?size=${sz}`);
-                }}
+                onInspect={handleInspect}
                 onToggleWishlist={toggleWishlist}
-                onQuickAdd={(p, sz) => addToCart(p, sz, 1, p.colorway)}
+                onQuickAdd={handleQuickAdd}
                 onToggleRestockAlert={toggleRestockAlert}
                 showBatchLabel
               />

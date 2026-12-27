@@ -18,7 +18,7 @@ interface SeoHeadProps {
   canonicalPath?: string;
   noindex?: boolean;
   robots?: string;
-  ogType?: 'website' | 'product';
+  ogType?: 'website' | 'product' | 'article';
   ogImage?: string;
   ogImageAlt?: string;
   ogImageWidth?: number;

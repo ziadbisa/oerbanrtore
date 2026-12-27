@@ -109,7 +109,7 @@ export function Header({
 
           <Link
             to="/favorit"
-            aria-label={`Daftar Favorit (${wishlistCount} produk)`}
+            aria-label={wishlistCount > 0 ? `Daftar Favorit ${wishlistCount} produk` : 'Daftar Favorit'}
             title="Daftar Favorit"
             aria-current={activeTab === 'wishlist' ? 'page' : undefined}
             className={`relative w-10 h-10 flex items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
@@ -121,6 +121,7 @@ export function Header({
             <Heart className="w-5 h-5" strokeWidth={1.8} aria-hidden="true" />
             {wishlistCount > 0 && (
               <span
+                aria-hidden="true"
                 className={`absolute top-1 right-1 min-w-[17px] h-[17px] px-1 rounded-full font-mono text-[10px] font-bold flex items-center justify-center tabular-nums ${
                   activeTab === 'wishlist'
                     ? 'bg-volt-accent text-primary'
@@ -134,7 +135,7 @@ export function Header({
 
           <Link
             to="/keranjang"
-            aria-label={`Keranjang Belanja (${cartCount} item)`}
+            aria-label={cartCount > 0 ? `Keranjang Belanja ${cartCount} item` : 'Keranjang Belanja'}
             title="Keranjang Belanja"
             aria-current={activeTab === 'cart' ? 'page' : undefined}
             className={`relative w-10 h-10 flex items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-primary ${
@@ -146,6 +147,7 @@ export function Header({
             <ShoppingBag className="w-5 h-5" strokeWidth={1.8} aria-hidden="true" />
             {cartCount > 0 && (
               <span
+                aria-hidden="true"
                 className={`absolute top-1 right-1 min-w-[17px] h-[17px] px-1 rounded-full font-mono text-[10px] font-bold flex items-center justify-center tabular-nums ${
                   activeTab === 'cart'
                     ? 'bg-volt-accent text-primary'

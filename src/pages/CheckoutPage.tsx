@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -80,7 +80,32 @@ export function CheckoutPage() {
   const [remotePromoDiscount, setRemotePromoDiscount] = useState<number | null>(null);
   const [promoNotice, setPromoNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<'customerName' | 'phone' | 'address' | null>(null);
   const [submittingOrder, setSubmittingOrder] = useState(false);
+
+  const formErrorRef = useRef<HTMLDivElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const phoneInputRef = useRef<HTMLInputElement>(null);
+  const addressInputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!formError) return;
+    if (isEditingAddress) {
+      if (invalidField === 'customerName') {
+        nameInputRef.current?.focus();
+        return;
+      }
+      if (invalidField === 'phone') {
+        phoneInputRef.current?.focus();
+        return;
+      }
+      if (invalidField === 'address') {
+        addressInputRef.current?.focus();
+        return;
+      }
+    }
+    formErrorRef.current?.focus();
+  }, [formError, invalidField, isEditingAddress]);
   const [liveCourierRates, setLiveCourierRates] = useState<LiveCourierRateOption[]>([]);
   const [biteshipConfigured, setBiteshipConfigured] = useState(false);
 
@@ -271,6 +296,15 @@ export function CheckoutPage() {
       postalCode,
     });
     if (result.valid === false) {
+      if (!customerName.trim()) {
+        setInvalidField('customerName');
+      } else if (!phone.trim() || result.error.includes('WhatsApp')) {
+        setInvalidField('phone');
+      } else if (!address.trim()) {
+        setInvalidField('address');
+      } else {
+        setInvalidField(null);
+      }
       setFormError(result.error);
       return;
     }
@@ -286,6 +320,7 @@ export function CheckoutPage() {
     });
     setSelectedAddressId(saved.id);
     setIsEditingAddress(false);
+    setInvalidField(null);
     setFormError(null);
   };
 
@@ -309,14 +344,25 @@ export function CheckoutPage() {
       postalCode,
     });
     if (result.valid === false) {
+      if (!customerName.trim()) {
+        setInvalidField('customerName');
+      } else if (!phone.trim() || result.error.includes('WhatsApp')) {
+        setInvalidField('phone');
+      } else if (!address.trim()) {
+        setInvalidField('address');
+      } else {
+        setInvalidField(null);
+      }
       setFormError(result.error);
       setIsEditingAddress(true);
       return;
     }
     if (enrichedItems.length === 0) {
+      setInvalidField(null);
       setFormError('Pilih minimal 1 item untuk dibayar.');
       return;
     }
+    setInvalidField(null);
     setFormError(null);
 
     const currentAddress: BuyerProfile = {
@@ -493,8 +539,11 @@ export function CheckoutPage() {
 
         {formError && (
           <div
+            id="checkout-form-error"
+            ref={formErrorRef}
+            tabIndex={-1}
             role="alert"
-            className="p-4 rounded-xl bg-crimson-danger/10 border border-crimson-danger/30 text-crimson-danger text-xs sm:text-sm font-semibold"
+            className="p-4 rounded-xl bg-crimson-danger/10 border border-crimson-danger/30 text-crimson-danger text-xs sm:text-sm font-semibold outline-none focus:ring-2 focus:ring-crimson-danger/40"
           >
             {formError}
           </div>
@@ -587,12 +636,20 @@ export function CheckoutPage() {
                         Nama Penerima
                       </span>
                       <input
+                        ref={nameInputRef}
                         type="text"
                         autoComplete="name"
                         value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
+                        onChange={(e) => {
+                          setCustomerName(e.target.value);
+                          if (invalidField === 'customerName') setInvalidField(null);
+                        }}
+                        aria-invalid={invalidField === 'customerName' ? 'true' : undefined}
+                        aria-describedby={invalidField === 'customerName' ? 'checkout-form-error' : undefined}
                         placeholder="Nama Lengkap Penerima"
-                        className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+                        className={`h-11 px-3.5 rounded-xl bg-surface-container-low border text-sm ${
+                          invalidField === 'customerName' ? 'border-crimson-danger' : 'border-border-subtle'
+                        }`}
                       />
                     </label>
                     <label className="flex flex-col gap-1">
@@ -600,12 +657,20 @@ export function CheckoutPage() {
                         No. WhatsApp
                       </span>
                       <input
+                        ref={phoneInputRef}
                         type="tel"
                         autoComplete="tel"
                         value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        onChange={(e) => {
+                          setPhone(e.target.value);
+                          if (invalidField === 'phone') setInvalidField(null);
+                        }}
+                        aria-invalid={invalidField === 'phone' ? 'true' : undefined}
+                        aria-describedby={invalidField === 'phone' ? 'checkout-form-error' : undefined}
                         placeholder="No. WhatsApp (08xxxxxxxx)"
-                        className="h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm"
+                        className={`h-11 px-3.5 rounded-xl bg-surface-container-low border text-sm ${
+                          invalidField === 'phone' ? 'border-crimson-danger' : 'border-border-subtle'
+                        }`}
                       />
                     </label>
                   </div>
@@ -626,12 +691,20 @@ export function CheckoutPage() {
                       Alamat Lengkap
                     </span>
                     <textarea
+                      ref={addressInputRef}
                       rows={2}
                       autoComplete="street-address"
                       value={address}
-                      onChange={(e) => setAddress(e.target.value)}
+                      onChange={(e) => {
+                        setAddress(e.target.value);
+                        if (invalidField === 'address') setInvalidField(null);
+                      }}
+                      aria-invalid={invalidField === 'address' ? 'true' : undefined}
+                      aria-describedby={invalidField === 'address' ? 'checkout-form-error' : undefined}
                       placeholder="Alamat lengkap (nama jalan, no rumah, gedung/apartemen)"
-                      className="p-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm resize-none"
+                      className={`p-3.5 rounded-xl bg-surface-container-low border text-sm resize-none ${
+                        invalidField === 'address' ? 'border-crimson-danger' : 'border-border-subtle'
+                      }`}
                     />
                   </label>
                   <label className="flex flex-col gap-1">

@@ -398,25 +398,25 @@ export async function buildOgPayloadForPath(rawPath: string, origin: string): Pr
       path: '/urban/habits',
     },
     '/store': {
-      title: `Store — Baju, Celana, Sepatu, Aksesori, Skincare, Parfum & Tools | ${DEFAULT_SITE_NAME}`,
+      title: `Store — Baju, Sepatu, Skincare & Parfum | ${DEFAULT_SITE_NAME}`,
       description:
         'Kurasi Store OerbanStore: baju, celana, sepatu, aksesori, skincare, parfum & tools harian dengan pengiriman cepat se-Indonesia.',
       path: '/store',
     },
     '/wanita': {
-      title: `Koleksi Wanita Best Seller — Baju, Celana, Sepatu, Aksesori, Skincare & Parfum | ${DEFAULT_SITE_NAME}`,
+      title: `Koleksi Wanita Terkurasi | ${DEFAULT_SITE_NAME}`,
       description:
         'Kurasi Best Seller Wanita OerbanStore: baju, celana, sepatu, aksesori & perhiasan, skincare, parfum & beauty tools.',
       path: '/store',
     },
     '/pria': {
-      title: `Koleksi Pria Best Seller — Baju, Celana, Sepatu, Aksesori, Skincare & Parfum | ${DEFAULT_SITE_NAME}`,
+      title: `Koleksi Pria Terkurasi | ${DEFAULT_SITE_NAME}`,
       description:
         'Kurasi Best Seller Pria OerbanStore: baju, celana, sepatu, aksesori, skincare, parfum & grooming tools.',
       path: '/store',
     },
     '/koleksi': {
-      title: `Store — Baju, Celana, Sepatu, Aksesori, Skincare, Parfum & Tools | ${DEFAULT_SITE_NAME}`,
+      title: `Store — Baju, Sepatu, Skincare & Parfum | ${DEFAULT_SITE_NAME}`,
       description:
         'Kurasi Store OerbanStore: baju, celana, sepatu, aksesori, skincare, parfum & tools harian dengan pengiriman cepat se-Indonesia.',
       path: '/store',

@@ -72,7 +72,7 @@ export const ProductCard = memo(function ProductCard({
 
   return (
     <article
-      className={`group flex flex-col bg-surface-white rounded-xl overflow-hidden shadow-sm border border-border-subtle/50 transition-transform duration-150 hover:-translate-y-0.5 ${
+      className={`cv-auto group flex flex-col bg-surface-white rounded-xl overflow-hidden shadow-sm border border-border-subtle/50 transition-transform duration-150 hover:-translate-y-0.5 ${
         product.soldOut ? 'opacity-95' : ''
       }`}
     >

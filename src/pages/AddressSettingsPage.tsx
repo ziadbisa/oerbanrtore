@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -44,7 +44,31 @@ export function AddressSettingsPage() {
   const [notes, setNotes] = useState('');
   const [isDefault, setIsDefault] = useState(savedAddresses.length === 0);
   const [error, setError] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<
+    'customerName' | 'phone' | 'email' | 'address' | null
+  >(null);
   const [saving, setSaving] = useState(false);
+
+  const errorRef = useRef<HTMLDivElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const phoneInputRef = useRef<HTMLInputElement>(null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const addressInputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!error) return;
+    if (invalidField === 'customerName') {
+      nameInputRef.current?.focus();
+    } else if (invalidField === 'phone') {
+      phoneInputRef.current?.focus();
+    } else if (invalidField === 'email') {
+      emailInputRef.current?.focus();
+    } else if (invalidField === 'address') {
+      addressInputRef.current?.focus();
+    } else {
+      errorRef.current?.focus();
+    }
+  }, [error, invalidField]);
 
   const openCreateForm = () => {
     setEditingId(null);
@@ -60,6 +84,7 @@ export function AddressSettingsPage() {
     setNotes('');
     setIsDefault(savedAddresses.length === 0);
     setError(null);
+    setInvalidField(null);
     setShowForm(true);
   };
 
@@ -77,6 +102,7 @@ export function AddressSettingsPage() {
     setNotes(item.notes || '');
     setIsDefault(item.isDefault);
     setError(null);
+    setInvalidField(null);
     setShowForm(true);
   };
 
@@ -94,11 +120,23 @@ export function AddressSettingsPage() {
     });
 
     if (result.valid === false) {
+      if (!customerName.trim()) {
+        setInvalidField('customerName');
+      } else if (!phone.trim() || result.error.includes('WhatsApp')) {
+        setInvalidField('phone');
+      } else if (result.error.includes('email')) {
+        setInvalidField('email');
+      } else if (!address.trim()) {
+        setInvalidField('address');
+      } else {
+        setInvalidField(null);
+      }
       setError(result.error);
       return;
     }
 
     setError(null);
+    setInvalidField(null);
     setSaving(true);
     try {
       await saveAddress({
@@ -259,8 +297,11 @@ export function AddressSettingsPage() {
 
             {error && (
               <div
+                id="address-form-error"
+                ref={errorRef}
+                tabIndex={-1}
                 role="alert"
-                className="p-3.5 rounded-xl bg-crimson-danger/10 border border-crimson-danger/30 text-crimson-danger text-xs font-semibold"
+                className="p-3.5 rounded-xl bg-crimson-danger/10 border border-crimson-danger/30 text-crimson-danger text-xs font-semibold outline-none focus:ring-2 focus:ring-crimson-danger/40"
               >
                 {error}
               </div>
@@ -313,13 +354,21 @@ export function AddressSettingsPage() {
                   Nama Penerima
                 </label>
                 <input
+                  ref={nameInputRef}
                   id="addr-name"
                   type="text"
                   autoComplete="name"
                   value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
+                  onChange={(e) => {
+                    setCustomerName(e.target.value);
+                    if (invalidField === 'customerName') setInvalidField(null);
+                  }}
+                  aria-invalid={invalidField === 'customerName' ? 'true' : undefined}
+                  aria-describedby={invalidField === 'customerName' ? 'address-form-error' : undefined}
                   placeholder="Nama lengkap penerima"
-                  className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface"
+                  className={`w-full h-11 px-3.5 rounded-xl bg-surface-container-low border text-sm text-on-surface ${
+                    invalidField === 'customerName' ? 'border-crimson-danger' : 'border-border-subtle'
+                  }`}
                 />
               </div>
 
@@ -331,13 +380,21 @@ export function AddressSettingsPage() {
                   WhatsApp / Telepon
                 </label>
                 <input
+                  ref={phoneInputRef}
                   id="addr-phone"
                   type="tel"
                   autoComplete="tel"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => {
+                    setPhone(e.target.value);
+                    if (invalidField === 'phone') setInvalidField(null);
+                  }}
+                  aria-invalid={invalidField === 'phone' ? 'true' : undefined}
+                  aria-describedby={invalidField === 'phone' ? 'address-form-error' : undefined}
                   placeholder="0812xxxxxxxx"
-                  className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface"
+                  className={`w-full h-11 px-3.5 rounded-xl bg-surface-container-low border text-sm text-on-surface ${
+                    invalidField === 'phone' ? 'border-crimson-danger' : 'border-border-subtle'
+                  }`}
                 />
               </div>
             </div>
@@ -350,13 +407,21 @@ export function AddressSettingsPage() {
                 Email Invoice (Opsional)
               </label>
               <input
+                ref={emailInputRef}
                 id="addr-email"
                 type="email"
                 autoComplete="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (invalidField === 'email') setInvalidField(null);
+                }}
+                aria-invalid={invalidField === 'email' ? 'true' : undefined}
+                aria-describedby={invalidField === 'email' ? 'address-form-error' : undefined}
                 placeholder="nama@email.com"
-                className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface"
+                className={`w-full h-11 px-3.5 rounded-xl bg-surface-container-low border text-sm text-on-surface ${
+                  invalidField === 'email' ? 'border-crimson-danger' : 'border-border-subtle'
+                }`}
               />
             </div>
 
@@ -381,13 +446,21 @@ export function AddressSettingsPage() {
                 Alamat Lengkap
               </label>
               <textarea
+                ref={addressInputRef}
                 id="addr-street"
                 rows={2}
                 autoComplete="street-address"
                 value={address}
-                onChange={(e) => setAddress(e.target.value)}
+                onChange={(e) => {
+                  setAddress(e.target.value);
+                  if (invalidField === 'address') setInvalidField(null);
+                }}
+                aria-invalid={invalidField === 'address' ? 'true' : undefined}
+                aria-describedby={invalidField === 'address' ? 'address-form-error' : undefined}
                 placeholder="Nama jalan, nomor rumah, gedung/apartemen, patokan"
-                className="w-full p-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface resize-none"
+                className={`w-full p-3.5 rounded-xl bg-surface-container-low border text-sm text-on-surface resize-none ${
+                  invalidField === 'address' ? 'border-crimson-danger' : 'border-border-subtle'
+                }`}
               />
             </div>
 

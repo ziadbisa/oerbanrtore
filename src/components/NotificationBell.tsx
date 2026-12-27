@@ -71,7 +71,11 @@ export function NotificationBell() {
         ref={buttonRef}
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        aria-label={`Pusat Notifikasi (${unreadNotificationCount} belum dibaca)`}
+        aria-label={
+          unreadNotificationCount > 0
+            ? `Pusat Notifikasi ${unreadNotificationCount > 9 ? '9+' : unreadNotificationCount} belum dibaca`
+            : 'Pusat Notifikasi'
+        }
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls="notification-popover"
@@ -80,9 +84,10 @@ export function NotificationBell() {
           open ? 'bg-primary text-on-primary' : 'text-on-surface hover:bg-surface-container'
         }`}
       >
-        <Bell className="w-5 h-5" strokeWidth={1.8} />
+        <Bell className="w-5 h-5" strokeWidth={1.8} aria-hidden="true" />
         {unreadNotificationCount > 0 && (
           <span
+            aria-hidden="true"
             className="absolute top-1.5 right-1 sm:right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-crimson-danger text-white font-mono text-[10px] font-bold flex items-center justify-center tabular-nums"
           >
             {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}

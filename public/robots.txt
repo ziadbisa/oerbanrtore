@@ -4,6 +4,8 @@ Disallow: /admin/
 Disallow: /api/
 Disallow: /checkout
 Disallow: /keranjang
+Disallow: /favorit
+Disallow: /orkestra-gaya
 Disallow: /pesanan
 Disallow: /settings
 Disallow: /lacak-pesanan

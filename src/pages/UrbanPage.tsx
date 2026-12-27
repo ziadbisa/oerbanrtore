@@ -95,7 +95,7 @@ export function UrbanPage() {
   const [sources, setSources] = useState<UrbanContentSource[]>(URBAN_CONTENT_SOURCES);
   const [tags, setTags] = useState<UrbanTagEntry[]>(URBAN_TAG_DICTIONARY);
   const [contents, setContents] = useState<UrbanContentItem[]>(URBAN_SEED_CONTENTS);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearch = useDeferredValue(searchQuery);
@@ -110,7 +110,6 @@ export function UrbanPage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     fetchUrbanHubData()
       .then((res) => {
         if (!active) return;

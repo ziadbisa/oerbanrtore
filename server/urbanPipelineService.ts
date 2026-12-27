@@ -105,9 +105,30 @@ export function sha256Hex(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
+export function isSafePublicFeedUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+      return false;
+    }
+    if (
+      /^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ||
+      host.startsWith('[') ||
+      host.includes(':')
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function fetchFeedWithRetry(url: string): Promise<string | null> {
   // Skip non-XML profile handles like youtube.com/@Handle (requires channel RSS or YT API)
-  if (/youtube\.com\/@/i.test(url)) {
+  if (/youtube\.com\/@/i.test(url) || !isSafePublicFeedUrl(url)) {
     return null;
   }
 

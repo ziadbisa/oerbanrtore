@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Compass, Ruler, Search, X } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
 import { SeoHead } from '../components/SeoHead';
 import { useStore } from '../context/StoreContext';
-import { CatalogCategory } from '../types';
+import { CatalogCategory, GarmentSize, Product } from '../types';
 
 const STORE_CATEGORY_FILTERS: CatalogCategory[] = [
   'Semua',
@@ -38,6 +38,7 @@ export function CatalogPage() {
   const activeFilter: CatalogCategory =
     rawCategory && STORE_CATEGORY_FILTERS.includes(rawCategory) ? rawCategory : 'Semua';
   const searchQuery = searchParams.get('q') || '';
+  const deferredSearchQuery = useDeferredValue(searchQuery);
 
   useEffect(() => {
     if (searchParams.get('focus') === 'search') {
@@ -74,7 +75,7 @@ export function CatalogPage() {
   const restockSet = useMemo(() => new Set(restockAlertIds), [restockAlertIds]);
 
   const filteredProducts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearchQuery.trim().toLowerCase();
     return sortedProducts.filter((product) => {
       if (!product.filterTags.includes(activeFilter)) return false;
       if (!q) return true;
@@ -86,12 +87,27 @@ export function CatalogPage() {
         product.filterTags.some((tag) => tag.toLowerCase().includes(q))
       );
     });
-  }, [sortedProducts, activeFilter, searchQuery]);
+  }, [sortedProducts, activeFilter, deferredSearchQuery]);
+
+  const handleInspectProduct = useCallback(
+    (p: Product, sz: GarmentSize) => {
+      setSelectedSize(sz);
+      navigate(`/produk/${p.slug}?size=${sz}`);
+    },
+    [navigate, setSelectedSize]
+  );
+
+  const handleQuickAdd = useCallback(
+    (p: Product, sz: GarmentSize) => {
+      addToCart(p, sz, 1, p.colorway);
+    },
+    [addToCart]
+  );
 
   const pageTitle =
     activeFilter !== 'Semua'
-      ? `Store ${activeFilter} — Baju, Celana, Sepatu, Aksesori, Skincare, Parfum & Tools | OerbanStore`
-      : 'Store — Baju, Celana, Sepatu, Aksesori, Skincare, Parfum & Tools | OerbanStore';
+      ? `Store ${activeFilter} — Koleksi Pilihan | OerbanStore`
+      : 'Store — Baju, Sepatu, Skincare & Parfum | OerbanStore';
 
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-12 bg-surface">
@@ -238,12 +254,9 @@ export function CatalogPage() {
                 selectedSize={selectedSize}
                 isFavorite={wishlistSet.has(product.id)}
                 hasRestockAlert={restockSet.has(product.id)}
-                onInspect={(p, sz) => {
-                  setSelectedSize(sz);
-                  navigate(`/produk/${p.slug}?size=${sz}`);
-                }}
+                onInspect={handleInspectProduct}
                 onToggleWishlist={toggleWishlist}
-                onQuickAdd={(p, sz) => addToCart(p, sz, 1, p.colorway)}
+                onQuickAdd={handleQuickAdd}
                 onToggleRestockAlert={toggleRestockAlert}
                 showBatchLabel
               />

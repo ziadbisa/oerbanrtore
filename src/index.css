@@ -68,6 +68,11 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 360px;
+}
+
 /* WCAG 2.2 1.4.11 Non-text Contrast (>= 3:1) for form controls */
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]).border-border-subtle,
 select.border-border-subtle,

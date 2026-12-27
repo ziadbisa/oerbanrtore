@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -59,7 +59,12 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
   const [submittingGoogle, setSubmittingGoogle] = useState(false);
   const [submittingManual, setSubmittingManual] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<'name' | 'email' | 'password' | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
+
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
 
   const isRegister = mode === 'register';
   const busy = submittingGoogle || submittingManual;
@@ -87,21 +92,28 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
   const handleManualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInvalidField(null);
     setInfoMessage(null);
 
     if (isRegister && customerName.trim().length < 2) {
+      setInvalidField('name');
       setError('Masukkan nama lengkap Anda (minimal 2 karakter).');
+      nameInputRef.current?.focus();
       return;
     }
 
     const trimmedEmail = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setInvalidField('email');
       setError('Masukkan alamat email yang valid.');
+      emailInputRef.current?.focus();
       return;
     }
     const minPasswordLen = isRegister ? 8 : 6;
     if (password.length < minPasswordLen) {
+      setInvalidField('password');
       setError(`Password minimal ${minPasswordLen} karakter.`);
+      passwordInputRef.current?.focus();
       return;
     }
 
@@ -171,6 +183,7 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
 
           {error && (
             <div
+              id="auth-form-error"
               role="alert"
               className="p-3.5 rounded-xl bg-crimson-danger/10 border border-crimson-danger/25 text-crimson-danger text-xs font-semibold"
             >
@@ -227,14 +240,22 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
                 <div className="relative">
                   <User className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
+                    ref={nameInputRef}
                     id="auth-name"
                     type="text"
                     autoComplete="name"
+                    aria-invalid={invalidField === 'name'}
+                    aria-describedby={invalidField === 'name' ? 'auth-form-error' : undefined}
                     value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
+                    onChange={(e) => {
+                      setCustomerName(e.target.value);
+                      if (invalidField === 'name') setInvalidField(null);
+                    }}
                     disabled={busy}
                     placeholder="Nama lengkap Anda"
-                    className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface"
+                    className={`w-full h-11 pl-10 pr-3.5 rounded-xl bg-surface-container-low border text-sm text-on-surface ${
+                      invalidField === 'name' ? 'border-crimson-danger' : 'border-border-subtle'
+                    }`}
                   />
                 </div>
               </div>
@@ -247,14 +268,22 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
               <div className="relative">
                 <Mail className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
+                  ref={emailInputRef}
                   id="auth-email"
                   type="email"
                   autoComplete="email"
+                  aria-invalid={invalidField === 'email'}
+                  aria-describedby={invalidField === 'email' ? 'auth-form-error' : undefined}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (invalidField === 'email') setInvalidField(null);
+                  }}
                   disabled={busy}
                   placeholder="nama@email.com"
-                  className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface"
+                  className={`w-full h-11 pl-10 pr-3.5 rounded-xl bg-surface-container-low border text-sm text-on-surface ${
+                    invalidField === 'email' ? 'border-crimson-danger' : 'border-border-subtle'
+                  }`}
                 />
               </div>
             </div>
@@ -276,14 +305,22 @@ export function GoogleAuthCard({ mode }: GoogleAuthCardProps) {
               <div className="relative">
                 <Lock className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
+                  ref={passwordInputRef}
                   id="auth-password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete={isRegister ? 'new-password' : 'current-password'}
+                  aria-invalid={invalidField === 'password'}
+                  aria-describedby={invalidField === 'password' ? 'auth-form-error' : undefined}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (invalidField === 'password') setInvalidField(null);
+                  }}
                   disabled={busy}
                   placeholder={isRegister ? 'Minimal 8 karakter' : 'Minimal 6 karakter'}
-                  className="w-full h-11 pl-10 pr-11 rounded-xl bg-surface-container-low border border-border-subtle text-sm text-on-surface"
+                  className={`w-full h-11 pl-10 pr-11 rounded-xl bg-surface-container-low border text-sm text-on-surface ${
+                    invalidField === 'password' ? 'border-crimson-danger' : 'border-border-subtle'
+                  }`}
                 />
                 <button
                   type="button"

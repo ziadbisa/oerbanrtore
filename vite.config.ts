@@ -40,10 +40,43 @@ function apiMiddlewaresPlugin(): Plugin {
   };
 }
 
+function heroLcpPreloadPlugin(): Plugin {
+  return {
+    name: 'oerbanstore-hero-lcp-preload',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        if (!ctx.bundle) return html;
+        const heroAsset = Object.keys(ctx.bundle).find((key) =>
+          /hero_lookbook_streetwear_.*\.webp$/i.test(key)
+        );
+        if (!heroAsset) return html;
+        const href = heroAsset.startsWith('/') ? heroAsset : `/${heroAsset}`;
+        return {
+          html,
+          tags: [
+            {
+              tag: 'link',
+              attrs: {
+                rel: 'preload',
+                as: 'image',
+                href,
+                fetchpriority: 'high',
+                type: 'image/webp',
+              },
+              injectTo: 'head-prepend',
+            },
+          ],
+        };
+      },
+    },
+  };
+}
+
 export default defineConfig(() => {
   return {
     envPrefix: ['VITE_', 'supabase_project_url', 'supabase_publishable_key'],
-    plugins: [react(), tailwindcss(), apiMiddlewaresPlugin()],
+    plugins: [react(), tailwindcss(), apiMiddlewaresPlugin(), heroLcpPreloadPlugin()],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),

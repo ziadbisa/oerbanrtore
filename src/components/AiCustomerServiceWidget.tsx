@@ -322,11 +322,13 @@ export function AiCustomerServiceWidget() {
           aria-expanded={isOpen}
           aria-haspopup="dialog"
           aria-controls="ai-cs-dialog"
-          aria-label="Buka Chat Customer Service & Stylist AI"
           className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-40 h-12 px-4 rounded-full bg-primary text-on-primary shadow-xl border border-white/15 hover:bg-primary-container active:scale-95 transition-all flex items-center gap-2.5"
         >
-          <span className="relative flex items-center justify-center w-6 h-6 rounded-full bg-volt-accent text-primary shrink-0">
-            <Sparkles className="w-3.5 h-3.5" />
+          <span
+            aria-hidden="true"
+            className="relative flex items-center justify-center w-6 h-6 rounded-full bg-volt-accent text-primary shrink-0"
+          >
+            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
           </span>
           <div className="text-left leading-tight">
             <span className="font-display text-xs font-bold tracking-wider uppercase block">
@@ -338,7 +340,7 @@ export function AiCustomerServiceWidget() {
                 : 'Login member'}
             </span>
           </div>
-          <MessageCircle className="w-4 h-4 text-white/80 hidden sm:block" />
+          <MessageCircle className="w-4 h-4 text-white/80 hidden sm:block" aria-hidden="true" />
         </button>
       )}
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Edit3, Plus, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
 import { ResilientImage } from '../../components/ResilientImage';
@@ -22,6 +22,7 @@ export function AdminProductsPage() {
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [page, setPage] = useState(1);
 
   const fetchProducts = async () => {
@@ -39,7 +40,7 @@ export function AdminProductsPage() {
   }, []);
 
   const filteredProducts = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (!q) return products;
     return products.filter(
       (p) =>
@@ -48,7 +49,7 @@ export function AdminProductsPage() {
         p.colorway.toLowerCase().includes(q) ||
         p.filterTags.some((t) => t.toLowerCase().includes(q))
     );
-  }, [products, query]);
+  }, [products, deferredQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE));
   const safePage = Math.min(page, totalPages);

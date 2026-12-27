@@ -6,7 +6,7 @@ import {
   URBAN_TAG_DICTIONARY,
   VALID_TAG_SLUG_SET,
 } from '../data/urbanCurationData.ts';
-import { parseFeedXmlItems } from '../../server/urbanPipelineService.ts';
+import { isSafePublicFeedUrl, parseFeedXmlItems } from '../../server/urbanPipelineService.ts';
 import {
   evaluateContentQualityGate,
   filterValidTagSlugs,
@@ -180,4 +180,23 @@ test('Feed XML parser and YouTube privacy embed URL helper behave safely', () =>
     'https://www.youtube-nocookie.com/embed/abc123XYZ00'
   );
   assert.equal(toSafeYouTubeEmbedUrl('javascript:alert(1)'), null);
+});
+
+test('Security: isSafePublicFeedUrl permits HTTPS public feeds and blocks SSRF/internal hosts', () => {
+  assert.equal(isSafePublicFeedUrl('https://labmuffin.com/feed/'), true);
+  assert.equal(
+    isSafePublicFeedUrl('https://www.youtube.com/feeds/videos.xml?channel_id=UC123456'),
+    true
+  );
+
+  assert.equal(isSafePublicFeedUrl('http://labmuffin.com/feed/'), false);
+  assert.equal(isSafePublicFeedUrl('https://localhost/feed'), false);
+  assert.equal(isSafePublicFeedUrl('https://127.0.0.1/feed'), false);
+  assert.equal(isSafePublicFeedUrl('https://169.254.169.254/latest/meta-data/'), false);
+  assert.equal(isSafePublicFeedUrl('https://10.0.0.1/internal'), false);
+  assert.equal(isSafePublicFeedUrl('https://192.168.1.1/admin'), false);
+  assert.equal(isSafePublicFeedUrl('https://172.16.0.5/rss'), false);
+  assert.equal(isSafePublicFeedUrl('https://[::1]/feed'), false);
+  assert.equal(isSafePublicFeedUrl('https://metadata.internal/feed'), false);
+  assert.equal(isSafePublicFeedUrl('file:///etc/passwd'), false);
 });

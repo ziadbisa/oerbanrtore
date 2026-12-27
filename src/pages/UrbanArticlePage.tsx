@@ -145,7 +145,7 @@ export function UrbanArticlePage() {
 
   const [contents, setContents] = useState<UrbanContentItem[]>(URBAN_SEED_CONTENTS);
   const [tags, setTags] = useState<UrbanTagEntry[]>(URBAN_TAG_DICTIONARY);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -226,13 +226,66 @@ export function UrbanArticlePage() {
   const pillarMeta = URBAN_PILLAR_META[article.pillar];
   const formatMeta = URBAN_FORMAT_META[article.contentFormat];
   const safeEmbedUrl = toSafeYouTubeEmbedUrl(article.videoEmbedUrl);
+  const seoTitle =
+    article.title.length > 50
+      ? `${article.title.slice(0, 49).replace(/\s+\S*$/, '').trim()}… | Urban`
+      : `${article.title} | Urban`;
+  const canonicalUrl = `https://www.oerbanstore.my.id/urban/${article.pillar}/${article.slug}`;
+  const articleJsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Article',
+        headline: article.title,
+        description: article.tldrPoints[0] || article.actionToday,
+        inLanguage: 'id-ID',
+        datePublished: article.publishedAt,
+        mainEntityOfPage: canonicalUrl,
+        articleSection: pillarMeta.label,
+        author: {
+          '@type': 'Organization',
+          name: article.primarySourceLabel || 'Tim Kurasi OerbanStore',
+        },
+        publisher: {
+          '@type': 'Organization',
+          name: 'OerbanStore',
+          url: 'https://www.oerbanstore.my.id',
+        },
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            position: 1,
+            name: 'Urban',
+            item: 'https://www.oerbanstore.my.id/urban',
+          },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: pillarMeta.label,
+            item: `https://www.oerbanstore.my.id/urban/${article.pillar}`,
+          },
+          {
+            '@type': 'ListItem',
+            position: 3,
+            name: article.title,
+            item: canonicalUrl,
+          },
+        ],
+      },
+    ],
+  };
 
   return (
     <section className="w-full px-4 sm:px-6 lg:px-10 py-6 lg:py-12 bg-surface">
       <SeoHead
-        title={`${article.title} — Urban OerbanStore`}
+        title={seoTitle}
         description={article.tldrPoints[0] || article.actionToday}
         canonicalPath={`/urban/${article.pillar}/${article.slug}`}
+        ogType="article"
+        jsonLd={articleJsonLd}
       />
 
       <div className="max-w-3xl mx-auto flex flex-col gap-6">
