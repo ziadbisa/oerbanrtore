@@ -19,7 +19,7 @@ export function OrderInvoicePage() {
   const { orderNumber } = useParams<{ orderNumber: string }>();
   const navigate = useNavigate();
   const { isAdmin } = useAuth();
-  const { products, userOrders, latestOrder } = useStore();
+  const { products, userOrders, latestOrder, storeSettings } = useStore();
 
   const localMatch =
     userOrders.find((o) => o.orderNumber.toUpperCase() === orderNumber?.toUpperCase()) ||
@@ -83,6 +83,12 @@ export function OrderInvoicePage() {
         order.midtransPaymentType ||
         order.midtransTransactionStatus === 'settlement' ||
         order.midtransTransactionStatus === 'capture')
+  );
+  const usesAutomaticGateway = Boolean(
+    isMidtransPaid ||
+      order.midtransToken ||
+      order.midtransOrderId ||
+      (storeSettings.orders.paymentGatewayEnabled && !order.paymentProofUrl)
   );
   const subtotal = computeSubtotal(order);
   const destination = PAYMENT_DESTINATIONS[order.paymentMethod];
@@ -176,12 +182,18 @@ export function OrderInvoicePage() {
             <div className="font-bold text-sm text-on-surface">
               {isMidtransPaid
                 ? `Midtrans (${(order.midtransPaymentType || order.paymentMethod).replace(/_/g, ' ').toUpperCase()})`
-                : destination?.title || order.paymentMethod.toUpperCase()}
+                : usesAutomaticGateway
+                  ? `Midtrans Otomatis (${order.paymentMethod.replace(/_/g, ' ').toUpperCase()})`
+                  : destination?.title || order.paymentMethod.toUpperCase()}
             </div>
             {isMidtransPaid && order.midtransTransactionId ? (
               <div className="text-xs text-on-surface-variant mt-1">
                 ID Transaksi Midtrans:{' '}
                 <span className="font-mono">{order.midtransTransactionId}</span>
+              </div>
+            ) : usesAutomaticGateway ? (
+              <div className="text-xs text-on-surface-variant mt-1">
+                Verifikasi Otomatis via Midtrans Snap (tanpa upload bukti transfer)
               </div>
             ) : (
               <div className="text-xs text-on-surface-variant mt-1">

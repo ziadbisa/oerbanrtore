@@ -4,6 +4,7 @@ import {
   computeMidtransSignature,
   computeRemainingExpiryMinutes,
   formatMidtransTimestampWib,
+  isMidtransRedirectUrlForEnvironment,
   isMidtransTerminalFailureStatus,
   isOrderPaymentExpired,
   mapMidtransStatusToOrderOutcome,
@@ -30,7 +31,39 @@ test('formatMidtransTimestampWib and computeRemainingExpiryMinutes format valid 
   const now = Date.UTC(2026, 11, 24, 10, 0, 0);
   assert.equal(computeRemainingExpiryMinutes(new Date(now + 45 * 60000).toISOString(), now), 45);
   assert.equal(computeRemainingExpiryMinutes(new Date(now + 120 * 60000).toISOString(), now), 60);
-  assert.equal(computeRemainingExpiryMinutes(new Date(now + 1 * 60000).toISOString(), now), 5);
+  assert.equal(computeRemainingExpiryMinutes(new Date(now + 1 * 60000).toISOString(), now), 1);
+  assert.equal(computeRemainingExpiryMinutes(new Date(now - 10 * 60000).toISOString(), now), 1);
+});
+
+test('isMidtransRedirectUrlForEnvironment prevents cross-environment Snap token reuse', () => {
+  assert.equal(
+    isMidtransRedirectUrlForEnvironment(
+      'https://app.sandbox.midtrans.com/snap/v4/redirection/tok-1',
+      false
+    ),
+    true
+  );
+  assert.equal(
+    isMidtransRedirectUrlForEnvironment(
+      'https://app.midtrans.com/snap/v4/redirection/tok-1',
+      false
+    ),
+    false
+  );
+  assert.equal(
+    isMidtransRedirectUrlForEnvironment(
+      'https://app.midtrans.com/snap/v4/redirection/tok-1',
+      true
+    ),
+    true
+  );
+  assert.equal(
+    isMidtransRedirectUrlForEnvironment(
+      'https://app.sandbox.midtrans.com/snap/v4/redirection/tok-1',
+      true
+    ),
+    false
+  );
 });
 
 test('verifyMidtransWebhookSignature validates SHA-512 signatures in constant time', () => {

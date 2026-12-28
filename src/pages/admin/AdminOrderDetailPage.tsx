@@ -53,7 +53,7 @@ const ORDER_STATUS_OPTIONS: Array<{ status: OrderStatus; step: number; label: st
 export function AdminOrderDetailPage() {
   const { orderNumber } = useParams<{ orderNumber: string }>();
   const navigate = useNavigate();
-  const { products, showToast, loadCatalog } = useStore();
+  const { products, storeSettings, showToast, loadCatalog } = useStore();
 
   const [order, setOrder] = useState<OrderReceipt | null>(null);
   const [loading, setLoading] = useState(true);
@@ -364,6 +364,12 @@ export function AdminOrderDetailPage() {
                     order.midtransTransactionStatus === 'settlement' ||
                     order.midtransTransactionStatus === 'capture')
               );
+              const isAwaitingAutoGateway = Boolean(
+                order.paymentStatus !== 'paid' &&
+                  (order.midtransToken ||
+                    order.midtransOrderId ||
+                    storeSettings.orders.paymentGatewayEnabled)
+              );
               return safeProofUrl ? (
                 <div className="flex flex-col gap-3">
                   <a
@@ -394,6 +400,12 @@ export function AdminOrderDetailPage() {
                   Pembayaran sudah diverifikasi otomatis oleh Midtrans (tidak memerlukan bukti
                   transfer manual).
                 </div>
+              ) : isAwaitingAutoGateway ? (
+                <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle/70 text-xs text-on-surface-variant">
+                  Pesanan menggunakan <strong>Pembayaran Otomatis Midtrans</strong> (QRIS / VA /
+                  E-Wallet — pembeli tidak perlu mengunggah bukti manual). Klik{' '}
+                  <strong>Sinkronkan Midtrans</strong> di atas untuk mengecek status pembayaran terbaru.
+                </div>
               ) : (
                 <div className="p-4 rounded-xl bg-surface-container-low text-xs text-on-surface-variant">
                   Pembeli belum mengunggah foto bukti transfer manual.
@@ -403,14 +415,16 @@ export function AdminOrderDetailPage() {
 
             {order.paymentStatus !== 'paid' && (
               <div className="pt-3 border-t border-border-subtle/60 flex flex-col gap-3">
-                <input
-                  type="text"
-                  aria-label="Alasan penolakan bukti pembayaran (opsional)"
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  placeholder="Alasan penolakan (wajib jika menolak bukti)"
-                  className="h-10 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-xs"
-                />
+                {Boolean(order.paymentProofUrl) && (
+                  <input
+                    type="text"
+                    aria-label="Alasan penolakan bukti pembayaran (opsional)"
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    placeholder="Alasan penolakan (wajib jika menolak bukti)"
+                    className="h-10 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle text-xs"
+                  />
+                )}
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -419,17 +433,19 @@ export function AdminOrderDetailPage() {
                     className="h-10 px-4 rounded-xl bg-emerald-primary text-white font-display text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    Konfirmasi Lunas (ACC)
+                    Konfirmasi Lunas Manual (ACC)
                   </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleVerifyPayment(false)}
-                    className="h-10 px-4 rounded-xl border border-crimson-danger/40 text-crimson-danger font-display text-xs font-bold inline-flex items-center gap-1.5 hover:bg-crimson-danger/5"
-                  >
-                    <XCircle className="w-4 h-4" />
-                    Tolak Bukti
-                  </button>
+                  {Boolean(order.paymentProofUrl) && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleVerifyPayment(false)}
+                      className="h-10 px-4 rounded-xl border border-crimson-danger/40 text-crimson-danger font-display text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90 hover:bg-crimson-danger/5"
+                    >
+                      <XCircle className="w-4 h-4" />
+                      Tolak Bukti
+                    </button>
+                  )}
                 </div>
               </div>
             )}

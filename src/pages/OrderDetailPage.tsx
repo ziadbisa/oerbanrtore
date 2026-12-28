@@ -26,8 +26,16 @@ export function OrderDetailPage() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
-  const { products, userOrders, latestOrder, updateOrderLocal, expireOrder, loadCatalog, showToast } =
-    useStore();
+  const {
+    products,
+    userOrders,
+    latestOrder,
+    storeSettings,
+    updateOrderLocal,
+    expireOrder,
+    loadCatalog,
+    showToast,
+  } = useStore();
 
   const localMatch =
     userOrders.find((o) => o.orderNumber.toUpperCase() === orderNumber?.toUpperCase()) ||
@@ -118,11 +126,48 @@ export function OrderDetailPage() {
     };
   }, [applyOrderPatch, location.pathname, navigate, order, searchParams, showToast]);
 
-  const handleOrderExpire = useCallback(() => {
-    if (order?.id && order.status === 'pending_payment' && order.paymentStatus !== 'awaiting_verification') {
-      expireOrder(order.id);
+  const handleOrderExpire = useCallback(async () => {
+    if (!order?.id || order.status !== 'pending_payment' || order.paymentStatus === 'awaiting_verification') {
+      return;
     }
-  }, [expireOrder, order?.id, order?.paymentStatus, order?.status]);
+    const hasGatewaySession = Boolean(
+      order.midtransToken || order.midtransOrderId || storeSettings.orders.paymentGatewayEnabled
+    );
+    if (hasGatewaySession) {
+      try {
+        const syncRes = await syncMidtransStatus(order.orderNumber);
+        if (syncRes.result) {
+          applyOrderPatch(order.id, {
+            paymentStatus: syncRes.result.paymentStatus ?? order.paymentStatus,
+            status: syncRes.result.status ?? order.status,
+            statusStep: syncRes.result.statusStep ?? order.statusStep,
+            midtransTransactionStatus:
+              syncRes.result.midtransTransactionStatus ?? syncRes.transactionStatus,
+            midtransPaymentType: syncRes.result.midtransPaymentType ?? syncRes.paymentType,
+            midtransTransactionId: syncRes.result.midtransTransactionId ?? syncRes.transactionId,
+          });
+        }
+        if (syncRes.outcome === 'paid') {
+          showToast('Pembayaran Midtrans terkonfirmasi LUNAS!');
+          return;
+        }
+      } catch {
+        // Proceed to standard expiry check if sync is unreachable
+      }
+    }
+    expireOrder(order.id);
+  }, [
+    applyOrderPatch,
+    expireOrder,
+    order?.id,
+    order?.midtransOrderId,
+    order?.midtransToken,
+    order?.orderNumber,
+    order?.paymentStatus,
+    order?.status,
+    showToast,
+    storeSettings.orders.paymentGatewayEnabled,
+  ]);
 
   const canSelfCancel = Boolean(
     order?.id &&
@@ -139,6 +184,24 @@ export function OrderDetailPage() {
 
     setCancelling(true);
     try {
+      if (order.midtransToken || order.midtransOrderId) {
+        const syncRes = await syncMidtransStatus(order.orderNumber).catch(() => null);
+        if (syncRes?.outcome === 'paid') {
+          if (syncRes.result) {
+            applyOrderPatch(order.id, {
+              paymentStatus: syncRes.result.paymentStatus ?? 'paid',
+              status: syncRes.result.status ?? 'packed',
+              statusStep: syncRes.result.statusStep ?? 1,
+              midtransTransactionStatus:
+                syncRes.result.midtransTransactionStatus ?? syncRes.transactionStatus,
+              midtransPaymentType: syncRes.result.midtransPaymentType ?? syncRes.paymentType,
+              midtransTransactionId: syncRes.result.midtransTransactionId ?? syncRes.transactionId,
+            });
+          }
+          showToast('Pesanan ini sudah tercatat LUNAS di Midtrans sehingga tidak dibatalkan.');
+          return;
+        }
+      }
       await customerCancelOrderRpc(order.id);
       applyOrderPatch(order.id, { status: 'cancelled', statusStep: 0 });
       await loadCatalog();
@@ -242,6 +305,8 @@ export function OrderDetailPage() {
         <PaymentProofPanel
           order={order}
           userId={user?.id}
+          autoPay={searchParams.get('autopay') === '1'}
+          onAutoPayConsumed={() => navigate(location.pathname, { replace: true })}
           onProofSubmitted={(patch) => applyOrderPatch(order.id, patch)}
           onOpenInvoice={() => navigate(`/pesanan/${order.orderNumber}/invoice`)}
         />

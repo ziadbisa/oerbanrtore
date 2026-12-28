@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   computeRemainingExpiryMinutes,
   formatMidtransTimestampWib,
+  isMidtransRedirectUrlForEnvironment,
   isMidtransTerminalFailureStatus,
   isOrderPaymentExpired,
   mapMidtransStatusToOrderOutcome,
@@ -16,6 +17,7 @@ import {
   readJsonBodyWithLimit,
   resolveEnvValue,
   sendJson,
+  validateSameOriginBrowserRequest,
 } from './httpUtils.ts';
 import { dispatchOrderNotification } from './notificationService.ts';
 
@@ -49,6 +51,8 @@ interface OrderRowForMidtrans {
   midtrans_token: string | null;
   midtrans_redirect_url: string | null;
   midtrans_transaction_status?: string | null;
+  midtrans_payment_type?: string | null;
+  midtrans_transaction_id?: string | null;
   midtrans_order_id?: string | null;
   order_items?: Array<{
     product_id: string;
@@ -77,6 +81,121 @@ export interface MidtransWebhookPayload {
 }
 
 const MIDTRANS_FETCH_TIMEOUT_MS = 15000;
+const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+let gatewaySettingCache: { enabled: boolean; expiresAt: number } | null = null;
+
+async function isStorePaymentGatewayEnabled(publicClient: SupabaseClient): Promise<boolean> {
+  const now = Date.now();
+  if (gatewaySettingCache && gatewaySettingCache.expiresAt > now) {
+    return gatewaySettingCache.enabled;
+  }
+  try {
+    const { data, error } = await publicClient
+      .from('store_settings')
+      .select('settings')
+      .eq('id', 'default')
+      .maybeSingle();
+    if (error || !data || !data.settings || typeof data.settings !== 'object') {
+      // If store_settings row is absent or unreachable, do not block configured gateway
+      return true;
+    }
+    const ordersCfg = (data.settings as { orders?: { paymentGatewayEnabled?: boolean } }).orders;
+    const enabled =
+      typeof ordersCfg?.paymentGatewayEnabled === 'boolean'
+        ? ordersCfg.paymentGatewayEnabled
+        : true;
+    gatewaySettingCache = { enabled, expiresAt: now + 15_000 };
+    return enabled;
+  } catch {
+    return true;
+  }
+}
+
+export function resetMidtransGatewaySettingCacheForTest(): void {
+  gatewaySettingCache = null;
+}
+
+async function applyMidtransPaymentStatusCompat(
+  serviceClient: SupabaseClient,
+  params: {
+    orderId: string;
+    transactionStatus: string;
+    fraudStatus?: string | null;
+    paymentType?: string | null;
+    transactionId?: string | null;
+    matchedMidtransOrderId?: string | null;
+  }
+): Promise<{ data: Record<string, unknown> | null; error: { message: string } | null }> {
+  const rawTx = (params.transactionStatus || 'pending').trim().toLowerCase();
+  const fraud = (params.fraudStatus || 'accept').trim().toLowerCase();
+
+  let { data, error } = await serviceClient.rpc('midtrans_apply_payment_status', {
+    p_order_id: params.orderId,
+    p_transaction_status: rawTx,
+    p_fraud_status: fraud,
+    p_payment_type: params.paymentType || null,
+    p_transaction_id: params.transactionId || null,
+  });
+
+  // Compat for DBs on migration 012/013 before 016 added 'failure' and 'refunded'
+  if (!error && rawTx === 'failure') {
+    const appliedObj = (data || {}) as { status?: string; paymentStatus?: string };
+    if (appliedObj.status === 'pending_payment' && appliedObj.paymentStatus !== 'paid') {
+      const retryCancel = await serviceClient.rpc('midtrans_apply_payment_status', {
+        p_order_id: params.orderId,
+        p_transaction_status: 'cancel',
+        p_fraud_status: fraud,
+        p_payment_type: params.paymentType || null,
+        p_transaction_id: params.transactionId || null,
+      });
+      if (!retryCancel.error) {
+        data = retryCancel.data;
+      }
+    }
+  }
+
+  if (
+    error &&
+    ['refund', 'partial_refund', 'chargeback'].includes(rawTx) &&
+    /orders_payment_status_check|check constraint/i.test(error.message)
+  ) {
+    // Migration 016 not yet applied: record note safely without crashing webhook with 500
+    const note = `REFUND / CHARGEBACK MIDTRANS (${rawTx.toUpperCase()}): Periksa mutasi di Midtrans MAP.`;
+    const fallbackUpd = await serviceClient
+      .from('orders')
+      .update({
+        midtrans_transaction_status: rawTx,
+        payment_rejection_reason: note,
+      })
+      .eq('id', params.orderId);
+    if (!fallbackUpd.error) {
+      return {
+        data: {
+          updated: true,
+          orderId: params.orderId,
+          paymentStatus: 'refunded',
+          midtransTransactionStatus: rawTx,
+        },
+        error: null,
+      };
+    }
+  }
+
+  // Keep midtrans_order_id aligned with the exact Midtrans order_id that actually settled
+  if (!error && params.matchedMidtransOrderId) {
+    await serviceClient
+      .from('orders')
+      .update({ midtrans_order_id: params.matchedMidtransOrderId })
+      .eq('id', params.orderId)
+      .then(() => undefined, () => undefined);
+  }
+
+  return {
+    data: (data as Record<string, unknown> | null) ?? null,
+    error: error ? { message: error.message } : null,
+  };
+}
 
 export function detectMidtransEnvironmentMismatch(params: {
   serverKey: string;
@@ -317,6 +436,11 @@ export async function handleMidtransCreateTransaction(
   req: IncomingMessage,
   payload: MidtransCreateTxPayload
 ) {
+  const originCheck = validateSameOriginBrowserRequest(req);
+  if (originCheck.ok === false) {
+    return { status: originCheck.status, body: { error: originCheck.error } };
+  }
+
   const config = getMidtransConfig();
   if (!config) {
     return {
@@ -368,7 +492,23 @@ export async function handleMidtransCreateTransaction(
     global: { headers: { Authorization: `Bearer ${accessToken}` } },
   });
 
-  const { data: userRes, error: userErr } = await userClient.auth.getUser(accessToken);
+  const [gatewayEnabled, authRes] = await Promise.all([
+    isStorePaymentGatewayEnabled(userClient),
+    userClient.auth.getUser(accessToken),
+  ]);
+
+  if (!gatewayEnabled) {
+    return {
+      status: 403,
+      body: {
+        configured: false,
+        error:
+          'Pembayaran otomatis Midtrans sedang dinonaktifkan sementara oleh toko. Silakan gunakan metode transfer manual.',
+      },
+    };
+  }
+
+  const { data: userRes, error: userErr } = authRes;
   if (userErr || !userRes?.user) {
     return { status: 401, body: { error: 'Sesi login Anda tidak valid atau kedaluwarsa.' } };
   }
@@ -413,9 +553,14 @@ export async function handleMidtransCreateTransaction(
   }
 
   const previousAttemptFailed = isMidtransTerminalFailureStatus(order.midtrans_transaction_status);
+  const cachedTokenMatchesEnv = isMidtransRedirectUrlForEnvironment(
+    order.midtrans_redirect_url,
+    config.isProduction
+  );
   if (
     !payload.forceRefresh &&
     !previousAttemptFailed &&
+    cachedTokenMatchesEnv &&
     order.midtrans_token &&
     order.midtrans_redirect_url
   ) {
@@ -440,7 +585,10 @@ export async function handleMidtransCreateTransaction(
   });
 
   const needsFreshOrderId = Boolean(
-    payload.forceRefresh || previousAttemptFailed || order.midtrans_order_id
+    payload.forceRefresh ||
+      previousAttemptFailed ||
+      !cachedTokenMatchesEnv ||
+      order.midtrans_order_id
   );
   let activeSnapOrderId = needsFreshOrderId
     ? buildRetrySnapOrderId(order.order_number)
@@ -448,6 +596,8 @@ export async function handleMidtransCreateTransaction(
 
   const cleanPhone = order.phone.replace(/[^\d+]/g, '').slice(0, 19);
   const cleanName = order.customer_name.trim().slice(0, 100);
+  const candidateEmail = (order.email || userRes.user.email || '').trim();
+  const safeEmail = EMAIL_FORMAT_REGEX.test(candidateEmail) ? candidateEmail : undefined;
 
   const buildSnapPayload = (snapOrderId: string, includeEnabledPayments = true): Record<string, unknown> => {
     const body: Record<string, unknown> = {
@@ -458,7 +608,7 @@ export async function handleMidtransCreateTransaction(
       item_details: buildMidtransItemDetails(order),
       customer_details: {
         first_name: cleanName,
-        email: order.email || userRes.user.email || undefined,
+        email: safeEmail,
         phone: cleanPhone || undefined,
         shipping_address: {
           first_name: cleanName,
@@ -604,12 +754,13 @@ export async function handleMidtransWebhook(payload: MidtransWebhookPayload) {
     return { status: 200, body: { ok: true, ignored: 'superseded_attempt' } };
   }
 
-  const { data: applied, error: rpcErr } = await serviceClient.rpc('midtrans_apply_payment_status', {
-    p_order_id: order.id,
-    p_transaction_status: payload.transaction_status || 'pending',
-    p_fraud_status: payload.fraud_status || 'accept',
-    p_payment_type: payload.payment_type || null,
-    p_transaction_id: payload.transaction_id || null,
+  const { data: applied, error: rpcErr } = await applyMidtransPaymentStatusCompat(serviceClient, {
+    orderId: order.id,
+    transactionStatus: payload.transaction_status || 'pending',
+    fraudStatus: payload.fraud_status || 'accept',
+    paymentType: payload.payment_type || null,
+    transactionId: payload.transaction_id || null,
+    matchedMidtransOrderId: outcome === 'paid' ? rawOrderId : null,
   });
 
   if (rpcErr) {
@@ -670,6 +821,11 @@ async function fetchMidtransTransactionStatus(
 }
 
 export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumberInput: string) {
+  const originCheck = validateSameOriginBrowserRequest(req);
+  if (originCheck.ok === false) {
+    return { status: originCheck.status, body: { error: originCheck.error } };
+  }
+
   const config = getMidtransConfig();
   if (!config) {
     return { status: 503, body: { error: 'MIDTRANS_SERVER_KEY belum terpasang di server.' } };
@@ -704,7 +860,23 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
     global: { headers: { Authorization: `Bearer ${accessToken}` } },
   });
 
-  const { data: userRes, error: userErr } = await userClient.auth.getUser(accessToken);
+  const [gatewayEnabled, authRes] = await Promise.all([
+    isStorePaymentGatewayEnabled(userClient),
+    userClient.auth.getUser(accessToken),
+  ]);
+
+  if (!gatewayEnabled) {
+    return {
+      status: 403,
+      body: {
+        configured: false,
+        error:
+          'Pembayaran otomatis Midtrans sedang dinonaktifkan sementara oleh toko. Silakan gunakan metode transfer manual.',
+      },
+    };
+  }
+
+  const { data: userRes, error: userErr } = authRes;
   if (userErr || !userRes?.user) {
     return { status: 401, body: { error: 'Sesi login Anda tidak valid atau kedaluwarsa.' } };
   }
@@ -732,15 +904,25 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
   let resolvedStatus: (MidtransWebhookPayload & { status_message?: string }) | null = null;
   let lastErrorMsg: string | undefined;
 
+  // Check all candidate IDs so an earlier settled QRIS/VA attempt is never masked by a newer 'pending' retry session
   for (const candidateId of candidateOrderIds) {
     const check = await fetchMidtransTransactionStatus(config, candidateId);
     if (check.ok) {
-      resolvedStatus = check.body;
-      break;
+      const candidateOutcome = mapMidtransStatusToOrderOutcome(
+        check.body.transaction_status,
+        check.body.fraud_status
+      );
+      if (candidateOutcome === 'paid' || candidateOutcome === 'refunded') {
+        resolvedStatus = check.body;
+        break;
+      }
+      if (!resolvedStatus) {
+        resolvedStatus = check.body;
+      }
+      continue;
     }
-    if (!check.notFound) {
+    if (!check.notFound && !lastErrorMsg) {
       lastErrorMsg = check.body.status_message;
-      break;
     }
   }
 
@@ -754,6 +936,29 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
         synced: false,
         outcome: 'pending',
         message: 'Belum ada transaksi Midtrans tercatat untuk nomor order ini. Silakan klik Bayar Sekarang.',
+      },
+    };
+  }
+
+  const resolvedOutcome = mapMidtransStatusToOrderOutcome(
+    resolvedStatus.transaction_status,
+    resolvedStatus.fraud_status
+  );
+
+  // Never downgrade an already-paid order if only a superseded non-paid attempt was returned
+  if (
+    accessibleOrder.payment_status === 'paid' &&
+    resolvedOutcome !== 'paid' &&
+    resolvedOutcome !== 'refunded'
+  ) {
+    return {
+      status: 200,
+      body: {
+        synced: true,
+        outcome: 'paid',
+        transactionStatus: accessibleOrder.midtrans_transaction_status || 'settlement',
+        paymentType: accessibleOrder.midtrans_payment_type || undefined,
+        transactionId: accessibleOrder.midtrans_transaction_id || undefined,
       },
     };
   }
@@ -773,12 +978,13 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
     return { status: 400, body: { error: 'Nominal transaksi Midtrans tidak sesuai dengan order.' } };
   }
 
-  const { data: applied, error: rpcErr } = await serviceClient.rpc('midtrans_apply_payment_status', {
-    p_order_id: accessibleOrder.id,
-    p_transaction_status: resolvedStatus.transaction_status || 'pending',
-    p_fraud_status: resolvedStatus.fraud_status || 'accept',
-    p_payment_type: resolvedStatus.payment_type || null,
-    p_transaction_id: resolvedStatus.transaction_id || null,
+  const { data: applied, error: rpcErr } = await applyMidtransPaymentStatusCompat(serviceClient, {
+    orderId: accessibleOrder.id,
+    transactionStatus: resolvedStatus.transaction_status || 'pending',
+    fraudStatus: resolvedStatus.fraud_status || 'accept',
+    paymentType: resolvedStatus.payment_type || null,
+    transactionId: resolvedStatus.transaction_id || null,
+    matchedMidtransOrderId: resolvedOutcome === 'paid' ? resolvedStatus.order_id || null : null,
   });
 
   if (rpcErr) {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -32,6 +32,8 @@ import { sanitizeSafeAssetUrl } from '../utils/security';
 interface PaymentProofPanelProps {
   order: OrderReceipt;
   userId?: string;
+  autoPay?: boolean;
+  onAutoPayConsumed?: () => void;
   onProofSubmitted: (updated: Partial<OrderReceipt>) => void;
   onOpenInvoice: () => void;
 }
@@ -39,6 +41,8 @@ interface PaymentProofPanelProps {
 export function PaymentProofPanel({
   order,
   userId,
+  autoPay = false,
+  onAutoPayConsumed,
   onProofSubmitted,
   onOpenInvoice,
 }: PaymentProofPanelProps) {
@@ -48,6 +52,7 @@ export function PaymentProofPanel({
   const hasExistingMidtransSession = Boolean(
     order.midtransOrderId || order.midtransToken || order.midtransTransactionId
   );
+  const autoPayTriggeredRef = useRef<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<'account' | 'code' | 'amount' | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -158,90 +163,147 @@ export function PaymentProofPanel({
     }
   };
 
-  const handleSyncMidtrans = async (silentPendingNotice = false) => {
-    setError(null);
-    setSyncingStatus(true);
-    try {
-      const syncRes = await syncMidtransStatus(order.orderNumber);
-      if (syncRes.result) {
+  const handleSyncMidtrans = useCallback(
+    async (silentPendingNotice = false, silentError = false) => {
+      if (!silentError) setError(null);
+      setSyncingStatus(true);
+      try {
+        const syncRes = await syncMidtransStatus(order.orderNumber);
+        if (syncRes.result) {
+          onProofSubmitted({
+            paymentStatus: syncRes.result.paymentStatus ?? order.paymentStatus,
+            status: syncRes.result.status ?? order.status,
+            statusStep: syncRes.result.statusStep ?? order.statusStep,
+            midtransTransactionStatus:
+              syncRes.result.midtransTransactionStatus ?? syncRes.transactionStatus,
+            midtransPaymentType: syncRes.result.midtransPaymentType ?? syncRes.paymentType,
+            midtransTransactionId: syncRes.result.midtransTransactionId ?? syncRes.transactionId,
+          });
+        }
+        if (syncRes.outcome === 'paid') {
+          setMidtransNotice('Pembayaran terkonfirmasi LUNAS secara otomatis oleh Midtrans.');
+        } else if (syncRes.outcome === 'refunded') {
+          setMidtransNotice('Transaksi Midtrans berstatus refund / pengembalian dana.');
+        } else if (syncRes.outcome === 'expired' || syncRes.outcome === 'cancelled') {
+          setMidtransNotice('Transaksi Midtrans telah kedaluwarsa atau dibatalkan.');
+        } else if (!silentPendingNotice) {
+          setMidtransNotice(
+            syncRes.message ||
+              'Pembayaran masih berstatus pending di Midtrans. Status akan otomatis diperbarui begitu pembayaran diterima.'
+          );
+        }
+      } catch (err) {
+        if (!silentError) {
+          setError(err instanceof Error ? err.message : 'Gagal memeriksa status Midtrans.');
+        }
+      } finally {
+        setSyncingStatus(false);
+      }
+    },
+    [onProofSubmitted, order.orderNumber, order.paymentStatus, order.status, order.statusStep]
+  );
+
+  const handlePayWithMidtrans = useCallback(
+    async (forceRefresh = false) => {
+      setError(null);
+      setMidtransNotice(null);
+      setMidtransBusy(true);
+      try {
+        const session = await createMidtransSession(order.orderNumber, forceRefresh);
+        const safeRedirect = sanitizeSafeAssetUrl(session.redirectUrl);
+        if (safeRedirect) {
+          setMidtransRedirectUrl(safeRedirect);
+        }
         onProofSubmitted({
-          paymentStatus: syncRes.result.paymentStatus ?? order.paymentStatus,
-          status: syncRes.result.status ?? order.status,
-          statusStep: syncRes.result.statusStep ?? order.statusStep,
-          midtransTransactionStatus:
-            syncRes.result.midtransTransactionStatus ?? syncRes.transactionStatus,
-          midtransPaymentType: syncRes.result.midtransPaymentType ?? syncRes.paymentType,
-          midtransTransactionId: syncRes.result.midtransTransactionId ?? syncRes.transactionId,
+          midtransToken: session.token,
+          midtransRedirectUrl: session.redirectUrl,
+          midtransOrderId: session.midtransOrderId,
         });
-      }
-      if (syncRes.outcome === 'paid') {
-        setMidtransNotice('Pembayaran terkonfirmasi LUNAS secara otomatis oleh Midtrans.');
-      } else if (syncRes.outcome === 'refunded') {
-        setMidtransNotice('Transaksi Midtrans berstatus refund / pengembalian dana.');
-      } else if (syncRes.outcome === 'expired' || syncRes.outcome === 'cancelled') {
-        setMidtransNotice('Transaksi Midtrans telah kedaluwarsa atau dibatalkan.');
-      } else if (!silentPendingNotice) {
-        setMidtransNotice(
-          syncRes.message ||
-            'Pembayaran masih berstatus pending di Midtrans. Selesaikan pembayaran lalu cek status lagi.'
-        );
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memeriksa status Midtrans.');
-    } finally {
-      setSyncingStatus(false);
-    }
-  };
 
-  const handlePayWithMidtrans = async (forceRefresh = false) => {
-    setError(null);
-    setMidtransNotice(null);
-    setMidtransBusy(true);
-    try {
-      const session = await createMidtransSession(order.orderNumber, forceRefresh);
-      const safeRedirect = sanitizeSafeAssetUrl(session.redirectUrl);
-      if (safeRedirect) {
-        setMidtransRedirectUrl(safeRedirect);
+        const snapReady = await loadMidtransSnapScript(session.clientKey, session.isProduction);
+        if (snapReady && window.snap) {
+          window.snap.pay(session.token, {
+            onSuccess: () => {
+              void handleSyncMidtrans(false);
+            },
+            onPending: () => {
+              setMidtransNotice(
+                'Kode QRIS / Virtual Account sudah aktif. Begitu Anda membayar, halaman ini otomatis berubah menjadi LUNAS.'
+              );
+              void handleSyncMidtrans(true, true);
+            },
+            onError: () => {
+              setError(
+                'Pembayaran gagal diproses di Midtrans. Klik "Buat Ulang Sesi" untuk mencoba lagi.'
+              );
+            },
+            onClose: () => {
+              void handleSyncMidtrans(true, true);
+            },
+          });
+        } else if (safeRedirect) {
+          const popup = window.open(safeRedirect, '_blank', 'noopener,noreferrer');
+          setMidtransNotice(
+            popup
+              ? 'Halaman pembayaran Midtrans dibuka di tab baru. Status akan otomatis berubah LUNAS setelah pembayaran selesai.'
+              : 'Popup diblokir oleh browser Anda. Klik tombol "Buka Tab Midtrans" di bawah untuk melanjutkan pembayaran.'
+          );
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Gagal membuka pembayaran Midtrans.');
+      } finally {
+        setMidtransBusy(false);
       }
-      onProofSubmitted({
-        midtransToken: session.token,
-        midtransRedirectUrl: session.redirectUrl,
-        midtransOrderId: session.midtransOrderId,
-      });
+    },
+    [handleSyncMidtrans, onProofSubmitted, order.orderNumber]
+  );
 
-      const snapReady = await loadMidtransSnapScript(session.clientKey, session.isProduction);
-      if (snapReady && window.snap) {
-        window.snap.pay(session.token, {
-          onSuccess: () => {
-            void handleSyncMidtrans(false);
-          },
-          onPending: () => {
-            setMidtransNotice(
-              'Instruksi pembayaran dibuat. Setelah menyelesaikan bayar, klik "Cek Status Bayar".'
-            );
-            void handleSyncMidtrans(true);
-          },
-          onError: () => {
-            setError(
-              'Pembayaran gagal diproses di Midtrans. Klik "Buat Ulang Sesi" untuk mencoba lagi.'
-            );
-          },
-          onClose: () => {
-            void handleSyncMidtrans(true);
-          },
-        });
-      } else if (safeRedirect) {
-        window.open(safeRedirect, '_blank', 'noopener,noreferrer');
-        setMidtransNotice(
-          'Halaman pembayaran Midtrans dibuka di tab baru. Setelah selesai, klik "Cek Status Bayar".'
-        );
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal membuka pembayaran Midtrans.');
-    } finally {
-      setMidtransBusy(false);
+  // Auto-open Midtrans Snap right after checkout (?autopay=1)
+  useEffect(() => {
+    if (!autoPay || !isGatewayActive || isPaid || isExpired || isAwaiting) return;
+    if (autoPayTriggeredRef.current === order.orderNumber) return;
+    autoPayTriggeredRef.current = order.orderNumber;
+    onAutoPayConsumed?.();
+    void handlePayWithMidtrans(false);
+  }, [
+    autoPay,
+    handlePayWithMidtrans,
+    isAwaiting,
+    isExpired,
+    isGatewayActive,
+    isPaid,
+    onAutoPayConsumed,
+    order.orderNumber,
+  ]);
+
+  // Automatic background status polling (every 10s while tab visible & Midtrans session exists)
+  // so QRIS / VA payments flip to LUNAS automatically without manual refresh or proof upload
+  useEffect(() => {
+    if (!isGatewayActive || isPaid || isExpired || isAwaiting || !hasExistingMidtransSession) {
+      return;
     }
-  };
+    let polls = 0;
+    const maxPolls = 30;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible' || midtransBusy || syncingStatus) return;
+      polls += 1;
+      if (polls > maxPolls) {
+        window.clearInterval(timer);
+        return;
+      }
+      void handleSyncMidtrans(true, true);
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [
+    handleSyncMidtrans,
+    hasExistingMidtransSession,
+    isAwaiting,
+    isExpired,
+    isGatewayActive,
+    isPaid,
+    midtransBusy,
+    syncingStatus,
+  ]);
 
   // Paid summary card: hide manual transfer instructions so customer never double-pays
   if (isPaid) {

@@ -7,6 +7,7 @@ import {
   buildMidtransItemDetails,
   detectMidtransEnvironmentMismatch,
   handleMidtransCreateTransaction,
+  handleMidtransSyncStatus,
   handleMidtransWebhook,
   handleNodeMidtransRequest,
 } from './midtransService.ts';
@@ -200,4 +201,32 @@ test('detectMidtransEnvironmentMismatch catches Sandbox vs Production key mismat
       isProduction: true,
     })
   );
+});
+
+test('handleMidtransCreateTransaction and handleMidtransSyncStatus block cross-site CSRF requests with 403', async () => {
+  const crossSiteCreateReq = createMockRequest({
+    method: 'POST',
+    url: '/api/midtrans-create-transaction',
+    headers: {
+      'sec-fetch-site': 'cross-site',
+      origin: 'https://evil.example',
+      authorization: 'Bearer token',
+    },
+  });
+  const createRes = await handleMidtransCreateTransaction(crossSiteCreateReq, {
+    orderNumber: 'OER-2026-1001',
+  });
+  assert.equal(createRes.status, 403);
+
+  const crossSiteSyncReq = createMockRequest({
+    method: 'POST',
+    url: '/api/midtrans-sync-status',
+    headers: {
+      'sec-fetch-site': 'cross-site',
+      origin: 'https://evil.example',
+      authorization: 'Bearer token',
+    },
+  });
+  const syncRes = await handleMidtransSyncStatus(crossSiteSyncReq, 'OER-2026-1001');
+  assert.equal(syncRes.status, 403);
 });

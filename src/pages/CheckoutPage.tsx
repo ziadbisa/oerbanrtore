@@ -395,7 +395,10 @@ export function CheckoutPage() {
           clearCartKeys: paidCartKeys,
         });
         completeOrder(receipt, { mode: checkoutMode, paidCartKeys });
-        navigate(`/pesanan/${receipt.orderNumber}`, { replace: true });
+        const nextUrl = orderSettings.paymentGatewayEnabled
+          ? `/pesanan/${receipt.orderNumber}?autopay=1`
+          : `/pesanan/${receipt.orderNumber}`;
+        navigate(nextUrl, { replace: true });
       } catch (err) {
         setFormError(err instanceof Error ? err.message : 'Gagal memproses pesanan.');
       } finally {

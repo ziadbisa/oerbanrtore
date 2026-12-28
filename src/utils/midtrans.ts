@@ -136,7 +136,7 @@ export function formatMidtransTimestampWib(dateInput: Date | number = new Date()
 }
 
 /**
- * Computes remaining payment window in minutes (clamped between 5 and maxMinutes, default 60).
+ * Computes remaining payment window in minutes (clamped between 1 and maxMinutes, default 60).
  */
 export function computeRemainingExpiryMinutes(
   paymentExpiresAt?: string | null,
@@ -147,7 +147,21 @@ export function computeRemainingExpiryMinutes(
   const targetMs = new Date(paymentExpiresAt).getTime();
   if (!Number.isFinite(targetMs)) return Math.min(60, maxMinutes);
   const diffMins = Math.ceil((targetMs - nowMs) / 60000);
-  return Math.max(5, Math.min(maxMinutes, diffMins));
+  return Math.max(1, Math.min(maxMinutes, diffMins));
+}
+
+/**
+ * Checks whether a cached Midtrans Snap redirect URL matches the currently active environment
+ * (Sandbox vs Production) so cross-environment tokens are never reused.
+ */
+export function isMidtransRedirectUrlForEnvironment(
+  redirectUrl: string | null | undefined,
+  isProduction: boolean
+): boolean {
+  if (!redirectUrl) return false;
+  return isProduction
+    ? /^https:\/\/app\.midtrans\.com\//i.test(redirectUrl.trim())
+    : /^https:\/\/app\.sandbox\.midtrans\.com\//i.test(redirectUrl.trim());
 }
 
 /**
