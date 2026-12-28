@@ -16,7 +16,7 @@ import {
 } from './midtrans.ts';
 
 test('mapPaymentMethodToMidtransChannels maps storefront methods to Midtrans Snap channels', () => {
-  assert.deepEqual(mapPaymentMethodToMidtransChannels('qris'), ['other_qris', 'gopay']);
+  assert.deepEqual(mapPaymentMethodToMidtransChannels('qris'), ['other_qris']);
   assert.deepEqual(mapPaymentMethodToMidtransChannels('bca_va'), ['bca_va']);
   assert.deepEqual(mapPaymentMethodToMidtransChannels('mandiri_va'), ['echannel']);
   assert.deepEqual(mapPaymentMethodToMidtransChannels('gopay'), ['gopay']);

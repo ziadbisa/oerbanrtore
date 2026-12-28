@@ -59,6 +59,20 @@ export function OrderShippingSettingsTab({ value, onChange }: OrderShippingSetti
               className="w-full h-10 px-3 rounded-xl bg-surface-white border border-border-subtle text-xs sm:text-sm"
             />
           </label>
+
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase text-text-muted block mb-1">
+              URL Gambar Barcode QRIS Statis (Opsional — Untuk Mode Manual Saat KYC)
+            </span>
+            <input
+              type="text"
+              inputMode="url"
+              value={value.manualQrisImageUrl || ''}
+              onChange={(e) => onChange({ ...value, manualQrisImageUrl: e.target.value })}
+              placeholder="https://... atau /qris-merchant.png"
+              className="w-full h-10 px-3 rounded-xl bg-surface-white border border-border-subtle text-xs sm:text-sm"
+            />
+          </label>
         </div>
 
         <div className="flex flex-col gap-2.5">

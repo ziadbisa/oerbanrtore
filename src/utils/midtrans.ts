@@ -9,7 +9,7 @@ export type MidtransSnapEnabledPayment =
   | 'echannel';
 
 const PAYMENT_CHANNEL_MAP: Record<PaymentMethodId, MidtransSnapEnabledPayment[]> = {
-  qris: ['other_qris', 'gopay'],
+  qris: ['other_qris'],
   bca_va: ['bca_va'],
   mandiri_va: ['echannel'],
   gopay: ['gopay'],

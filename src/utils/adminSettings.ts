@@ -36,6 +36,7 @@ export interface AdminStoreSettings {
   orders: {
     paymentGatewayEnabled: boolean;
     paymentGatewayNote: string;
+    manualQrisImageUrl: string;
     paymentMethods: PaymentMethodConfig[];
     regulerEnabled: boolean;
     regulerCost: number;
@@ -97,6 +98,7 @@ export const DEFAULT_ADMIN_SETTINGS: AdminStoreSettings = {
     paymentGatewayEnabled: false,
     paymentGatewayNote:
       'Payment gateway otomatis (Midtrans) sedang dalam proses KYC. Pembayaran saat ini menggunakan transfer manual & verifikasi bukti oleh admin.',
+    manualQrisImageUrl: '',
     paymentMethods: [
       { id: 'bca_va', label: 'Transfer Bank BCA', enabled: true, note: 'Transfer ke rekening BCA & upload bukti bayar' },
       { id: 'mandiri_va', label: 'Transfer Bank Mandiri', enabled: true, note: 'Transfer via Livin / ATM & upload bukti bayar' },

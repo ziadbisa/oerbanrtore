@@ -49,6 +49,7 @@ export function PaymentProofPanel({
   const { storeSettings } = useStore();
   const isGatewayActive = Boolean(storeSettings.orders.paymentGatewayEnabled);
   const gatewayStatusNote = storeSettings.orders.paymentGatewayNote;
+  const manualQrisImageUrl = sanitizeSafeAssetUrl(storeSettings.orders.manualQrisImageUrl);
   const hasExistingMidtransSession = Boolean(
     order.midtransOrderId || order.midtransToken || order.midtransTransactionId
   );
@@ -597,6 +598,38 @@ export function PaymentProofPanel({
               </button>
             </div>
           </div>
+
+          {!isGatewayActive && order.paymentMethod === 'qris' && (
+            <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col items-center gap-2.5 text-center">
+              {manualQrisImageUrl ? (
+                <>
+                  <img
+                    src={manualQrisImageUrl}
+                    alt={`Barcode QRIS ${destination.accountHolder}`}
+                    className="w-56 max-w-full rounded-xl border border-border-subtle bg-white p-2 object-contain"
+                  />
+                  <span className="text-xs font-semibold text-on-surface">
+                    Scan Barcode QRIS di atas senilai {formatIDR(order.totalAmount)}
+                  </span>
+                  <a
+                    href={manualQrisImageUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] font-semibold text-primary underline inline-flex items-center gap-1"
+                  >
+                    <span>Buka / Simpan Gambar QRIS</span>
+                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  </a>
+                </>
+              ) : (
+                <p className="text-xs text-on-surface-variant leading-relaxed">
+                  Gambar barcode QRIS statis toko belum diunggah di Pengaturan Admin. Silakan
+                  hubungi admin atau transfer ke rekening <strong>BCA / Mandiri</strong>, lalu
+                  unggah bukti transaksi di bawah.
+                </p>
+              )}
+            </div>
+          )}
 
           <p className="text-xs text-on-surface-variant">{destination.instruction}</p>
         </div>

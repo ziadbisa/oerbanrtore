@@ -599,7 +599,10 @@ export async function handleMidtransCreateTransaction(
   const candidateEmail = (order.email || userRes.user.email || '').trim();
   const safeEmail = EMAIL_FORMAT_REGEX.test(candidateEmail) ? candidateEmail : undefined;
 
-  const buildSnapPayload = (snapOrderId: string, includeEnabledPayments = true): Record<string, unknown> => {
+  const buildSnapPayload = (
+    snapOrderId: string,
+    enabledPaymentsOverride?: string[] | false
+  ): Record<string, unknown> => {
     const body: Record<string, unknown> = {
       transaction_details: {
         order_id: snapOrderId,
@@ -628,13 +631,15 @@ export async function handleMidtransCreateTransaction(
         finish: `${safeOrigin.replace(/\/+$/, '')}/pesanan/${order.order_number}`,
       },
     };
-    if (includeEnabledPayments) {
+    if (enabledPaymentsOverride === undefined) {
       body.enabled_payments = mapPaymentMethodToMidtransChannels(order.payment_method);
+    } else if (Array.isArray(enabledPaymentsOverride)) {
+      body.enabled_payments = enabledPaymentsOverride;
     }
     return body;
   };
 
-  let snapRes = await callMidtransSnapApi(config, buildSnapPayload(activeSnapOrderId, true));
+  let snapRes = await callMidtransSnapApi(config, buildSnapPayload(activeSnapOrderId));
 
   // If order_id already exists at Midtrans (e.g. partial retry), retry once with a unique -R suffix
   if (
@@ -643,7 +648,17 @@ export async function handleMidtransCreateTransaction(
     /order_id.*(already|taken|duplicate|used)/i.test(snapRes.error)
   ) {
     activeSnapOrderId = buildRetrySnapOrderId(order.order_number);
-    snapRes = await callMidtransSnapApi(config, buildSnapPayload(activeSnapOrderId, true));
+    snapRes = await callMidtransSnapApi(config, buildSnapPayload(activeSnapOrderId));
+  }
+
+  // If 'other_qris' isn't enabled on the merchant account, try GoPay QRIS first before all channels
+  if (
+    snapRes.ok === false &&
+    snapRes.status === 400 &&
+    order.payment_method === 'qris' &&
+    /payment|channel|enable/i.test(snapRes.error)
+  ) {
+    snapRes = await callMidtransSnapApi(config, buildSnapPayload(activeSnapOrderId, ['gopay']));
   }
 
   // If a specific channel isn't enabled on the merchant account, retry with all account channels
