@@ -7,7 +7,10 @@ import {
   CreditCard,
   ExternalLink,
   FileText,
+  FlaskConical,
+  Landmark,
   Loader2,
+  QrCode,
   RefreshCw,
   RotateCcw,
   Send,
@@ -19,8 +22,11 @@ import { PAYMENT_DESTINATIONS } from '../data/paymentAccounts';
 import { useStore } from '../context/StoreContext';
 import {
   createMidtransSession,
+  extractPaymentInstructionsFromSnapCallback,
+  getMidtransSandboxSimulatorMeta,
   loadMidtransSnapScript,
   syncMidtransStatus,
+  type MidtransPaymentInstructions,
 } from '../services/midtransClient';
 import { usePaymentProofUrl } from '../hooks/usePaymentProofUrl';
 import { submitPaymentProofRpc } from '../services/supabaseApi';
@@ -54,7 +60,12 @@ export function PaymentProofPanel({
     order.midtransOrderId || order.midtransToken || order.midtransTransactionId
   );
   const autoPayTriggeredRef = useRef<string | null>(null);
-  const [copiedKey, setCopiedKey] = useState<'account' | 'code' | 'amount' | null>(null);
+  const initialSyncTriggeredRef = useRef<string | null>(null);
+  const snapEmbedContainerRef = useRef<HTMLDivElement>(null);
+  const snapEmbedElementId = 'midtrans-snap-embed-container';
+  const [copiedKey, setCopiedKey] = useState<
+    'account' | 'code' | 'amount' | 'va' | 'biller' | 'billKey' | 'qrisUrl' | null
+  >(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -66,10 +77,37 @@ export function PaymentProofPanel({
   const [midtransRedirectUrl, setMidtransRedirectUrl] = useState<string | null>(
     sanitizeSafeAssetUrl(order.midtransRedirectUrl)
   );
+  const [midtransIsProduction, setMidtransIsProduction] = useState<boolean | null>(() => {
+    const raw = (order.midtransRedirectUrl || '').trim();
+    if (/^https:\/\/app\.sandbox\.midtrans\.com\//i.test(raw)) return false;
+    if (/^https:\/\/app\.midtrans\.com\//i.test(raw)) return true;
+    return null;
+  });
+  const [paymentDetails, setPaymentDetails] = useState<MidtransPaymentInstructions | null>(null);
+  const [activeEmbedSession, setActiveEmbedSession] = useState<{
+    token: string;
+    isProduction: boolean;
+    nonce: number;
+  } | null>(null);
 
   // Keep panel state clean when navigating between different orders
   useEffect(() => {
+    try {
+      window.snap?.hide?.();
+    } catch {
+      // ignore if Snap was not active
+    }
+    setActiveEmbedSession(null);
+    setPaymentDetails(null);
     setMidtransRedirectUrl(sanitizeSafeAssetUrl(order.midtransRedirectUrl));
+    const raw = (order.midtransRedirectUrl || '').trim();
+    setMidtransIsProduction(
+      /^https:\/\/app\.sandbox\.midtrans\.com\//i.test(raw)
+        ? false
+        : /^https:\/\/app\.midtrans\.com\//i.test(raw)
+          ? true
+          : null
+    );
     setSelectedFile(null);
     setUploadStats(null);
     setError(null);
@@ -108,7 +146,10 @@ export function PaymentProofPanel({
   );
   const safeProofUrl = usePaymentProofUrl(order.paymentProofUrl);
 
-  const handleCopy = (value: string, key: 'account' | 'code' | 'amount') => {
+  const handleCopy = (
+    value: string,
+    key: 'account' | 'code' | 'amount' | 'va' | 'biller' | 'billKey' | 'qrisUrl'
+  ) => {
     navigator.clipboard?.writeText(value);
     setCopiedKey(key);
     window.setTimeout(() => setCopiedKey(null), 1500);
@@ -170,6 +211,12 @@ export function PaymentProofPanel({
       setSyncingStatus(true);
       try {
         const syncRes = await syncMidtransStatus(order.orderNumber);
+        if (typeof syncRes.isProduction === 'boolean') {
+          setMidtransIsProduction(syncRes.isProduction);
+        }
+        if (syncRes.paymentDetails) {
+          setPaymentDetails(syncRes.paymentDetails);
+        }
         if (syncRes.result) {
           onProofSubmitted({
             paymentStatus: syncRes.result.paymentStatus ?? order.paymentStatus,
@@ -182,10 +229,17 @@ export function PaymentProofPanel({
           });
         }
         if (syncRes.outcome === 'paid') {
+          try {
+            window.snap?.hide?.();
+          } catch {
+            // ignore
+          }
+          setActiveEmbedSession(null);
           setMidtransNotice('Pembayaran terkonfirmasi LUNAS secara otomatis oleh Midtrans.');
         } else if (syncRes.outcome === 'refunded') {
           setMidtransNotice('Transaksi Midtrans berstatus refund / pengembalian dana.');
         } else if (syncRes.outcome === 'expired' || syncRes.outcome === 'cancelled') {
+          setActiveEmbedSession(null);
           setMidtransNotice('Transaksi Midtrans telah kedaluwarsa atau dibatalkan.');
         } else if (!silentPendingNotice) {
           setMidtransNotice(
@@ -204,13 +258,26 @@ export function PaymentProofPanel({
     [onProofSubmitted, order.orderNumber, order.paymentStatus, order.status, order.statusStep]
   );
 
+  const handleCloseEmbed = useCallback(() => {
+    try {
+      window.snap?.hide?.();
+    } catch {
+      // ignore
+    }
+    if (snapEmbedContainerRef.current) {
+      snapEmbedContainerRef.current.innerHTML = '';
+    }
+    setActiveEmbedSession(null);
+  }, []);
+
   const handlePayWithMidtrans = useCallback(
-    async (forceRefresh = false) => {
+    async (forceRefresh = false, displayMode: 'embed' | 'popup' = 'embed') => {
       setError(null);
       setMidtransNotice(null);
       setMidtransBusy(true);
       try {
         const session = await createMidtransSession(order.orderNumber, forceRefresh);
+        setMidtransIsProduction(session.isProduction);
         const safeRedirect = sanitizeSafeAssetUrl(session.redirectUrl);
         if (safeRedirect) {
           setMidtransRedirectUrl(safeRedirect);
@@ -222,12 +289,32 @@ export function PaymentProofPanel({
         });
 
         const snapReady = await loadMidtransSnapScript(session.clientKey, session.isProduction);
-        if (snapReady && window.snap) {
+
+        // Per docs.midtrans.com: snap.embed and snap.pay cannot run simultaneously; hide first
+        try {
+          window.snap?.hide?.();
+        } catch {
+          // ignore if no previous instance
+        }
+
+        if (displayMode === 'embed' && snapReady && window.snap?.embed) {
+          setActiveEmbedSession({
+            token: session.token,
+            isProduction: session.isProduction,
+            nonce: Date.now(),
+          });
+        } else if (snapReady && window.snap?.pay) {
+          setActiveEmbedSession(null);
           window.snap.pay(session.token, {
             onSuccess: () => {
               void handleSyncMidtrans(false);
             },
-            onPending: () => {
+            onPending: (result) => {
+              const extracted = extractPaymentInstructionsFromSnapCallback(
+                result,
+                session.isProduction
+              );
+              if (extracted) setPaymentDetails(extracted);
               setMidtransNotice(
                 'Kode QRIS / Virtual Account sudah aktif. Begitu Anda membayar, halaman ini otomatis berubah menjadi LUNAS.'
               );
@@ -259,13 +346,97 @@ export function PaymentProofPanel({
     [handleSyncMidtrans, onProofSubmitted, order.orderNumber]
   );
 
-  // Auto-open Midtrans Snap right after checkout (?autopay=1)
+  const handleSyncMidtransRef = useRef(handleSyncMidtrans);
+  useEffect(() => {
+    handleSyncMidtransRef.current = handleSyncMidtrans;
+  }, [handleSyncMidtrans]);
+
+  // Mount Midtrans Snap Embedded inline once the container div is rendered in DOM
+  useEffect(() => {
+    if (!activeEmbedSession || !window.snap?.embed) return;
+    const container = snapEmbedContainerRef.current;
+    if (!container) return;
+
+    try {
+      window.snap.hide?.();
+    } catch {
+      // ignore
+    }
+    container.innerHTML = '';
+
+    window.snap.embed(activeEmbedSession.token, {
+      embedId: snapEmbedElementId,
+      onSuccess: () => {
+        void handleSyncMidtransRef.current(false);
+      },
+      onPending: (result) => {
+        const extracted = extractPaymentInstructionsFromSnapCallback(
+          result,
+          activeEmbedSession.isProduction
+        );
+        if (extracted) setPaymentDetails(extracted);
+        setMidtransNotice(
+          'Kode QRIS / Nomor Virtual Account sudah aktif. Begitu Anda membayar, halaman ini otomatis berubah menjadi LUNAS.'
+        );
+        void handleSyncMidtransRef.current(true, true);
+      },
+      onError: () => {
+        setError(
+          'Pembayaran gagal diproses di Midtrans. Klik "Buat Ulang Sesi" untuk mencoba lagi.'
+        );
+      },
+      onClose: () => {
+        void handleSyncMidtransRef.current(true, true);
+      },
+    });
+
+    // Sync after Snap renders the QRIS / VA number so our inline copyable VA/QRIS card populates automatically
+    const quickSyncTimer = window.setTimeout(() => {
+      void handleSyncMidtransRef.current(true, true);
+    }, 3500);
+    const followUpSyncTimer = window.setTimeout(() => {
+      void handleSyncMidtransRef.current(true, true);
+    }, 8000);
+
+    return () => {
+      window.clearTimeout(quickSyncTimer);
+      window.clearTimeout(followUpSyncTimer);
+      try {
+        window.snap?.hide?.();
+      } catch {
+        // ignore
+      }
+      if (container) {
+        container.innerHTML = '';
+      }
+    };
+  }, [activeEmbedSession]);
+
+  // Immediately fetch existing VA / Mandiri Bill / QRIS instructions on page open
+  useEffect(() => {
+    if (!isGatewayActive || isPaid || isExpired || isAwaiting || !hasExistingMidtransSession) {
+      return;
+    }
+    if (initialSyncTriggeredRef.current === order.orderNumber) return;
+    initialSyncTriggeredRef.current = order.orderNumber;
+    void handleSyncMidtrans(true, true);
+  }, [
+    handleSyncMidtrans,
+    hasExistingMidtransSession,
+    isAwaiting,
+    isExpired,
+    isGatewayActive,
+    isPaid,
+    order.orderNumber,
+  ]);
+
+  // Auto-open Midtrans Snap Embedded inline right after checkout (?autopay=1)
   useEffect(() => {
     if (!autoPay || !isGatewayActive || isPaid || isExpired || isAwaiting) return;
     if (autoPayTriggeredRef.current === order.orderNumber) return;
     autoPayTriggeredRef.current = order.orderNumber;
     onAutoPayConsumed?.();
-    void handlePayWithMidtrans(false);
+    void handlePayWithMidtrans(false, 'embed');
   }, [
     autoPay,
     handlePayWithMidtrans,
@@ -383,12 +554,19 @@ export function PaymentProofPanel({
   }
 
   const showManualTransferFlow = !isGatewayActive || isAwaiting || Boolean(safeProofUrl);
+  const isSandboxMode = midtransIsProduction === false;
+  const safeMidtransQrUrl = sanitizeSafeAssetUrl(paymentDetails?.qrCodeUrl);
+  const safeMidtransPdfUrl = sanitizeSafeAssetUrl(paymentDetails?.pdfUrl);
+  const sandboxSimulator = getMidtransSandboxSimulatorMeta(
+    order.paymentMethod,
+    paymentDetails?.paymentType || order.midtransPaymentType
+  );
 
   return (
     <div className="flex flex-col gap-4">
       {/* Midtrans Instant Payment Gateway Panel (automatic QRIS/VA/e-wallet — no manual proof upload required) */}
       {!isExpired && isGatewayActive && (
-        <div className="p-4 sm:p-5 rounded-xl bg-surface-white border-2 border-primary/15 shadow-xs flex flex-col gap-3">
+        <div className="p-4 sm:p-5 rounded-xl bg-surface-white border-2 border-primary/15 shadow-xs flex flex-col gap-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
               <div className="w-9 h-9 rounded-lg bg-primary text-volt-accent flex items-center justify-center shrink-0">
@@ -397,16 +575,22 @@ export function PaymentProofPanel({
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="font-display text-sm font-bold text-on-surface">
-                    Pembayaran Otomatis (QRIS, VA &amp; E-Wallet)
+                    Pembayaran Otomatis Midtrans (QRIS, VA &amp; E-Wallet)
                   </h3>
                   <span className="px-2 py-0.5 rounded bg-volt-accent text-primary font-mono text-[10px] font-bold uppercase">
                     Tanpa Upload Bukti
                   </span>
+                  {isSandboxMode && (
+                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-mono text-[10px] font-bold uppercase inline-flex items-center gap-1">
+                      <FlaskConical className="w-3 h-3" aria-hidden="true" />
+                      <span>Sandbox Mode</span>
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-on-surface-variant mt-0.5">
                   {isAwaiting
                     ? 'Bukti transfer manual Anda sedang diverifikasi admin. Hindari pembayaran ganda via Midtrans.'
-                    : 'Bayar via QRIS, Virtual Account (BCA/Mandiri), GoPay, atau ShopeePay — status pesanan otomatis berubah LUNAS tanpa perlu upload bukti transfer.'}
+                    : 'Barcode QRIS dan Nomor Virtual Account BCA/Mandiri dibuat langsung oleh Midtrans — status pesanan otomatis berubah LUNAS tanpa perlu upload bukti transfer.'}
                 </p>
               </div>
             </div>
@@ -423,12 +607,249 @@ export function PaymentProofPanel({
             </div>
           )}
 
+          {/* Real Midtrans Payment Details Card (VA Number / Mandiri Bill / QRIS Image — persists across refreshes) */}
+          {paymentDetails &&
+            (paymentDetails.vaNumber || paymentDetails.billKey || safeMidtransQrUrl) && (
+              <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    {safeMidtransQrUrl ? (
+                      <QrCode className="w-4 h-4 text-primary" aria-hidden="true" />
+                    ) : (
+                      <Landmark className="w-4 h-4 text-primary" aria-hidden="true" />
+                    )}
+                    <span className="font-display text-xs sm:text-sm font-bold text-on-surface">
+                      {safeMidtransQrUrl
+                        ? 'Barcode QRIS Midtrans Aktif'
+                        : paymentDetails.billerCode && paymentDetails.billKey
+                          ? 'Mandiri Bill Payment / Virtual Account'
+                          : `Virtual Account ${paymentDetails.vaBank || 'Bank'}`}
+                    </span>
+                  </div>
+                  {paymentDetails.expiryTime && (
+                    <span className="font-mono text-[10px] text-text-muted">
+                      Berlaku s.d. {paymentDetails.expiryTime}
+                    </span>
+                  )}
+                </div>
+
+                {paymentDetails.vaNumber && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    <div className="p-3 rounded-lg bg-surface-white border border-border-subtle flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="block font-mono text-[10px] uppercase text-text-muted">
+                          Nomor Virtual Account ({paymentDetails.vaBank || 'VA'})
+                        </span>
+                        <span className="font-mono text-sm sm:text-base font-bold text-on-surface tabular-nums break-all">
+                          {paymentDetails.vaNumber}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(paymentDetails.vaNumber!, 'va')}
+                        className="h-8 px-2.5 rounded-md bg-surface-container hover:bg-primary hover:text-on-primary font-mono text-[10px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                      >
+                        {copiedKey === 'va' ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>{copiedKey === 'va' ? 'Disalin' : 'Salin VA'}</span>
+                      </button>
+                    </div>
+
+                    <div className="p-3 rounded-lg bg-surface-white border border-border-subtle flex items-center justify-between gap-2">
+                      <div>
+                        <span className="block font-mono text-[10px] uppercase text-text-muted">
+                          Total Tagihan
+                        </span>
+                        <span className="font-mono text-sm sm:text-base font-bold text-primary tabular-nums">
+                          {formatIDR(order.totalAmount)}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(String(order.totalAmount), 'amount')}
+                        className="h-8 px-2.5 rounded-md bg-surface-container hover:bg-primary hover:text-on-primary font-mono text-[10px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                      >
+                        {copiedKey === 'amount' ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>{copiedKey === 'amount' ? 'Disalin' : 'Salin'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {paymentDetails.billerCode && paymentDetails.billKey && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    <div className="p-3 rounded-lg bg-surface-white border border-border-subtle flex items-center justify-between gap-2">
+                      <div>
+                        <span className="block font-mono text-[10px] uppercase text-text-muted">
+                          Company Code (Biller Code)
+                        </span>
+                        <span className="font-mono text-sm sm:text-base font-bold text-on-surface tabular-nums">
+                          {paymentDetails.billerCode}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(paymentDetails.billerCode!, 'biller')}
+                        className="h-8 px-2.5 rounded-md bg-surface-container hover:bg-primary hover:text-on-primary font-mono text-[10px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                      >
+                        {copiedKey === 'biller' ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>{copiedKey === 'biller' ? 'Disalin' : 'Salin'}</span>
+                      </button>
+                    </div>
+
+                    <div className="p-3 rounded-lg bg-surface-white border border-border-subtle flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="block font-mono text-[10px] uppercase text-text-muted">
+                          Bill Key / Virtual Account Mandiri
+                        </span>
+                        <span className="font-mono text-sm sm:text-base font-bold text-on-surface tabular-nums break-all">
+                          {paymentDetails.billKey}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(paymentDetails.billKey!, 'billKey')}
+                        className="h-8 px-2.5 rounded-md bg-surface-container hover:bg-primary hover:text-on-primary font-mono text-[10px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                      >
+                        {copiedKey === 'billKey' ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>{copiedKey === 'billKey' ? 'Disalin' : 'Salin'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {safeMidtransQrUrl && (
+                  <div className="flex flex-col sm:flex-row items-center gap-4 p-3 rounded-lg bg-surface-white border border-border-subtle">
+                    <img
+                      src={safeMidtransQrUrl}
+                      alt={`Barcode QRIS Midtrans ${order.orderNumber}`}
+                      className="w-44 h-44 rounded-lg border border-border-subtle bg-white p-2 object-contain shrink-0"
+                    />
+                    <div className="flex flex-col gap-2 text-center sm:text-left">
+                      <span className="font-display text-sm font-bold text-on-surface">
+                        Scan QRIS senilai {formatIDR(order.totalAmount)}
+                      </span>
+                      <p className="text-xs text-on-surface-variant leading-relaxed">
+                        Scan memakai aplikasi m-banking / e-wallet apa saja, atau gunakan URL gambar
+                        QRIS ini di Simulator QRIS Midtrans (mode Sandbox).
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(safeMidtransQrUrl, 'qrisUrl')}
+                          className="h-8 px-3 rounded-md bg-surface-container hover:bg-primary hover:text-on-primary font-mono text-[10px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          {copiedKey === 'qrisUrl' ? (
+                            <Check className="w-3 h-3" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          <span>{copiedKey === 'qrisUrl' ? 'URL Disalin' : 'Salin URL QRIS'}</span>
+                        </button>
+                        <a
+                          href={safeMidtransQrUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="h-8 px-3 rounded-md border border-border-subtle bg-surface-container-low hover:bg-surface-container font-mono text-[10px] font-bold text-on-surface inline-flex items-center gap-1"
+                        >
+                          <span>Buka / Simpan QR</span>
+                          <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {safeMidtransPdfUrl && (
+                  <a
+                    href={safeMidtransPdfUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-semibold text-primary underline inline-flex items-center gap-1 self-start"
+                  >
+                    <span>Unduh Panduan Pembayaran Midtrans (PDF)</span>
+                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  </a>
+                )}
+              </div>
+            )}
+
+          {/* Inline Midtrans Snap Embedded Container (per docs.midtrans.com: min 320px x 560px) */}
+          {!isAwaiting && activeEmbedSession && (
+            <div className="rounded-xl border border-border-subtle bg-surface-container-low overflow-hidden">
+              <div className="px-4 py-2.5 bg-surface-white border-b border-border-subtle flex items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-bold uppercase text-on-surface">
+                  Midtrans Snap Inline · Barcode &amp; Virtual Account
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCloseEmbed}
+                  className="h-7 px-2.5 rounded-md border border-border-subtle bg-surface-container-low hover:bg-surface-container text-[11px] font-semibold text-on-surface inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Tutup Panel</span>
+                </button>
+              </div>
+              <div className="p-2 sm:p-4 flex justify-center bg-surface-container-low">
+                <div
+                  id={snapEmbedElementId}
+                  ref={snapEmbedContainerRef}
+                  className="w-full min-w-[320px] max-w-[440px] min-h-[560px] rounded-lg overflow-hidden bg-white shadow-xs"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Sandbox Payment Simulator Shortcut (Shown ONLY when MIDTRANS_IS_PRODUCTION=false) */}
+          {isSandboxMode && !isAwaiting && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <FlaskConical className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="text-xs leading-relaxed">
+                  <strong className="font-display block text-amber-950">
+                    Simulasi Bayar Midtrans Sandbox (Gratis / Tanpa Uang Asli)
+                  </strong>
+                  <p className="text-amber-900/90 mt-0.5">{sandboxSimulator.stepHint}</p>
+                  <p className="text-[11px] text-amber-800/90 mt-1">
+                    Setelah klik <strong>Pay</strong> di Simulator, status pesanan di halaman ini
+                    otomatis berubah <strong>LUNAS</strong> dalam &le;10 detik (atau klik{' '}
+                    <strong>Cek Status Bayar</strong>).
+                  </p>
+                </div>
+              </div>
+              <a
+                href={sandboxSimulator.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-10 px-4 rounded-xl bg-amber-900 text-white hover:bg-amber-950 font-display text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+              >
+                <span>{sandboxSimulator.title}</span>
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2.5">
             {!isAwaiting && (
               <button
                 type="button"
                 disabled={midtransBusy}
-                onClick={() => handlePayWithMidtrans(false)}
+                onClick={() => handlePayWithMidtrans(false, 'embed')}
                 className="h-11 px-5 rounded-xl bg-primary text-on-primary hover:bg-primary-container font-display text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
               >
                 {midtransBusy ? (
@@ -439,9 +860,24 @@ export function PaymentProofPanel({
                 ) : (
                   <>
                     <CreditCard className="w-4 h-4" aria-hidden="true" />
-                    <span>Bayar Sekarang via Midtrans</span>
+                    <span>
+                      {activeEmbedSession
+                        ? 'Muat Ulang Barcode / Nomor VA'
+                        : 'Tampilkan Barcode / Nomor VA'}
+                    </span>
                   </>
                 )}
+              </button>
+            )}
+
+            {!isAwaiting && (
+              <button
+                type="button"
+                disabled={midtransBusy}
+                onClick={() => handlePayWithMidtrans(false, 'popup')}
+                className="h-11 px-4 rounded-xl border border-border-subtle bg-surface-white hover:bg-surface-container text-on-surface font-display text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                <span>Buka Popup Snap</span>
               </button>
             )}
 
@@ -481,7 +917,7 @@ export function PaymentProofPanel({
                 <button
                   type="button"
                   disabled={midtransBusy}
-                  onClick={() => handlePayWithMidtrans(true)}
+                  onClick={() => handlePayWithMidtrans(true, 'embed')}
                   className="h-11 px-3.5 rounded-xl border border-border-subtle bg-surface-white hover:bg-surface-container text-xs font-semibold text-on-surface-variant inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />

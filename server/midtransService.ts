@@ -1,7 +1,9 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
+  computeMidtransPageExpiryMinutes,
   computeRemainingExpiryMinutes,
+  extractMidtransPaymentInstructions,
   formatMidtransTimestampWib,
   isMidtransRedirectUrlForEnvironment,
   isMidtransTerminalFailureStatus,
@@ -12,6 +14,7 @@ import {
   parseMidtransGrossAmount,
   resolveAllowedMidtransFinishOrigin,
   verifyMidtransWebhookSignature,
+  type MidtransStatusPayloadLike,
 } from '../src/utils/midtrans.ts';
 import {
   readJsonBodyWithLimit,
@@ -627,6 +630,10 @@ export async function handleMidtransCreateTransaction(
         unit: 'minutes',
         duration: computeRemainingExpiryMinutes(order.payment_expires_at, Date.now(), 1440),
       },
+      page_expiry: {
+        duration: computeMidtransPageExpiryMinutes(order.payment_expires_at, Date.now()),
+        unit: 'minutes',
+      },
       callbacks: {
         finish: `${safeOrigin.replace(/\/+$/, '')}/pesanan/${order.order_number}`,
       },
@@ -796,13 +803,18 @@ export async function handleMidtransWebhook(payload: MidtransWebhookPayload) {
   return { status: 200, body: { ok: true, result: applied } };
 }
 
+type MidtransStatusResponseBody = MidtransWebhookPayload &
+  MidtransStatusPayloadLike & {
+    status_message?: string;
+  };
+
 async function fetchMidtransTransactionStatus(
   config: MidtransConfig,
   midtransOrderId: string
 ): Promise<{
   ok: boolean;
   notFound: boolean;
-  body: MidtransWebhookPayload & { status_message?: string };
+  body: MidtransStatusResponseBody;
 }> {
   const authToken = Buffer.from(`${config.serverKey}:`).toString('base64');
   let statusRes: Response;
@@ -825,9 +837,7 @@ async function fetchMidtransTransactionStatus(
     };
   }
 
-  const statusBody = (await statusRes.json().catch(() => ({}))) as MidtransWebhookPayload & {
-    status_message?: string;
-  };
+  const statusBody = (await statusRes.json().catch(() => ({}))) as MidtransStatusResponseBody;
   return {
     ok: statusRes.ok && Boolean(statusBody.transaction_status),
     notFound: statusBody.status_code === '404' || statusRes.status === 404,
@@ -916,7 +926,7 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
     new Set([trustedStoredMidtransId, accessibleOrder.order_number].filter(Boolean) as string[])
   );
 
-  let resolvedStatus: (MidtransWebhookPayload & { status_message?: string }) | null = null;
+  let resolvedStatus: MidtransStatusResponseBody | null = null;
   let lastErrorMsg: string | undefined;
 
   // Check all candidate IDs so an earlier settled QRIS/VA attempt is never masked by a newer 'pending' retry session
@@ -950,7 +960,8 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
       body: {
         synced: false,
         outcome: 'pending',
-        message: 'Belum ada transaksi Midtrans tercatat untuk nomor order ini. Silakan klik Bayar Sekarang.',
+        isProduction: config.isProduction,
+        message: 'Belum ada transaksi Midtrans tercatat untuk nomor order ini. Silakan klik Tampilkan Barcode / Nomor VA.',
       },
     };
   }
@@ -1017,6 +1028,8 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
     });
   }
 
+  const paymentDetails = extractMidtransPaymentInstructions(resolvedStatus, config.isProduction);
+
   return {
     status: 200,
     body: {
@@ -1025,9 +1038,11 @@ export async function handleMidtransSyncStatus(req: IncomingMessage, orderNumber
         resolvedStatus.transaction_status,
         resolvedStatus.fraud_status
       ),
+      isProduction: config.isProduction,
       transactionStatus: resolvedStatus.transaction_status,
       paymentType: resolvedStatus.payment_type,
       transactionId: resolvedStatus.transaction_id,
+      paymentDetails,
       result: applied,
     },
   };

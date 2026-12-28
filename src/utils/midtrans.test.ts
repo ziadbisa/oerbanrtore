@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  computeMidtransPageExpiryMinutes,
   computeMidtransSignature,
   computeRemainingExpiryMinutes,
+  extractMidtransPaymentInstructions,
   formatMidtransTimestampWib,
   isMidtransRedirectUrlForEnvironment,
   isMidtransTerminalFailureStatus,
@@ -177,4 +179,74 @@ test('isOrderPaymentExpired, isMidtransTerminalFailureStatus, and normalizeBaseO
   assert.equal(normalizeBaseOrderNumber('oer-2026-1234-R9912'), 'OER-2026-1234');
   assert.equal(normalizeBaseOrderNumber('OER-2026-1234'), 'OER-2026-1234');
   assert.equal(normalizeBaseOrderNumber('oer-2026-A9F3C102-R123456'), 'OER-2026-A9F3C102');
+});
+
+test('computeMidtransPageExpiryMinutes enforces official Snap bounds (5 mins to 7 days)', () => {
+  const now = Date.UTC(2026, 11, 28, 12, 0, 0);
+  assert.equal(computeMidtransPageExpiryMinutes(new Date(now + 2 * 60000).toISOString(), now), 5);
+  assert.equal(computeMidtransPageExpiryMinutes(new Date(now + 60 * 60000).toISOString(), now), 60);
+  assert.equal(
+    computeMidtransPageExpiryMinutes(new Date(now + 10 * 24 * 60 * 60000).toISOString(), now),
+    7 * 24 * 60
+  );
+  assert.equal(computeMidtransPageExpiryMinutes(null, now), 24 * 60);
+});
+
+test('extractMidtransPaymentInstructions parses BCA VA, Mandiri Bill, and QRIS safely', () => {
+  const bca = extractMidtransPaymentInstructions(
+    {
+      payment_type: 'bank_transfer',
+      va_numbers: [{ bank: 'bca', va_number: '23100155562068482204135' }],
+      expiry_time: '2026-12-29 22:33:12',
+    },
+    false
+  );
+  assert.deepEqual(bca, {
+    paymentType: 'bank_transfer',
+    vaBank: 'BCA',
+    vaNumber: '23100155562068482204135',
+    billerCode: undefined,
+    billKey: undefined,
+    qrCodeUrl: undefined,
+    pdfUrl: undefined,
+    expiryTime: '2026-12-29 22:33:12',
+  });
+
+  const mandiri = extractMidtransPaymentInstructions(
+    {
+      payment_type: 'echannel',
+      biller_code: '70012',
+      bill_key: '711528428506',
+    },
+    false
+  );
+  assert.equal(mandiri?.vaBank, 'MANDIRI');
+  assert.equal(mandiri?.billerCode, '70012');
+  assert.equal(mandiri?.billKey, '711528428506');
+
+  const qris = extractMidtransPaymentInstructions(
+    {
+      payment_type: 'qris',
+      transaction_id: '7788a2a5-4d19-4035-8160-4efea46d3388',
+      pdf_url: 'https://evil.example/phish.pdf',
+    },
+    false
+  );
+  assert.equal(
+    qris?.qrCodeUrl,
+    'https://api.sandbox.midtrans.com/v2/qris/7788a2a5-4d19-4035-8160-4efea46d3388/qr-code'
+  );
+  assert.equal(qris?.pdfUrl, undefined);
+
+  const qrisProd = extractMidtransPaymentInstructions(
+    {
+      payment_type: 'qris',
+      transaction_id: '7788a2a5-4d19-4035-8160-4efea46d3388',
+    },
+    true
+  );
+  assert.equal(
+    qrisProd?.qrCodeUrl,
+    'https://api.midtrans.com/v2/qris/7788a2a5-4d19-4035-8160-4efea46d3388/qr-code'
+  );
 });

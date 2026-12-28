@@ -151,6 +151,138 @@ export function computeRemainingExpiryMinutes(
 }
 
 /**
+ * Computes Midtrans Snap `page_expiry` duration in minutes per docs.midtrans.com bounds
+ * (minimum 5 minutes, maximum 7 days = 10080 minutes).
+ */
+export function computeMidtransPageExpiryMinutes(
+  paymentExpiresAt?: string | null,
+  nowMs: number = Date.now()
+): number {
+  const MIN_PAGE_EXPIRY_MINS = 5;
+  const MAX_PAGE_EXPIRY_MINS = 7 * 24 * 60;
+  if (!paymentExpiresAt) return 24 * 60;
+  const targetMs = new Date(paymentExpiresAt).getTime();
+  if (!Number.isFinite(targetMs)) return 24 * 60;
+  const diffMins = Math.ceil((targetMs - nowMs) / 60000);
+  return Math.max(MIN_PAGE_EXPIRY_MINS, Math.min(MAX_PAGE_EXPIRY_MINS, diffMins));
+}
+
+export interface MidtransPaymentInstructions {
+  paymentType?: string;
+  vaBank?: string;
+  vaNumber?: string;
+  billerCode?: string;
+  billKey?: string;
+  qrCodeUrl?: string;
+  pdfUrl?: string;
+  expiryTime?: string;
+}
+
+export interface MidtransStatusPayloadLike {
+  payment_type?: string | null;
+  transaction_id?: string | null;
+  va_numbers?: Array<{ bank?: string | null; va_number?: string | null }> | null;
+  permata_va_number?: string | null;
+  biller_code?: string | null;
+  bill_key?: string | null;
+  actions?: Array<{ name?: string | null; url?: string | null }> | null;
+  pdf_url?: string | null;
+  expiry_time?: string | null;
+}
+
+const SAFE_MIDTRANS_TX_ID_REGEX = /^[a-zA-Z0-9_-]{8,128}$/;
+
+/**
+ * Extracts real Virtual Account, Mandiri Bill, and QRIS barcode instructions from
+ * Midtrans Get Status API / Snap callback payloads per docs.midtrans.com.
+ */
+export function extractMidtransPaymentInstructions(
+  payload: MidtransStatusPayloadLike | null | undefined,
+  isProduction: boolean
+): MidtransPaymentInstructions | undefined {
+  if (!payload || typeof payload !== 'object') return undefined;
+
+  const paymentType = (payload.payment_type || '').trim().toLowerCase() || undefined;
+  let vaBank: string | undefined;
+  let vaNumber: string | undefined;
+
+  if (Array.isArray(payload.va_numbers)) {
+    const firstVa = payload.va_numbers.find(
+      (entry) => entry && typeof entry.va_number === 'string' && entry.va_number.trim()
+    );
+    if (firstVa?.va_number) {
+      vaNumber = firstVa.va_number.trim();
+      vaBank = firstVa.bank?.trim().toUpperCase() || 'VIRTUAL ACCOUNT';
+    }
+  }
+
+  if (!vaNumber && typeof payload.permata_va_number === 'string' && payload.permata_va_number.trim()) {
+    vaBank = 'PERMATA';
+    vaNumber = payload.permata_va_number.trim();
+  }
+
+  const billerCode =
+    typeof payload.biller_code === 'string' && payload.biller_code.trim()
+      ? payload.biller_code.trim()
+      : undefined;
+  const billKey =
+    typeof payload.bill_key === 'string' && payload.bill_key.trim()
+      ? payload.bill_key.trim()
+      : undefined;
+  if (!vaBank && billerCode && billKey) {
+    vaBank = 'MANDIRI';
+  }
+
+  let qrCodeUrl: string | undefined;
+  if (Array.isArray(payload.actions)) {
+    const qrAction = payload.actions.find(
+      (a) =>
+        a &&
+        typeof a.url === 'string' &&
+        /^https:\/\/[a-z0-9.-]+\.midtrans\.com\//i.test(a.url.trim()) &&
+        /qr-code/i.test(`${a.name || ''} ${a.url}`)
+    );
+    if (qrAction?.url) {
+      qrCodeUrl = qrAction.url.trim();
+    }
+  }
+
+  const txId = typeof payload.transaction_id === 'string' ? payload.transaction_id.trim() : '';
+  if (!qrCodeUrl && paymentType === 'qris' && SAFE_MIDTRANS_TX_ID_REGEX.test(txId)) {
+    const base = isProduction
+      ? 'https://api.midtrans.com/v2'
+      : 'https://api.sandbox.midtrans.com/v2';
+    qrCodeUrl = `${base}/qris/${txId}/qr-code`;
+  }
+
+  const pdfUrl =
+    typeof payload.pdf_url === 'string' &&
+    /^https:\/\/app(\.sandbox)?\.midtrans\.com\//i.test(payload.pdf_url.trim())
+      ? payload.pdf_url.trim()
+      : undefined;
+
+  const expiryTime =
+    typeof payload.expiry_time === 'string' && payload.expiry_time.trim()
+      ? payload.expiry_time.trim()
+      : undefined;
+
+  if (!vaNumber && !billKey && !qrCodeUrl && !pdfUrl) {
+    return undefined;
+  }
+
+  return {
+    paymentType,
+    vaBank,
+    vaNumber,
+    billerCode,
+    billKey,
+    qrCodeUrl,
+    pdfUrl,
+    expiryTime,
+  };
+}
+
+/**
  * Checks whether a cached Midtrans Snap redirect URL matches the currently active environment
  * (Sandbox vs Production) so cross-environment tokens are never reused.
  */
