@@ -6,6 +6,7 @@ import {
   ChevronRight,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Menu,
   Package,
   Settings,
@@ -25,6 +26,7 @@ const ADMIN_NAV_ITEMS = [
   { to: '/admin/pesanan', label: 'Pesanan', Icon: Package },
   { to: '/admin/produk', label: 'Produk & Stok', Icon: ShoppingBag },
   { to: '/admin/laporan', label: 'Laporan Penjualan', Icon: BarChart3 },
+  { to: '/admin/landing-pages', label: 'Landing Pages', Icon: Megaphone },
   { to: '/admin/promo', label: 'Promo', Icon: Tag },
   { to: '/admin/curation', label: 'Kurasi Urban', Icon: BookOpen },
 ];

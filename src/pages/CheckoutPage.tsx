@@ -11,6 +11,12 @@ import { CheckoutShippingSection } from '../components/checkout/CheckoutShipping
 import { SeoHead } from '../components/SeoHead';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
+import {
+  attachOrderAttributionRpc,
+  clearLpAttribution,
+  loadLpAttribution,
+  trackLpFunnelEvent,
+} from '../services/growthApi';
 import { fetchShippingRatesApi } from '../services/opsClient';
 import { validatePromoViaRpc } from '../services/supabaseApi';
 import type {
@@ -395,6 +401,22 @@ export function CheckoutPage() {
           clearCartKeys: paidCartKeys,
         });
         completeOrder(receipt, { mode: checkoutMode, paidCartKeys });
+        const lpAttr = loadLpAttribution();
+        if (lpAttr && receipt.id) {
+          void attachOrderAttributionRpc({
+            orderId: receipt.id,
+            landingPageSlug: lpAttr.landingPageSlug,
+            utmSource: lpAttr.utmSource,
+            utmCampaign: lpAttr.utmCampaign,
+          });
+          trackLpFunnelEvent({
+            landingPageSlug: lpAttr.landingPageSlug,
+            eventName: 'purchase',
+            utmSource: lpAttr.utmSource,
+            utmCampaign: lpAttr.utmCampaign,
+          });
+          clearLpAttribution();
+        }
         const nextUrl = orderSettings.paymentGatewayEnabled
           ? `/pesanan/${receipt.orderNumber}?autopay=1`
           : `/pesanan/${receipt.orderNumber}`;

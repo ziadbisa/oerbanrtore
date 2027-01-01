@@ -7,10 +7,13 @@ import {
   Download,
   Lightbulb,
   MapPin,
+  Megaphone,
+  Plus,
   Printer,
   RefreshCw,
   Ruler,
   Tag,
+  Trash2,
   TrendingUp,
   Truck,
 } from 'lucide-react';
@@ -18,8 +21,20 @@ import { AiBusinessInsightPanel } from '../../components/AiBusinessInsightPanel'
 import { SeoHead } from '../../components/SeoHead';
 import { useStore } from '../../context/StoreContext';
 import { formatIDR } from '../../data/catalog';
+import {
+  createAdSpendAdmin,
+  deleteAdSpendAdmin,
+  fetchAdSpendsAdmin,
+  fetchAllLandingPagesAdmin,
+} from '../../services/growthApi';
 import { fetchAllOrdersAdmin, fetchAllProductsAdmin } from '../../services/supabaseApi';
 import { OrderReceipt, Product } from '../../types';
+import {
+  type AdPlatform,
+  type AdSpendEntry,
+  type PromoLandingPage,
+  computeUnitEconomicsSummary,
+} from '../../utils/growthMetrics';
 import {
   ReportPeriod,
   buildSalesReportCsv,
@@ -43,6 +58,16 @@ export function AdminSalesReportPage() {
   const { showToast, storeSettings } = useStore();
   const [orders, setOrders] = useState<OrderReceipt[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [adSpends, setAdSpends] = useState<AdSpendEntry[]>([]);
+  const [landingPages, setLandingPages] = useState<PromoLandingPage[]>([]);
+  const [adSpendReady, setAdSpendReady] = useState(true);
+  const [savingAdSpend, setSavingAdSpend] = useState(false);
+  const [adDate, setAdDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [adPlatform, setAdPlatform] = useState<AdPlatform>('meta');
+  const [adLpId, setAdLpId] = useState('');
+  const [adCampaign, setAdCampaign] = useState('');
+  const [adAmount, setAdAmount] = useState<number>(0);
+  const [adTax, setAdTax] = useState<number>(0);
   const [loading, setLoading] = useState(true);
 
   const [period, setPeriod] = useState<ReportPeriod>('30d');
@@ -54,12 +79,17 @@ export function AdminSalesReportPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [allOrders, allProducts] = await Promise.all([
+      const [allOrders, allProducts, adRes, lpRes] = await Promise.all([
         fetchAllOrdersAdmin(),
         fetchAllProductsAdmin(),
+        fetchAdSpendsAdmin(),
+        fetchAllLandingPagesAdmin(),
       ]);
       setOrders(allOrders);
       setProducts(allProducts);
+      setAdSpends(adRes.entries);
+      setAdSpendReady(adRes.migrationReady);
+      setLandingPages(lpRes.pages);
     } finally {
       setLoading(false);
     }
@@ -88,6 +118,97 @@ export function AdminSalesReportPage() {
     () => computeSalesReportMetrics(filteredOrders, scopedProducts, lowStockThreshold),
     [filteredOrders, scopedProducts, lowStockThreshold]
   );
+
+  const productCostById = useMemo(
+    () => new Map(products.map((p) => [p.id, p.costPrice ?? 0])),
+    [products]
+  );
+
+  const filteredAdSpends = useMemo(() => {
+    const now = Date.now();
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    return adSpends.filter((entry) => {
+      const entryMs = new Date(`${entry.spendDate}T12:00:00`).getTime();
+      if (!Number.isFinite(entryMs)) return true;
+      if (period === 'today') return entryMs >= todayStart.getTime();
+      if (period === '7d') return entryMs >= now - 7 * 86400_000;
+      if (period === '30d') return entryMs >= now - 30 * 86400_000;
+      if (period === 'month') {
+        const d = new Date(entryMs);
+        const cur = new Date(now);
+        return d.getFullYear() === cur.getFullYear() && d.getMonth() === cur.getMonth();
+      }
+      if (period === 'custom') {
+        if (customStart && entry.spendDate < customStart) return false;
+        if (customEnd && entry.spendDate > customEnd) return false;
+      }
+      return true;
+    });
+  }, [adSpends, customEnd, customStart, period]);
+
+  const unitEconomics = useMemo(() => {
+    let totalCogsIdr = 0;
+    for (const order of filteredOrders) {
+      if (order.paymentStatus !== 'paid') continue;
+      for (const item of order.items || []) {
+        const unitCost =
+          item.unitCostPrice && item.unitCostPrice > 0
+            ? item.unitCostPrice
+            : (productCostById.get(item.productId) ?? 0);
+        totalCogsIdr += unitCost * item.quantity;
+      }
+    }
+    const totalAdSpendIdr = filteredAdSpends.reduce(
+      (sum, a) => sum + a.amountSpent + a.taxAmount,
+      0
+    );
+    return computeUnitEconomicsSummary({
+      paidRevenueIdr: metrics.paidRevenue,
+      totalCogsIdr,
+      totalAdSpendIdr,
+      paidOrdersCount: metrics.paidOrdersCount,
+    });
+  }, [filteredAdSpends, filteredOrders, metrics.paidOrdersCount, metrics.paidRevenue, productCostById]);
+
+  const handleAddAdSpend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adAmount || adAmount <= 0) {
+      showToast('Masukkan nominal biaya iklan (IDR) lebih dari 0.');
+      return;
+    }
+    setSavingAdSpend(true);
+    try {
+      await createAdSpendAdmin({
+        spendDate: adDate,
+        landingPageId: adLpId || null,
+        platform: adPlatform,
+        campaignName: adCampaign || `${adPlatform.toUpperCase()} Campaign`,
+        amountSpent: adAmount,
+        taxAmount: adTax,
+      });
+      setAdCampaign('');
+      setAdAmount(0);
+      setAdTax(0);
+      showToast('Biaya iklan berhasil dicatat — ROAS & Net Profit diperbarui.');
+      await loadData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal mencatat biaya iklan.');
+    } finally {
+      setSavingAdSpend(false);
+    }
+  };
+
+  const handleDeleteAdSpend = async (id: string) => {
+    if (!window.confirm('Hapus catatan biaya iklan ini?')) return;
+    try {
+      await deleteAdSpendAdmin(id);
+      showToast('Catatan biaya iklan dihapus.');
+      await loadData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menghapus catatan iklan.');
+    }
+  };
 
   const maxDailyRevenue = useMemo(
     () => Math.max(1, ...metrics.dailySeries.map((d) => d.revenue)),
@@ -297,6 +418,63 @@ export function AdminSalesReportPage() {
         </div>
       </div>
 
+      {/* Unit Economics & Net Contribution Profit (IDR) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-surface-white rounded-2xl p-5 border border-border-subtle/60 shadow-xs">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+            Total HPP (COGS Lunas)
+          </span>
+          <div className="font-display text-2xl font-bold text-on-surface mt-1">
+            {formatIDR(unitEconomics.totalCogsIdr)}
+          </div>
+          <span className="text-xs text-on-surface-variant mt-2 block">
+            Gross Margin: <strong>{unitEconomics.grossMarginPct}%</strong> ({formatIDR(unitEconomics.grossProfitIdr)})
+          </span>
+        </div>
+
+        <div className="bg-surface-white rounded-2xl p-5 border border-border-subtle/60 shadow-xs">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+            Total Ad Spend (Periode)
+          </span>
+          <div className="font-display text-2xl font-bold text-on-surface mt-1">
+            {formatIDR(unitEconomics.totalAdSpendIdr)}
+          </div>
+          <span className="text-xs text-on-surface-variant mt-2 block">
+            {filteredAdSpends.length} catatan kampanye iklan
+          </span>
+        </div>
+
+        <div className="bg-surface-white rounded-2xl p-5 border border-border-subtle/60 shadow-xs">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+            ROAS / POAS Efektif
+          </span>
+          <div className="font-display text-2xl font-bold text-primary mt-1">
+            {unitEconomics.roas}x / {unitEconomics.poas}x
+          </div>
+          <span className="text-xs text-on-surface-variant mt-2 block">
+            Return on Ad Spend vs Profit on Ad Spend
+          </span>
+        </div>
+
+        <div className="bg-surface-white rounded-2xl p-5 border border-border-subtle/60 shadow-xs">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+            Net Contribution Profit (IDR)
+          </span>
+          <div
+            className={`font-display text-2xl font-bold mt-1 ${
+              unitEconomics.netContributionProfitIdr >= 0
+                ? 'text-emerald-primary'
+                : 'text-crimson-danger'
+            }`}
+          >
+            {formatIDR(unitEconomics.netContributionProfitIdr)}
+          </div>
+          <span className="text-xs text-on-surface-variant mt-2 block">
+            Omzet Lunas − HPP − Ad Spend
+          </span>
+        </div>
+      </div>
+
       {/* Tren Penjualan Harian + Ringkasan Insight Bisnis */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-4">
@@ -369,8 +547,194 @@ export function AdminSalesReportPage() {
         </div>
       </div>
 
-      {/* Dedicated AI Business Insight Section */}
-      <AiBusinessInsightPanel metrics={metrics} periodLabel={activePeriodLabel} />
+      {/* Dedicated AI Business Insight Section (Deterministic-First 4 Pillars + Closed-Loop Log) */}
+      <AiBusinessInsightPanel
+        metrics={metrics}
+        unitEconomics={unitEconomics}
+        periodLabel={activePeriodLabel}
+      />
+
+      {/* Daily Ad Spend Tracker (Meta / TikTok / Google) */}
+      <section className="bg-surface-white rounded-2xl p-5 sm:p-6 border border-border-subtle/60 shadow-xs flex flex-col gap-4 print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Megaphone className="w-4 h-4 text-primary" />
+            <div>
+              <h2 className="font-display text-base font-bold text-on-surface">
+                Tracker Biaya Iklan Harian (Ad Spend IDR)
+              </h2>
+              <p className="text-xs text-on-surface-variant">
+                Catat belanja iklan Meta, TikTok, atau Google untuk menghitung ROAS, POAS, dan Net Contribution Profit secara akurat.
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/admin/landing-pages"
+            className="h-9 px-3.5 rounded-xl bg-surface-container hover:bg-surface-container-high font-display text-xs font-bold inline-flex items-center gap-1.5 text-on-surface"
+          >
+            <span>Lihat LP Scorecard</span>
+          </Link>
+        </div>
+
+        {!adSpendReady ? (
+          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs">
+            Jalankan migrasi <code className="font-mono">021_growth_lp_unit_economics_and_ai_logs.sql</code> di Supabase SQL Editor untuk mengaktifkan pencatatan Ad Spend.
+          </div>
+        ) : (
+          <>
+            <form
+              onSubmit={handleAddAdSpend}
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end"
+            >
+              <label className="block">
+                <span className="text-[10px] font-semibold uppercase text-text-muted block mb-1">
+                  Tanggal
+                </span>
+                <input
+                  type="date"
+                  value={adDate}
+                  onChange={(e) => setAdDate(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-border-subtle font-mono text-xs"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-[10px] font-semibold uppercase text-text-muted block mb-1">
+                  Platform
+                </span>
+                <select
+                  value={adPlatform}
+                  onChange={(e) => setAdPlatform(e.target.value as AdPlatform)}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-border-subtle text-xs font-semibold"
+                >
+                  <option value="meta">Meta Ads</option>
+                  <option value="tiktok">TikTok Ads</option>
+                  <option value="google">Google Ads</option>
+                  <option value="other">Lainnya</option>
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="text-[10px] font-semibold uppercase text-text-muted block mb-1">
+                  Landing Page (Opsional)
+                </span>
+                <select
+                  value={adLpId}
+                  onChange={(e) => setAdLpId(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-border-subtle text-xs"
+                >
+                  <option value="">Toko Umum</option>
+                  {landingPages.map((lp) => (
+                    <option key={lp.id} value={lp.id}>
+                      /lp/{lp.slug}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="text-[10px] font-semibold uppercase text-text-muted block mb-1">
+                  Nama Kampanye
+                </span>
+                <input
+                  type="text"
+                  value={adCampaign}
+                  onChange={(e) => setAdCampaign(e.target.value)}
+                  placeholder="Promo Boxy Tee"
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-border-subtle text-xs"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-[10px] font-semibold uppercase text-text-muted block mb-1">
+                  Biaya + Pajak (IDR)
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    type="number"
+                    min={0}
+                    step={5000}
+                    value={adAmount || ''}
+                    onChange={(e) => setAdAmount(Number(e.target.value))}
+                    placeholder="Spend"
+                    className="w-full h-10 px-2.5 rounded-xl bg-surface-container-low border border-border-subtle font-mono text-xs"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    step={1000}
+                    value={adTax || ''}
+                    onChange={(e) => setAdTax(Number(e.target.value))}
+                    placeholder="Pajak"
+                    className="w-full h-10 px-2.5 rounded-xl bg-surface-container-low border border-border-subtle font-mono text-xs"
+                  />
+                </div>
+              </label>
+
+              <button
+                type="submit"
+                disabled={savingAdSpend}
+                className="h-10 px-4 rounded-xl bg-primary text-on-primary hover:bg-primary-container font-display text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{savingAdSpend ? 'Menyimpan...' : 'Catat Spend'}</span>
+              </button>
+            </form>
+
+            {filteredAdSpends.length > 0 && (
+              <div className="overflow-x-auto pt-1">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-border-subtle text-[10px] font-mono uppercase text-text-muted">
+                      <th className="py-2 pr-3">Tanggal</th>
+                      <th className="py-2 px-2">Platform</th>
+                      <th className="py-2 px-2">Kampanye &amp; Target</th>
+                      <th className="py-2 px-2 text-right">Total Spend</th>
+                      <th className="py-2 pl-2 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border-subtle/50">
+                    {filteredAdSpends.slice(0, 10).map((entry) => {
+                      const targetLp = landingPages.find((lp) => lp.id === entry.landingPageId);
+                      return (
+                        <tr key={entry.id}>
+                          <td className="py-2.5 pr-3 font-mono">{entry.spendDate}</td>
+                          <td className="py-2.5 px-2 font-mono uppercase font-bold">
+                            {entry.platform}
+                          </td>
+                          <td className="py-2.5 px-2">
+                            <span className="font-semibold text-on-surface">
+                              {entry.campaignName || '-'}
+                            </span>
+                            {targetLp && (
+                              <span className="ml-2 px-1.5 py-0.5 rounded bg-surface-container font-mono text-[10px]">
+                                /lp/{targetLp.slug}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-2 text-right font-mono font-bold">
+                            {formatIDR(entry.amountSpent + entry.taxAmount)}
+                          </td>
+                          <td className="py-2.5 pl-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAdSpend(entry.id)}
+                              aria-label="Hapus ad spend"
+                              className="h-7 w-7 rounded-md bg-crimson-danger/10 text-crimson-danger inline-flex items-center justify-center hover:bg-crimson-danger/20 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </section>
 
       {/* Produk Terlaris, Distribusi Size & Kesehatan Stok */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

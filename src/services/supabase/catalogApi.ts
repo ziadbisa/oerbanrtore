@@ -47,6 +47,7 @@ interface DbProductRow {
   category: 'PRIA' | 'WANITA' | 'UNISEX';
   filter_tags: string[];
   price: number;
+  cost_price?: number | null;
   rating: number | null;
   sold_count: number;
   batch_label: string | null;
@@ -112,6 +113,7 @@ function mapDbProduct(row: DbProductRow): Product {
     category: row.category,
     filterTags: normalizedTags,
     price: row.price,
+    costPrice: typeof row.cost_price === 'number' ? Math.max(0, row.cost_price) : 0,
     rating: row.rating !== null ? Number(row.rating) : null,
     soldCount: row.sold_count,
     batchLabel: row.batch_label || undefined,
@@ -209,6 +211,7 @@ export interface ProductUpsertPayload {
   category: 'PRIA' | 'WANITA' | 'UNISEX';
   filterTags: CatalogCategory[];
   price: number;
+  costPrice?: number;
   batchLabel?: string;
   image: string;
   imageAlt: string;
@@ -236,6 +239,7 @@ function buildProductRecordFields(payload: ProductUpsertPayload) {
     category: payload.category,
     filter_tags: payload.filterTags,
     price: payload.price,
+    cost_price: Math.max(0, Math.round(Number(payload.costPrice) || 0)),
     batch_label: payload.batchLabel?.trim() || null,
     image_url: payload.image,
     image_alt: payload.imageAlt || payload.name,
@@ -263,12 +267,25 @@ function buildProductVariantRows(payload: ProductUpsertPayload) {
 export async function createProductAdmin(payload: ProductUpsertPayload): Promise<void> {
   if (!supabase) throw new Error('Supabase tidak aktif.');
 
-  const { error: prodErr } = await supabase.from('products').insert({
+  const fields = buildProductRecordFields(payload);
+  let { error: prodErr } = await supabase.from('products').insert({
     id: payload.id,
-    ...buildProductRecordFields(payload),
+    ...fields,
     rating: 5.0,
     sold_count: 0,
   });
+
+  // Backward-compatible fallback if migration 021 (cost_price) is not yet applied
+  if (prodErr && /cost_price/i.test(prodErr.message)) {
+    const { cost_price: _omit, ...legacyFields } = fields;
+    const retry = await supabase.from('products').insert({
+      id: payload.id,
+      ...legacyFields,
+      rating: 5.0,
+      sold_count: 0,
+    });
+    prodErr = retry.error;
+  }
 
   if (prodErr) {
     throw new Error(prodErr.message);
@@ -285,12 +302,18 @@ export async function createProductAdmin(payload: ProductUpsertPayload): Promise
 export async function updateProductFullAdmin(payload: ProductUpsertPayload): Promise<void> {
   if (!supabase) throw new Error('Supabase tidak aktif.');
 
-  const [prodRes, varRes] = await Promise.all([
-    supabase.from('products').update(buildProductRecordFields(payload)).eq('id', payload.id),
+  const fields = buildProductRecordFields(payload);
+  let [prodRes, varRes] = await Promise.all([
+    supabase.from('products').update(fields).eq('id', payload.id),
     supabase
       .from('product_variants')
       .upsert(buildProductVariantRows(payload), { onConflict: 'product_id,size' }),
   ]);
+
+  if (prodRes.error && /cost_price/i.test(prodRes.error.message)) {
+    const { cost_price: _omit, ...legacyFields } = fields;
+    prodRes = await supabase.from('products').update(legacyFields).eq('id', payload.id);
+  }
 
   if (prodRes.error) {
     throw new Error(prodRes.error.message);

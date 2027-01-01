@@ -225,6 +225,9 @@ interface DbOrderRow {
   courier_name?: string | null;
   tracking_number?: string | null;
   shipped_at?: string | null;
+  landing_page_slug?: string | null;
+  utm_source?: string | null;
+  utm_campaign?: string | null;
   order_items?: Array<{
     product_id: string;
     product_name: string;
@@ -232,6 +235,7 @@ interface DbOrderRow {
     variant_color: string | null;
     quantity: number;
     unit_price: number;
+    unit_cost_price?: number | null;
     image_url: string;
   }>;
 }
@@ -281,6 +285,9 @@ function mapDbOrder(row: DbOrderRow): OrderReceipt {
     courierName: row.courier_name || undefined,
     trackingNumber: row.tracking_number || undefined,
     shippedAt: row.shipped_at || undefined,
+    landingPageSlug: row.landing_page_slug || undefined,
+    utmSource: row.utm_source || undefined,
+    utmCampaign: row.utm_campaign || undefined,
     items: (row.order_items || []).map((i) => ({
       productId: i.product_id,
       name: i.product_name,
@@ -288,6 +295,7 @@ function mapDbOrder(row: DbOrderRow): OrderReceipt {
       variantColor: i.variant_color || undefined,
       quantity: i.quantity,
       unitPrice: i.unit_price,
+      unitCostPrice: typeof i.unit_cost_price === 'number' ? i.unit_cost_price : undefined,
       image: resolveProductImage(i.image_url, i.product_id),
     })),
   };

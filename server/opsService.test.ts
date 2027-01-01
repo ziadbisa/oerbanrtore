@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { IncomingMessage } from 'node:http';
 import { buildOrderNotificationContent } from './notificationService.ts';
 import {
   handleShippingRatesPayload,
+  handleTrackFunnelPayload,
   parseSentryDsn,
   sanitizeErrorText,
 } from './opsService.ts';
@@ -81,4 +83,25 @@ test('handleShippingRatesPayload computes accurate zone quote even without BITES
   assert.equal(res.body.quote.zoneId, 'sumatera_bali');
   assert.equal(res.body.quote.regulerCost, 38000);
   assert.equal(res.body.quote.instantAvailable, false);
+});
+
+test('handleTrackFunnelPayload validates event names & slugs cleanly', async () => {
+  const mockReq = {
+    headers: {},
+    socket: { remoteAddress: '127.0.0.1' },
+  } as unknown as IncomingMessage;
+
+  const badRes = await handleTrackFunnelPayload(mockReq, {
+    landingPageSlug: 'boxy-tee-promo',
+    sessionId: 'sess_12345678',
+    eventName: 'invalid_event',
+  });
+  assert.equal(badRes.status, 400);
+
+  const missingSlugRes = await handleTrackFunnelPayload(mockReq, {
+    landingPageSlug: '!!!',
+    sessionId: 'sess_12345678',
+    eventName: 'page_view',
+  });
+  assert.equal(missingSlugRes.status, 400);
 });

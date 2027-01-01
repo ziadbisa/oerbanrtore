@@ -158,6 +158,7 @@ export interface Product {
   category: 'PRIA' | 'WANITA' | 'UNISEX';
   filterTags: CatalogCategory[];
   price: number;
+  costPrice?: number;
   rating: number | null;
   soldCount: number;
   batchLabel?: string;
@@ -270,8 +271,12 @@ export interface OrderReceipt {
     variantColor?: string;
     quantity: number;
     unitPrice: number;
+    unitCostPrice?: number;
     image: string;
   }>;
+  landingPageSlug?: string;
+  utmSource?: string;
+  utmCampaign?: string;
   status?: OrderStatus;
   statusStep: number; // 0: Menunggu Pembayaran, 1: Dikemas, 2: Dalam Pengiriman, 3: Selesai
   paymentStatus?: PaymentStatus;

@@ -22,6 +22,10 @@ import {
   handleUrbanRecommendations,
   handleUrbanSynthesize,
 } from './urbanPipelineService.ts';
+import {
+  type FunnelEventName,
+  sanitizeLandingPageSlug,
+} from '../src/utils/growthMetrics.ts';
 import type { UrbanPillar } from '../src/utils/urbanCuration.ts';
 
 const BITESHIP_TIMEOUT_MS = 6000;
@@ -30,8 +34,18 @@ const BITESHIP_CACHE_MAX_ENTRIES = 200;
 const ERROR_ALERT_TIMEOUT_MS = 4000;
 const ERROR_RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
 const ERROR_RATE_LIMIT_MAX_PER_IP = 20;
+const FUNNEL_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const FUNNEL_RATE_LIMIT_MAX_PER_IP = 40;
+const ALLOWED_FUNNEL_EVENTS = new Set<FunnelEventName>([
+  'page_view',
+  'view_content',
+  'add_to_cart',
+  'initiate_checkout',
+  'purchase',
+]);
 
 const errorRateBuckets = new Map<string, { windowStart: number; count: number }>();
+const funnelRateBuckets = new Map<string, { windowStart: number; count: number }>();
 const biteshipRatesCache = new Map<
   string,
   { expiresAt: number; rates: LiveCourierRateOption[] }
@@ -377,6 +391,91 @@ export async function handleErrorReportPayload(req: IncomingMessage, payload: Er
   return { status: 202, body: { accepted: true } };
 }
 
+function checkFunnelRateLimit(ip: string, now = Date.now()): boolean {
+  if (funnelRateBuckets.size > 1000) {
+    for (const [k, v] of funnelRateBuckets.entries()) {
+      if (now - v.windowStart > FUNNEL_RATE_LIMIT_WINDOW_MS) {
+        funnelRateBuckets.delete(k);
+      }
+    }
+  }
+  const existing = funnelRateBuckets.get(ip);
+  if (!existing || now - existing.windowStart >= FUNNEL_RATE_LIMIT_WINDOW_MS) {
+    funnelRateBuckets.set(ip, { windowStart: now, count: 1 });
+    return true;
+  }
+  if (existing.count >= FUNNEL_RATE_LIMIT_MAX_PER_IP) {
+    return false;
+  }
+  existing.count += 1;
+  return true;
+}
+
+export interface FunnelTrackPayload {
+  landingPageSlug?: string;
+  sessionId?: string;
+  eventName?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmContent?: string;
+  deviceType?: string;
+}
+
+export async function handleTrackFunnelPayload(
+  req: IncomingMessage,
+  payload: FunnelTrackPayload
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const slug = sanitizeLandingPageSlug(payload.landingPageSlug || '');
+  const eventName = String(payload.eventName || '').trim() as FunnelEventName;
+  const sessionId = String(payload.sessionId || '')
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 80);
+
+  if (!slug || !ALLOWED_FUNNEL_EVENTS.has(eventName) || !sessionId) {
+    return { status: 400, body: { error: 'Parameter funnel event tidak valid.' } };
+  }
+
+  const clientIp = extractClientIp(req, 'unknown');
+  if (!checkFunnelRateLimit(clientIp)) {
+    return { status: 429, body: { error: 'Terlalu banyak event funnel. Coba lagi sebentar.' } };
+  }
+
+  const serviceClient = getSupabaseServiceClient();
+  if (!serviceClient) {
+    return { status: 202, body: { tracked: false } };
+  }
+
+  const cleanTag = (val: unknown, max: number) => {
+    const text = String(val ?? '').trim().slice(0, max);
+    return text || null;
+  };
+
+  try {
+    const { data: lpRow } = await serviceClient
+      .from('landing_pages')
+      .select('id')
+      .eq('slug', slug)
+      .maybeSingle();
+
+    await serviceClient.from('funnel_events').insert({
+      landing_page_id: lpRow?.id || null,
+      landing_page_slug: slug,
+      session_id: sessionId,
+      event_name: eventName,
+      utm_source: cleanTag(payload.utmSource, 80),
+      utm_medium: cleanTag(payload.utmMedium, 80),
+      utm_campaign: cleanTag(payload.utmCampaign, 120),
+      utm_content: cleanTag(payload.utmContent, 120),
+      device_type: cleanTag(payload.deviceType, 24),
+    });
+  } catch {
+    // Graceful no-op before migration 021 is applied
+  }
+
+  return { status: 202, body: { tracked: true } };
+}
+
 function hasValidCronSecret(req: IncomingMessage): boolean {
   const secret = resolveEnvValue(['CRON_SECRET']);
   if (!secret) return false;
@@ -460,6 +559,15 @@ export async function handleOpsRequest(req: IncomingMessage, res: ServerResponse
 
   if (action === 'shipping-rates') {
     const result = await handleShippingRatesPayload(body.data as unknown as ShippingRatesPayload);
+    sendJson(res, result.status, result.body);
+    return;
+  }
+
+  if (action === 'track-funnel') {
+    const result = await handleTrackFunnelPayload(
+      req,
+      body.data as unknown as FunnelTrackPayload
+    );
     sendJson(res, result.status, result.body);
     return;
   }

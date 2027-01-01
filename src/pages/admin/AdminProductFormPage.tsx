@@ -21,7 +21,8 @@ import {
   updateVariantStockAdmin,
 } from '../../services/supabaseApi';
 import { CatalogCategory, GarmentSize, SizeMeasurement } from '../../types';
-import { slugify } from '../../utils/formatters';
+import { formatIDR, slugify } from '../../utils/formatters';
+import { computeGrossMarginPct } from '../../utils/growthMetrics';
 import { uploadProductWebpImage } from '../../utils/imageUpload';
 
 const SIZES: GarmentSize[] = ['S', 'M', 'L', 'XL'];
@@ -59,6 +60,7 @@ export function AdminProductFormPage() {
   const [category, setCategory] = useState<'PRIA' | 'WANITA' | 'UNISEX'>('UNISEX');
   const [filterTags, setFilterTags] = useState<CatalogCategory[]>(['Pria', 'Outerwear']);
   const [price, setPrice] = useState<number>(349000);
+  const [costPrice, setCostPrice] = useState<number>(0);
   const [shortTag, setShortTag] = useState('');
   const [tagVariant, setTagVariant] = useState<'volt' | 'primary' | 'secondary' | 'danger'>('primary');
   const [batchLabel, setBatchLabel] = useState('');
@@ -101,6 +103,7 @@ export function AdminProductFormPage() {
         setCategory(found.category);
         setFilterTags(found.filterTags);
         setPrice(found.price);
+        setCostPrice(found.costPrice ?? 0);
         setShortTag(found.shortTag || '');
         setTagVariant(found.tagVariant || 'primary');
         setBatchLabel(found.batchLabel || '');
@@ -226,6 +229,7 @@ export function AdminProductFormPage() {
       category,
       filterTags: filterTags.length > 0 ? filterTags : (['Pria'] as CatalogCategory[]),
       price: Number(price) || 0,
+      costPrice: Math.max(0, Math.round(Number(costPrice) || 0)),
       batchLabel: batchLabel.trim() || undefined,
       image: image.trim(),
       imageAlt: imageAlt.trim() || name.trim(),
@@ -379,7 +383,7 @@ export function AdminProductFormPage() {
 
           <label className="block">
             <span className="text-[11px] font-semibold uppercase text-text-muted block mb-1.5">
-              Harga (IDR)
+              Harga Jual (IDR)
             </span>
             <input
               type="number"
@@ -387,6 +391,34 @@ export function AdminProductFormPage() {
               step={1000}
               value={price}
               onChange={(e) => setPrice(Number(e.target.value))}
+              className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle font-mono text-sm"
+            />
+          </label>
+
+          <label className="block sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <span className="text-[11px] font-semibold uppercase text-text-muted">
+                HPP / Harga Modal (IDR) — Untuk Kalkulasi Gross Margin &amp; Net Profit
+              </span>
+              {price > 0 && costPrice > 0 && (
+                <span
+                  className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold ${
+                    price > costPrice
+                      ? 'bg-emerald-primary/15 text-emerald-primary'
+                      : 'bg-crimson-danger/10 text-crimson-danger'
+                  }`}
+                >
+                  Margin: {formatIDR(price - costPrice)} ({computeGrossMarginPct(price, costPrice)}%)
+                </span>
+              )}
+            </div>
+            <input
+              type="number"
+              min={0}
+              step={1000}
+              value={costPrice}
+              onChange={(e) => setCostPrice(Number(e.target.value))}
+              placeholder="Contoh: 120000"
               className="w-full h-11 px-3.5 rounded-xl bg-surface-container-low border border-border-subtle font-mono text-sm"
             />
           </label>

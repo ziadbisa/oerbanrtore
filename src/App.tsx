@@ -23,6 +23,9 @@ const UrbanPage = lazy(() =>
 const UrbanArticlePage = lazy(() =>
   import('./pages/UrbanArticlePage').then((m) => ({ default: m.UrbanArticlePage }))
 );
+const LandingPagePromoPage = lazy(() =>
+  import('./pages/LandingPagePromoPage').then((m) => ({ default: m.LandingPagePromoPage }))
+);
 const ProductDetailPage = lazy(() =>
   import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
 );
@@ -105,6 +108,9 @@ const AdminSalesReportPage = lazy(() =>
 const AdminCurationPage = lazy(() =>
   import('./pages/admin/AdminCurationPage').then((m) => ({ default: m.AdminCurationPage }))
 );
+const AdminLandingPagesPage = lazy(() =>
+  import('./pages/admin/AdminLandingPagesPage').then((m) => ({ default: m.AdminLandingPagesPage }))
+);
 
 function RouteLoadingFallback() {
   return (
@@ -132,6 +138,9 @@ export default function App() {
     <Suspense fallback={<RouteLoadingFallback />}>
       <ScrollToTop />
       <Routes>
+        {/* Dedicated Distraction-Free Promo Landing Pages (/lp/:slug) */}
+        <Route path="/lp/:slug" element={<LandingPagePromoPage />} />
+
         {/* Storefront Public & Protected User Routes */}
         <Route element={<StorefrontLayout />}>
           <Route path="/" element={<LookbookPage />} />
@@ -194,6 +203,7 @@ export default function App() {
             <Route path="produk/:id/edit" element={<AdminProductFormPage />} />
             <Route path="laporan" element={<AdminSalesReportPage />} />
             <Route path="promo" element={<AdminPromosPage />} />
+            <Route path="landing-pages" element={<AdminLandingPagesPage />} />
             <Route path="curation" element={<AdminCurationPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
             <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />

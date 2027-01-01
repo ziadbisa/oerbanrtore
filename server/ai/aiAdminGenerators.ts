@@ -1,6 +1,15 @@
 import { GoogleGenAI } from '@google/genai';
+import { createClient } from '@supabase/supabase-js';
 import { limitToMaxParagraphs } from '../../src/utils/aiChatUtils.ts';
+import {
+  type StructuredAiSalesDiagnosis,
+  aggregateLpScorecardRows,
+  computeUnitEconomicsSummary,
+  formatStructuredDiagnosisAsText,
+  parseStructuredSalesInsight,
+} from '../../src/utils/growthMetrics.ts';
 import type { GarmentSize, Product } from '../../src/types.ts';
+import { resolveEnvValue } from '../httpUtils.ts';
 import { FREE_TIER_MODELS, cleanSingleLine, resolveGeminiApiKey } from './aiShared.ts';
 
 export interface ProductDescriptionPayload {
@@ -152,6 +161,12 @@ export interface SalesInsightPayload {
   periodLabel?: string;
   focusTopic?: string;
   paidRevenue?: number;
+  totalCogsIdr?: number;
+  totalAdSpendIdr?: number;
+  grossProfitIdr?: number;
+  netContributionProfitIdr?: number;
+  roas?: number;
+  poas?: number;
   totalOrders?: number;
   paidOrdersCount?: number;
   expiredOrCancelledCount?: number;
@@ -167,14 +182,42 @@ export interface SalesInsightPayload {
   totalPromoDiscount?: number;
 }
 
+function getGrowthServiceClient() {
+  const url = resolveEnvValue(['SUPABASE_URL', 'supabase_project_url', 'VITE_SUPABASE_URL']);
+  const serviceKey = resolveEnvValue(['SUPABASE_SERVICE_ROLE_KEY']);
+  if (!url || !serviceKey || serviceKey.includes('YOUR_SUPABASE_SERVICE_ROLE_KEY')) {
+    return null;
+  }
+  return createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
 function sanitizeSalesInsightPayload(payload: SalesInsightPayload) {
   const cleanStr = (v: unknown, max = 120) => String(v ?? '').trim().slice(0, max);
   const cleanNum = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
+  const paidRevenue = cleanNum(payload.paidRevenue);
+  const totalCogsIdr = cleanNum(payload.totalCogsIdr);
+  const totalAdSpendIdr = cleanNum(payload.totalAdSpendIdr);
+  const econ = computeUnitEconomicsSummary({
+    paidRevenueIdr: paidRevenue,
+    totalCogsIdr,
+    totalAdSpendIdr,
+    paidOrdersCount: cleanNum(payload.paidOrdersCount),
+  });
+
   return {
-    periodLabel: cleanStr(payload.periodLabel, 60),
-    focusTopic: cleanStr(payload.focusTopic, 80),
-    paidRevenue: cleanNum(payload.paidRevenue),
+    periodLabel: cleanStr(payload.periodLabel, 60) || '30 Hari',
+    focusTopic: cleanStr(payload.focusTopic, 80) || 'Kondisi bisnis menyeluruh',
+    paidRevenue,
+    totalCogsIdr,
+    totalAdSpendIdr,
+    grossProfitIdr: econ.grossProfitIdr,
+    grossMarginPct: econ.grossMarginPct,
+    netContributionProfitIdr: econ.netContributionProfitIdr,
+    roas: econ.roas,
+    poas: econ.poas,
     totalOrders: cleanNum(payload.totalOrders),
     paidOrdersCount: cleanNum(payload.paidOrdersCount),
     expiredOrCancelledCount: cleanNum(payload.expiredOrCancelledCount),
@@ -227,9 +270,17 @@ function sanitizeSalesInsightPayload(payload: SalesInsightPayload) {
   };
 }
 
-export async function handleGenerateSalesInsight(
-  payload: SalesInsightPayload
-): Promise<{ status: number; body: { insight: string; model: string } | { error: string } }> {
+export async function handleGenerateSalesInsight(payload: SalesInsightPayload): Promise<{
+  status: number;
+  body:
+    | {
+        insight: string;
+        structured: StructuredAiSalesDiagnosis | null;
+        strategyLogId: string | null;
+        model: string;
+      }
+    | { error: string };
+}> {
   const apiKey = resolveGeminiApiKey(['ADMIN_GEMINI_API_KEY', 'GEMINI_API_KEY']);
   if (!apiKey) {
     return {
@@ -239,23 +290,75 @@ export async function handleGenerateSalesInsight(
   }
 
   const safePayload = sanitizeSalesInsightPayload(payload);
+  const serviceClient = getGrowthServiceClient();
 
-  const systemInstruction = `Anda adalah Business & Retail Analyst untuk OerbanStore, multi-category lifestyle store Gen Z di Indonesia.
+  // Pull grounded non-PII Landing Page Unit Economics from PostgreSQL view (if migration 021 applied)
+  let lpScorecard: ReturnType<typeof aggregateLpScorecardRows> = [];
+  if (serviceClient) {
+    try {
+      const { data: viewRows } = await serviceClient
+        .from('vw_lp_unit_economics_daily_idr')
+        .select(
+          'landing_page_id, slug, landing_page_title, landing_page_status, primary_product_id, page_views, checkout_starts, total_orders, paid_orders, failed_orders, paid_revenue_idr, total_cogs_idr, total_ad_spend_idr'
+        )
+        .limit(300);
+      if (Array.isArray(viewRows) && viewRows.length > 0) {
+        lpScorecard = aggregateLpScorecardRows(viewRows).slice(0, 8);
+      }
+    } catch {
+      // Graceful fallback when migration 021 has not yet been run
+    }
+  }
+
+  const groundedContext = {
+    ...safePayload,
+    currency: 'IDR',
+    landingPageUnitEconomics: lpScorecard.map((lp) => ({
+      slug: lp.slug,
+      title: lp.title,
+      pageViews: lp.pageViews,
+      paidOrders: lp.paidOrders,
+      cvrPct: lp.cvrPct,
+      paidRevenueIdr: lp.paidRevenueIdr,
+      totalCogsIdr: lp.totalCogsIdr,
+      totalAdSpendIdr: lp.totalAdSpendIdr,
+      netContributionProfitIdr: lp.netContributionProfitIdr,
+      roas: lp.roas,
+      poas: lp.poas,
+    })),
+  };
+
+  const systemInstruction = `Anda adalah Deterministic-First Retail & Growth Business Analyst untuk OerbanStore (Multi-Category Lifestyle Store Indonesia, mata uang IDR).
 
 TUGAS:
-Berikan ringkasan eksekutif kondisi toko saat ini dan 3 rekomendasi aksi konkret berdasarkan DATA LAPORAN PENJUALAN NYATA.
+Analisis DATA TERVERIFIKASI (SQL & metrik laporan nyata, bebas PII) dan kembalikan HANYA JSON valid dengan 4 pilar analisis bisnis:
+{
+  "descriptive": "2-3 kalimat ringkasan fakta angka omzet, HPP, profit bersih, ad spend/ROAS, dan produk terkuat.",
+  "diagnostic": "2-3 kalimat diagnosis akar masalah pada margin, konversi, order gagal/expired, stok menipis, atau performa landing page.",
+  "predictive": "2-3 kalimat proyeksi risiko dan peluang 7-14 hari ke depan berdasarkan tren stok & performa sekarang.",
+  "prescriptive": [
+    {
+      "title": "Judul singkat aksi strategis",
+      "priority": "high" | "medium",
+      "target": "Produk / LP / Promo / Stok / Iklan spesifik",
+      "expectedImpact": "Estimasi dampak konkret (tanpa mengarang angka palsu)",
+      "actionStep": "Langkah eksekusi praktis yang bisa langsung dilakukan admin hari ini"
+    }
+  ]
+}
 
 ATURAN MUTLAK:
-1. Gunakan HANYA angka dan produk dari data input. DILARANG mengarang angka atau produk yang tidak ada.
-2. Maksimal 3 paragraf pendek (atau 1 ringkasan singkat + 3 poin rekomendasi bernomor).
-3. DILARANG memakai tanda bintang (* atau **), pagar (#), backtick (\`), atau simbol markdown aneh. Tulis polos & rapi dalam bahasa Indonesia profesional.`;
+1. Gunakan HANYA angka, produk, dan slug landing page yang ada di DATA INPUT. DILARANG mengarang angka, persentase, atau produk fiktif.
+2. Semua nominal dalam Rupiah (IDR). Jika HPP (totalCogsIdr) atau Ad Spend masih 0, catat secara jujur agar admin melengkapi HPP/Ad Spend.
+3. Berikan tepat 3-4 item pada array "prescriptive".
+4. Kembalikan JSON murni valid tanpa markdown, tanpa simbol bintang (*), pagar (#), atau backtick.`;
 
-  const summaryText = JSON.stringify(safePayload, null, 2);
+  const summaryText = JSON.stringify(groundedContext, null, 2);
   const ai = new GoogleGenAI({ apiKey });
+  let structured: StructuredAiSalesDiagnosis | null = null;
   let insight = '';
   let usedModel = '';
 
-  const focusLabel = safePayload.focusTopic || 'kondisi bisnis menyeluruh';
   for (const model of FREE_TIER_MODELS) {
     try {
       const response = await ai.models.generateContent({
@@ -265,20 +368,27 @@ ATURAN MUTLAK:
             role: 'user',
             parts: [
               {
-                text: `Analisis data laporan penjualan berikut (${focusLabel}) dan berikan insight strategis dalam maks 3 paragraf/poin:\n${summaryText}`,
+                text: `Susun diagnosis bisnis 4 pilar dalam format JSON (fokus: ${safePayload.focusTopic}) dari data terverifikasi berikut:\n${summaryText}`,
               },
             ],
           },
         ],
         config: {
           systemInstruction,
-          temperature: 0.35,
-          maxOutputTokens: 900,
+          temperature: 0.2,
+          maxOutputTokens: 1100,
+          responseMimeType: 'application/json',
         },
       });
       const candidate = response.text?.trim();
       if (candidate) {
-        insight = limitToMaxParagraphs(candidate, 6);
+        const parsed = parseStructuredSalesInsight(candidate);
+        if (parsed) {
+          structured = parsed;
+          insight = formatStructuredDiagnosisAsText(parsed);
+        } else {
+          insight = limitToMaxParagraphs(candidate, 6);
+        }
         usedModel = model;
         break;
       }
@@ -294,5 +404,37 @@ ATURAN MUTLAK:
     };
   }
 
-  return { status: 200, body: { insight, model: usedModel } };
+  // Persist Closed-Loop AI Strategy Log to PostgreSQL (best-effort if migration 021 applied)
+  let strategyLogId: string | null = null;
+  if (serviceClient) {
+    try {
+      const { data: inserted } = await serviceClient
+        .from('ai_strategy_logs')
+        .insert({
+          period_label: safePayload.periodLabel,
+          focus_topic: safePayload.focusTopic,
+          grounded_metrics_json: groundedContext,
+          ai_diagnosis: {
+            ...(structured || {
+              descriptive: insight,
+              diagnostic: '',
+              predictive: '',
+              prescriptive: [],
+            }),
+            summaryText: insight,
+            model: usedModel,
+          },
+          action_status: 'proposed',
+        })
+        .select('id')
+        .single();
+      if (inserted?.id) {
+        strategyLogId = String(inserted.id);
+      }
+    } catch {
+      // Graceful fallback before migration 021 is executed
+    }
+  }
+
+  return { status: 200, body: { insight, structured, strategyLogId, model: usedModel } };
 }
